@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { DEFAULT_WATER_GOAL } from '../db/defaults'
@@ -17,9 +17,10 @@ import { getPass, setPass } from '../logic/ai'
 import { searchByName } from '../logic/search'
 import { useSettings } from '../ui/hooks'
 import { useCountUp } from '../ui/motion'
-import { WeightDial } from '../ui/WeightDial'
+import { PlateBar } from '../ui/PlateBar'
 import { Avatar, AvatarSheet } from '../ui/Avatar'
 import type { ThemeMode } from '../ui/theme'
+import { GlyphMinus, GlyphPlus } from '../ui/icons'
 
 type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'look' | 'backup'
 type Origin = { top: number; left: number; right: number; bottom: number }
@@ -326,7 +327,7 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
       </div>
 
       <div className="st-kcal" key={type}>
-        <button onClick={() => set('kcal', t.kcal - 50)} aria-label="50 kcal less">−</button>
+        <button onClick={() => set('kcal', t.kcal - 50)} aria-label="50 kcal less"><GlyphMinus /></button>
         <div>
           <input
             inputMode="numeric" value={t.kcal} aria-label="Calories"
@@ -336,7 +337,7 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
           <strong>{k(kcalShown)}</strong>
           <small>kcal a day</small>
         </div>
-        <button onClick={() => set('kcal', t.kcal + 50)} aria-label="50 kcal more">+</button>
+        <button onClick={() => set('kcal', t.kcal + 50)} aria-label="50 kcal more"><GlyphPlus /></button>
       </div>
 
       <div className="st-split" aria-hidden>
@@ -413,12 +414,12 @@ function WeightPanel({ today, settings }: { today: string; settings: SettingsT }
 
       <div className="st-log">
         <div className="st-kcal st-kg">
-          <button onClick={() => step(-0.1)} aria-label="0.1 kg less">−</button>
+          <button onClick={() => step(-0.1)} aria-label="0.1 kg less"><GlyphMinus /></button>
           <div>
             <strong key={value}>{value.toFixed(1)}</strong>
             <small>kg</small>
           </div>
-          <button onClick={() => step(0.1)} aria-label="0.1 kg more">+</button>
+          <button onClick={() => step(0.1)} aria-label="0.1 kg more"><GlyphPlus /></button>
         </div>
         <div className="st-row">
           <span>Date</span>
@@ -513,7 +514,7 @@ function TrainingPanel({ today, settings, plan }: { today: string; settings: Set
       on={days.flatMap((d, j) => (d === opened.id ? [WEEKDAYS[j]] : []))} onBack={() => setOpenDay(null)} />
   }
 
-  const tracking = !!settings.setTracking
+  const tracking = settings.setTracking ?? true // on unless switched off (Train logs set by set by default)
   const restSec = settings.restSec ?? DEFAULT_REST
   return (
     <div className="st-training">
@@ -530,7 +531,7 @@ function TrainingPanel({ today, settings, plan }: { today: string; settings: Set
         </div>
       )}
       <p className="st-note">{tracking
-        ? 'Tick each set on the Train page and a rest timer starts. When it ends the screen flashes, no sound.'
+        ? 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses Go (and buzzes where the phone allows), no sound.'
         : 'Off: one check per exercise.'}</p>
 
       <h3 className="st-h">Your normal week</h3>
@@ -664,7 +665,8 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
           {list.map((e, i) => {
             const shared = alsoOn(e.id)
             return (
-              <li key={e.id} className={editing === e.id ? 'open' : ''} style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
+              <Fragment key={e.id}>
+              <li className={editing === e.id ? 'open' : ''} style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
                 {editing === e.id ? (
                   <ExerciseEditor e={e} dayShort={day.short} shared={shared} onClose={() => setEditing(null)}
                     onRemove={async () => { await undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)); setEditing(null) }} />
@@ -681,7 +683,7 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
                         <button onClick={() => move(i, 1)} disabled={i === list.length - 1} aria-label={`Move ${e.name} down`}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
                       </span>
                     ) : (
-                      <button className="tr-wpill" onClick={() => setDial(e)} aria-label={`${e.name} weight, tap to change`}>
+                      <button className="tr-wpill" onClick={() => setDial(dial?.id === e.id ? null : e)} aria-label={`${e.name} weight, tap to change`} aria-expanded={dial?.id === e.id}>
                         <span key={e.weight} className="tr-w">{fmtWeight(e.weight)} {e.unit}</span>
                         {e.next && <small className="st-goal">→ {fmtWeight(e.next.weight)}</small>}
                       </button>
@@ -689,6 +691,14 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
                   </>
                 )}
               </li>
+              {/* The weight, loaded right under the row: − / +, plates, Save or ×. */}
+              {dial?.id === e.id && (
+                <li className="st-dplate">
+                  <PlateBar weight={e.weight} unit={e.unit} label={`${e.name} weight`} autoEdit onClose={() => setDial(null)}
+                    onCommit={async (w) => { const next = applyWeights(e, w, undefined); await undoable(describeChange(e, next), () => saveExercise(next)) }} />
+                </li>
+              )}
+              </Fragment>
             )
           })}
         </ul>
@@ -699,10 +709,6 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
       {adding ? <AddToDay day={day} exercises={exercises} plan={plan} onDone={() => setAdding(false)} />
         : <button className="st-dadd" onClick={() => { setAdding(true); setReorder(false) }}>+ Add exercise</button>}
 
-      {dial && (
-        <WeightDial e={dial} start="now" onClose={() => setDial(null)}
-          onSave={async (w, nw) => { const next = applyWeights(dial, w, nw); await undoable(describeChange(dial, next), () => saveExercise(next)); setDial(null) }} />
-      )}
     </div>
   )
 }
@@ -712,9 +718,9 @@ function Mini({ label, value, min, step = 1, onChange, show }: { label: string; 
     <div className="st-step">
       <span>{label}</span>
       <div>
-        <button type="button" onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label={`Less ${label}`}>−</button>
+        <button type="button" onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label={`Less ${label}`}><GlyphMinus /></button>
         <b key={value}>{show ? show(value) : value}</b>
-        <button type="button" onClick={() => onChange(value + step)} aria-label={`More ${label}`}>+</button>
+        <button type="button" onClick={() => onChange(value + step)} aria-label={`More ${label}`}><GlyphPlus /></button>
       </div>
     </div>
   )

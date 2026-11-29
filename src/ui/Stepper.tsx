@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { haptic } from './haptic'
+import { GlyphMinus, GlyphPlus } from './icons'
 
 /**
  * A number with − and + always beside it. Tap steps once; hold repeats, speeding up.
@@ -78,7 +79,7 @@ export function Stepper({ value, step, min, max, label, show, unit, size = 'mid'
       onContextMenu={(ev) => ev.preventDefault()}
       onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); move(sign); stop() } }}
     >
-      {sign < 0 ? '−' : '+'}
+      {sign < 0 ? <GlyphMinus /> : <GlyphPlus />}
     </button>
   )
 

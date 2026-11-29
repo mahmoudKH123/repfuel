@@ -8,13 +8,15 @@ import { addDays } from '../logic/dates'
 import { applyWeights, cancelAttempt, describeChange, fmtWeight, recordAttempt, restFor, startAttempt, tapSet, volumeKg } from '../logic/train'
 import { undoable } from '../db/undo'
 import { DEFAULT_WEEK, WEEKDAYS, dayIndex, findFrom, missedDays, mondayOf, reshuffle, type Reshuffle } from '../logic/schedule'
-import { useCountUp, useFill } from '../ui/motion'
-import { WeightDial, type DialMode } from '../ui/WeightDial'
+import { useCountUp, useSwipe } from '../ui/motion'
 import { Stepper } from '../ui/Stepper'
 import { PlateBar } from '../ui/PlateBar'
-import { RestTimer, loadRest, storeRest, type Rest } from '../ui/RestTimer'
+import { GymDock } from '../ui/GymDock'
+import { loadRest, storeRest, type Rest } from '../ui/rest'
+import { FuelBar } from '../ui/FuelBar'
 import { useSettings } from '../ui/hooks'
 import { haptic } from '../ui/haptic'
+import { GlyphMinus, GlyphPlus } from '../ui/icons'
 
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US')
 const FULL_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -35,8 +37,11 @@ export function Train({ today }: { today: string }) {
   const [toast, setToast] = useState<string | null>(null)
   const [shuffleKey, setShuffleKey] = useState(0)
   const settings = useSettings()
-  const tracking = !!settings?.setTracking
+  // Set by set (with the auto rest timer) unless switched off in Settings.
+  const tracking = settings?.setTracking ?? true
   const [picked, setPicked] = useState<string | null>(null)
+  // Which way the exercise slides in: from the right going forward (or moving on by itself), from the left going back.
+  const [dir, setDir] = useState<'next' | 'prev'>('next')
   const [rest, setRestState] = useState<Rest | null>(loadRest)
   const setRest = useCallback((r: Rest | null) => { storeRest(r); setRestState(r) }, [])
   const endRest = useCallback(() => setRest(null), [setRest])
@@ -130,8 +135,9 @@ export function Train({ today }: { today: string }) {
   }
   const tick = (e: Exercise) => (tracking ? checkAll(e) : toggle(e.id).then(() => { if (!done.has(e.id)) moveOn(e.id) }))
   /** The finished exercise leaves the Now card after its check has played; the next open one slides in. */
-  const moveOn = (id: string) => window.setTimeout(() => setPicked((p) => (p === id || p === null ? null : p)), 650)
+  const moveOn = (id: string) => window.setTimeout(() => { setDir('next'); setPicked((p) => (p === id || p === null ? null : p)) }, 650)
   const pick = (id: string) => {
+    setDir('next')
     setPicked(id)
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
@@ -166,10 +172,19 @@ export function Train({ today }: { today: string }) {
   }
 
   const current = (picked ? list.find((e) => e.id === picked) : undefined) ?? list.find((e) => !done.has(e.id))
+  /** Swipe the exercise (or tap its arrows): the next one still to do that way round, else simply the neighbour. */
+  const step = (d: 1 | -1) => {
+    if (!current) return
+    const i = list.indexOf(current), n = list.length
+    const ring = Array.from({ length: n - 1 }, (_, k) => list[(i + d * (k + 1) + n * 2) % n])
+    const to = ring.find((e) => !done.has(e.id)) ?? ring[0]
+    if (to) { haptic(); setDir(d === 1 ? 'next' : 'prev'); setPicked(to.id) }
+  }
   const finished = !!session?.finishedAt
 
   return (
-    <section className={`td tr${tracking && rest ? ' resting' : ''}`}>
+    <section className={`td tr${day && !editing ? ' docked' : ''}`}>
+      {/* The week on top, as before: tap a day to change it. */}
       <WeekStrip
         wp={wp} ti={ti} trained={trained} todayId={dayId} shuffleKey={shuffleKey} days={days}
         onOpen={(i) => setSheet(i)}
@@ -183,7 +198,10 @@ export function Train({ today }: { today: string }) {
         />
       ) : (
         <div key={dayId} className="tr-body">
-          <Hero day={day} list={list} done={done.size} finished={finished} editing={editing} onEdit={() => setEditing((v) => !v)} />
+          <Hero
+            day={day} list={list} done={done} finished={finished} editing={editing} barKey={`train-${today}-${dayId}`}
+            onEdit={() => setEditing((v) => !v)}
+          />
           {editing ? (
             <>
               <ul className="tr-list">
@@ -197,12 +215,16 @@ export function Train({ today }: { today: string }) {
             <>
               {current ? (
                 <NowCard
-                  key={current.id} e={current} pos={list.indexOf(current) + 1} total={list.length} done={done.has(current.id)}
+                  key={current.id} e={current} pos={list.indexOf(current) + 1} total={list.length} done={done.has(current.id)} dir={dir}
                   setsDone={tracking ? setsOf(current) : null}
-                  onDot={(k) => tapDot(current, k)} onTick={() => tick(current)}
+                  onDot={(k) => tapDot(current, k)}
+                  onPrev={list.length > 1 ? () => step(-1) : undefined} onNext={list.length > 1 ? () => step(1) : undefined}
                 />
               ) : (
                 <DoneCard list={list} />
+              )}
+              {list.length > 1 && (
+                <div className="td-loghead tr-head2"><h2>{current ? 'Up next' : 'Workout'}</h2></div>
               )}
               <ul className="tr-rows">
                 {list.filter((e) => e.id !== current?.id).map((e, i) => (
@@ -213,7 +235,7 @@ export function Train({ today }: { today: string }) {
                 ))}
               </ul>
               <div className="tr-foot">
-                {upNext && <span>Up next · {upNext}</span>}
+                {upNext && <span>Next workout · {upNext}</span>}
                 {!trainedToday && (
                   <button className="tr-skip" onClick={() => restOn(ti)}>
                     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
@@ -221,6 +243,15 @@ export function Train({ today }: { today: string }) {
                   </button>
                 )}
               </div>
+              {current && !celebrate && (
+                <GymDock
+                  label={tracking ? `Set ${Math.min(setsOf(current) + 1, current.sets)} of ${current.sets}` : current.name}
+                  sub={`${current.name} · ${fmtWeight(current.weight)} ${current.unit} × ${current.reps || 'fail'}`}
+                  rest={tracking ? rest : null}
+                  onLog={() => (tracking ? tapDot(current, setsOf(current)) : tick(current))}
+                  onRest={setRest} onRestEnd={endRest}
+                />
+              )}
             </>
           )}
         </div>
@@ -254,8 +285,7 @@ export function Train({ today }: { today: string }) {
           }}
         />
       )}
-      {tracking && rest && !celebrate && <RestTimer rest={rest} onChange={setRest} onEnd={endRest} />}
-      {toast && createPortal(<div className={`tr-toast${tracking && rest ? ' up' : ''}`} role="status">{toast}</div>, document.body)}
+      {toast && createPortal(<div className={`tr-toast${day && !editing ? ' up' : ''}`} role="status">{toast}</div>, document.body)}
       {celebrate && day && <Celebration name={day.name} list={list} onClose={() => setCelebrate(false)} />}
     </section>
   )
@@ -357,25 +387,29 @@ function OverflowSheet({ names, onSkip, onSelf }: { names: string[]; onSkip: () 
 
 /* ---------- Summary: straight on the page, like Today ---------- */
 
-function Hero({ day, list, done, finished, editing, onEdit }: {
-  day: PlanDay; list: Exercise[]; done: number; finished: boolean; editing: boolean; onEdit: () => void
+function Hero({ day, list, done, finished, editing, barKey, onEdit }: {
+  day: PlanDay; list: Exercise[]; done: Set<string>; finished: boolean; editing: boolean; barKey: string; onEdit: () => void
 }) {
   const total = list.length
-  const fill = useFill(total ? done / total : 0)
+  const n = list.filter((e) => done.has(e.id)).length
   const sets = list.reduce((t, e) => t + e.sets, 0)
+  const word = day.short.toUpperCase()
   return (
-    <div className={`tr-sum${finished ? ' finished' : ''}`}>
-      <div className="tr-sum-top">
-        <h1 className="tr-word">
-          {finished && <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-          {day.name}
-        </h1>
-        <button className={`td-back tr-edit${editing ? ' on' : ''}`} onClick={onEdit}>{editing ? 'Done' : 'Edit'}</button>
+    <div className={`td-hero tr-hero${finished ? ' finished' : ''}`}>
+      {/* As on Today and Week: the kicker, the big word (today's workout) with Edit beside it, then the dumbbell. */}
+      <div className="td-tag wk-head">
+        <h1 className="visually-hidden">{day.name}</h1>
+        <small className="wk-kick"><span>{finished ? 'Done' : day.name} · {n} of {total} · {sets} sets</span></small>
+        <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}</b>
+        <div className="wk-nav">
+          <button className={`td-back tr-edit${editing ? ' on' : ''}`} onClick={onEdit}>{editing ? 'Done' : 'Edit'}</button>
+        </div>
       </div>
-      <p className="tr-sum-meta"><b>{done}</b> of {total} done <span>· {sets} sets</span></p>
-      <div className="td-bar tr-bar" role="progressbar" aria-label="Exercises done" aria-valuenow={done} aria-valuemax={total}>
-        <span style={{ width: `${fill * 100}%` }} />
-      </div>
+      {/* The bar is the workout: the cell fills as you go, one plate per exercise, amber once it's done. */}
+      <FuelBar
+        scope="train" word="lifts" unit="lifts" plateMode="lifts" day={barKey}
+        eaten={n} target={total} rest={false} lifts={list.map((e) => ({ id: e.id, done: done.has(e.id) }))}
+      />
     </div>
   )
 }
@@ -395,17 +429,23 @@ function DoneCard({ list }: { list: Exercise[] }) {
 
 function RestCard({ nextName, onTrain }: { nextName?: string; onTrain?: () => void }) {
   return (
-    <div className="tr-sum tr-restday">
-      <span className="tr-day rest">
-        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
-        Rest day
-      </span>
-      <p className="tr-rest-title">Recover today.</p>
-      <p className="td-cap"><span>Muscles grow on the days off.</span></p>
+    <div className="td-hero tr-hero tr-restday">
+      <div className="td-tag rest">
+        <small>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+          Rest day
+        </small>
+        <b aria-hidden="true">{[...'REST'].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
+        <h1 className="visually-hidden">Rest day</h1>
+      </div>
+      <p className="tr-rest-sub">Recover today. Muscles grow on the days off.</p>
       {nextName && <p className="tr-upnext">Next workout · {nextName}</p>}
       {onTrain && (
         <div className="td-list td-actions tr-rest-actions">
-          <button className="td-addrow" onClick={onTrain}><span aria-hidden="true">+</span>Train today instead</button>
+          <button className="td-addrow" onClick={onTrain}>
+            <span className="td-plus" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round"><path d="M12 4v16M4 12h16" /></svg></span>
+            Train today instead
+          </button>
         </div>
       )}
     </div>
@@ -425,7 +465,7 @@ function ExerciseCard({ e, index, onRemove }: { e: Exercise; index: number; onRe
   return (
     <li className="tr-ex" style={{ animationDelay: `${80 + index * 45}ms` }}>
       <div className="tr-ex-main">
-        <button className="tr-remove" onClick={onRemove} aria-label={`Remove ${e.name} from this day`}>−</button>
+        <button className="tr-remove" onClick={onRemove} aria-label={`Remove ${e.name} from this day`}><GlyphMinus size={16} weight={3} /></button>
         <button className="tr-ex-text" onClick={() => setForm((v) => !v)}>
           <strong>{e.name}</strong>
           <span className="tr-meta"><b>{e.sets} × {e.reps || 'failure'}</b><span>{weightText(e)}</span></span>
@@ -437,16 +477,17 @@ function ExerciseCard({ e, index, onRemove }: { e: Exercise; index: number; onRe
   )
 }
 
-/** The exercise you're on: big numbers you drag or tap, big set dots, the heavier goal. */
-function NowCard({ e, pos, total, done, setsDone, onDot, onTick }: {
-  e: Exercise; pos: number; total: number; done: boolean
+/** The exercise you're on, straight on the page: its name with arrows (or swipe it) to move between exercises, the
+ *  loaded bar for the weight, sets x reps, the set dots and the heavier goal. Logging is the dock under your thumb. */
+function NowCard({ e, pos, total, done, dir, setsDone, onDot, onPrev, onNext }: {
+  e: Exercise; pos: number; total: number; done: boolean; dir: 'next' | 'prev'
   /** Sets ticked (set tracking on), or null when it's off. */
   setsDone: number | null
-  onDot: (k: number) => void; onTick: () => void
+  onDot: (k: number) => void; onPrev?: () => void; onNext?: () => void
 }) {
+  const swipe = useSwipe(() => onNext?.(), () => onPrev?.())
   // Weight before a level change, while the card animation shows.
   const [lvl, setLvl] = useState<{ dir: 'up' | 'down'; from: number } | null>(null)
-  const [dial, setDial] = useState<DialMode | null>(null)
   useEffect(() => {
     if (lvl === null) return
     const t = window.setTimeout(() => setLvl(null), 2600)
@@ -461,18 +502,16 @@ function NowCard({ e, pos, total, done, setsDone, onDot, onTick }: {
     if (w !== from) setLvl({ dir: w > from ? 'up' : 'down', from })
   }
   const quick = (patch: Partial<Exercise>) => change({ ...e, ...patch, updatedAt: Date.now() })
-  const saveDial = async (weight: number, nextWeight: number | undefined) => {
-    const from = e.weight
-    await change(applyWeights(e, weight, nextWeight))
-    setDial(null)
-    if (weight !== from) setLvl({ dir: weight > from ? 'up' : 'down', from })
-  }
 
   return (
-    <div className={`tr-ex tr-now${done ? ' done' : ''}${lvl ? ` lvl ${lvl.dir}` : ''}`}>
-      <span className="tr-now-tag">{done ? 'Done' : 'Now'} · {pos} of {total}</span>
+    <div className={`tr-ex tr-now from-${dir}${done ? ' done' : ''}${lvl ? ` lvl ${lvl.dir}` : ''}`} {...swipe}>
+      <div className="tr-now-head">
+        {onPrev && <button className="tr-step" onClick={onPrev} aria-label="Previous exercise"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
+        <span className="tr-now-tag">{done ? 'Done' : 'Now'} · {pos} of {total}</span>
+        {onNext && <button className="tr-step" onClick={onNext} aria-label="Next exercise"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>}
+      </div>
       <h2 className="tr-now-name">{e.name}</h2>
-      <PlateBar key={e.unit} weight={e.weight} unit={e.unit} label={`${e.name} weight`} onCommit={quickWeight} onOpen={() => setDial('now')} />
+      <PlateBar key={e.unit} weight={e.weight} unit={e.unit} label={`${e.name} weight`} onCommit={quickWeight} />
       {e.dropWeight ? <p className="tr-now-drop">then drop to {fmtWeight(e.dropWeight)} {e.unit}</p> : null}
       <div className="tr-now-sr">
         <Stepper value={e.sets} step={1} min={1} max={12} label={`${e.name} sets`} unit="sets" onCommit={(n) => quick({ sets: n })} />
@@ -494,14 +533,8 @@ function NowCard({ e, pos, total, done, setsDone, onDot, onTick }: {
             </button>
           ))}
         </div>
-      ) : (
-        <button className={`tr-now-go${done ? ' on' : ''}`} onClick={() => { haptic(); onTick() }} aria-pressed={done}>
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-          {done ? 'Done' : 'Mark done'}
-        </button>
-      )}
-      <Overload e={e} onLevelUp={(from) => setLvl({ dir: 'up', from })} onEditGoal={() => setDial('next')} />
-      {dial && <WeightDial e={e} start={dial} onClose={() => setDial(null)} onSave={saveDial} />}
+      ) : null}
+      <Overload e={e} onLevelUp={(from) => setLvl({ dir: 'up', from })} />
     </div>
   )
 }
@@ -527,7 +560,9 @@ function Row({ e, index, done, setsDone, onTick, onPick }: {
 
 /* ---------- Progressive overload: the heavier weight you're working towards ---------- */
 
-function Overload({ e, onLevelUp, onEditGoal }: { e: Exercise; onLevelUp: (from: number) => void; onEditGoal: () => void }) {
+function Overload({ e, onLevelUp }: { e: Exercise; onLevelUp: (from: number) => void }) {
+  // Changing the heavier goal: a draft right here (− / +), saved only on the tick.
+  const [goal, setGoal] = useState<number | null>(null)
   // Cancel is one tap: the app-wide undo brings the goal (and its reps) back.
   const [leaving, setLeaving] = useState(false)
   const change = (next: Exercise, label = describeChange(e, next)) => undoable(label, () => saveExercise(next))
@@ -552,9 +587,34 @@ function Overload({ e, onLevelUp, onEditGoal }: { e: Exercise; onLevelUp: (from:
     if (r.leveledUp) onLevelUp(r.from)
   }
 
+  const step = e.unit === 'kg' ? 2.5 : 5
+  if (goal !== null) {
+    const min = e.weight + step
+    const nudge = (by: number) => { haptic(); setGoal((g) => Math.max(min, Math.round(((g ?? min) + by) * 100) / 100)) }
+    const keep = async () => {
+      haptic()
+      if (goal !== e.next?.weight) await change(applyWeights(e, e.weight, goal))
+      setGoal(null)
+    }
+    return (
+      <div className="tr-ol tr-ol-edit">
+        <span className="tr-ol-lbl">Goal</span>
+        <button className="tr-ol-step" onClick={() => nudge(-step)} disabled={goal <= min} aria-label={`${fmtWeight(step)} ${e.unit} less`}><GlyphMinus size={16} /></button>
+        <b key={goal} className="tr-ol-val">{fmtWeight(goal)}<small>{e.unit}</small></b>
+        <button className="tr-ol-step" onClick={() => nudge(step)} aria-label={`${fmtWeight(step)} ${e.unit} more`}><GlyphPlus size={16} /></button>
+        <button className="tr-ol-ok" onClick={keep} aria-label={`Save goal ${fmtWeight(goal)} ${e.unit}`}>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </button>
+        <button className="tr-ol-x" onClick={() => setGoal(null)} aria-label="Cancel">
+          <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className={`tr-ol${leaving ? ' leaving' : ''}`} style={{ '--n': target } as CSSProperties}>
-      <button className="tr-ol-goal" onClick={onEditGoal} aria-label={`Heavier goal ${fmtWeight(e.next.weight)} ${e.unit}, change`}>
+      <button className="tr-ol-goal" onClick={() => { haptic(); setGoal(e.next!.weight) }} aria-label={`Heavier goal ${fmtWeight(e.next.weight)} ${e.unit}, change`}>
         <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg>
         {fmtWeight(e.next.weight)}<small>{e.unit}</small>
       </button>

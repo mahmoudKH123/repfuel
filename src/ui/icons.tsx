@@ -31,3 +31,17 @@ export const IconAi = ({ size = 24 }: { size?: number }) => (
     <path d="M16.6 6.6c.2.95.55 1.3 1.5 1.5-.95.2-1.3.55-1.5 1.5-.2-.95-.55-1.3-1.5-1.5.95-.2 1.3-.55 1.5-1.5z" fill="currentColor" strokeWidth={1} />
   </svg>
 )
+
+/** Small stroke glyphs for round − / + / × buttons. Drawn, not typed: a text "−" sits low in most fonts, so it never
+ *  looks centred in a circle. Size follows the button (1em by default), colour follows the text. */
+type GlyphProps = { size?: number | string; weight?: number }
+function Glyph({ d, size = '1em', weight = 2.6 }: GlyphProps & { d: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={weight} strokeLinecap="round" aria-hidden="true" style={{ display: 'block', margin: '0 auto' }}>
+      <path d={d} />
+    </svg>
+  )
+}
+export const GlyphMinus = (p: GlyphProps) => <Glyph d="M5 12h14" {...p} />
+export const GlyphPlus = (p: GlyphProps) => <Glyph d="M12 5v14M5 12h14" {...p} />
+export const GlyphX = (p: GlyphProps) => <Glyph d="M6 6l12 12M18 6L6 18" {...p} />

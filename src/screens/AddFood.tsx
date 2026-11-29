@@ -14,7 +14,7 @@ import { FoodForm } from './FoodForm'
 import { useWeek } from '../ui/hooks'
 import { useCountUp } from '../ui/motion'
 import { Odometer } from '../ui/Odometer'
-import { IconAi } from '../ui/icons'
+import { GlyphMinus, GlyphPlus, GlyphX, IconAi } from '../ui/icons'
 import { CATEGORIES, fmtAmount } from '../ui/format'
 import { availableUnits, convert, fmtQty, gramsFromLabel, quickAmounts, servingNoun, STEP, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
 
@@ -694,8 +694,8 @@ function Plate({ items, round, eaten, target, onAmount, onRemove, onClear, onLog
                   <li key={p.id} style={{ animationDelay: `${0.03 * i}s` }}>
                     <span className="plate-name"><strong>{p.food.name}</strong><small>{fmtAmount(p.amount, p.food.unit)} · {k(kc)} kcal</small></span>
                     <span className="plate-step">
-                      <button type="button" disabled={p.amount <= step} onClick={() => onAmount(p.id, Math.round((p.amount - step) * 100) / 100)} aria-label={`Less ${p.food.name}`}>−</button>
-                      <button type="button" onClick={() => onAmount(p.id, Math.round((p.amount + step) * 100) / 100)} aria-label={`More ${p.food.name}`}>+</button>
+                      <button type="button" disabled={p.amount <= step} onClick={() => onAmount(p.id, Math.round((p.amount - step) * 100) / 100)} aria-label={`Less ${p.food.name}`}><GlyphMinus /></button>
+                      <button type="button" onClick={() => onAmount(p.id, Math.round((p.amount + step) * 100) / 100)} aria-label={`More ${p.food.name}`}><GlyphPlus /></button>
                     </span>
                     <button type="button" className="plate-x" onClick={() => onRemove(p.id)} aria-label={`Take ${p.food.name} off the plate`}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -881,12 +881,12 @@ function Detail({ draft, eaten, target, date, onDone, onEdit, toPlate, onFix }: 
           </div>
         )}
         <div className="add-stepper">
-          <button type="button" onClick={() => bump(-step)} aria-label="Less" disabled={amt <= step}>−</button>
+          <button type="button" onClick={() => bump(-step)} aria-label="Less" disabled={amt <= step}><GlyphMinus /></button>
           <div className="add-qty" key={unit}>
             <input type="number" inputMode="decimal" step="any" min="0" value={amount} onChange={(e) => { setAmount(e.target.value); setError('') }} aria-label={`Amount in ${unitName(unit, noun)}`} />
             <span>{unitName(unit, noun, false, amt)}</span>
           </div>
-          <button type="button" onClick={() => bump(step)} aria-label="More">+</button>
+          <button type="button" onClick={() => bump(step)} aria-label="More"><GlyphPlus /></button>
         </div>
         {draft.guessed && <SizeChips guess={convert(draft.amount, draft.initialUnit ?? draft.unit, unit, info)} amount={amt} unit={unit} onPick={(v) => { setAmount(String(v)); setError('') }} />}
         <p className="add-equiv" aria-live="polite">{other && equiv > 0 ? `≈ ${fmtQty(equiv, other)}${other === 'serving' ? ' ' + unitName('serving', noun, false, equiv) : ''}` : '\u00a0'}</p>
@@ -1068,14 +1068,14 @@ function MealRow({ item: i, index, guess, onChange }: { item: MealItem; index: n
       </div>
       {i.on && (
         <div className="meal-amount">
-          <button type="button" onClick={() => bump(-step)} aria-label="Less" disabled={i.amount <= step}>−</button>
+          <button type="button" onClick={() => bump(-step)} aria-label="Less" disabled={i.amount <= step}><GlyphMinus /></button>
           <label className="meal-qty">
             <input type="number" inputMode="decimal" step="any" min="0" value={i.amount || ''} onChange={(e) => onChange({ amount: Number(e.target.value) })} aria-label={`Amount of ${i.name} in ${unitName(i.unit, noun)}`} />
             {units.length > 1
               ? <button type="button" className="meal-unit" onClick={() => onChange(cycleUnit(i))} aria-label={`Unit: ${unitName(i.unit, noun)}. Tap to switch`}>{unitName(i.unit, noun, false, i.amount)}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M7 14l5 5 5-5" /></svg></button>
               : <span className="meal-unit">{unitName(i.unit, noun, false, i.amount)}</span>}
           </label>
-          <button type="button" onClick={() => bump(step)} aria-label="More">+</button>
+          <button type="button" onClick={() => bump(step)} aria-label="More"><GlyphPlus /></button>
           <span className="meal-equiv">{other && equiv > 0 ? `≈ ${fmtQty(equiv, other)}${other === 'serving' ? ' ' + unitName('serving', noun, false, equiv) : ''}` : ''}</span>
           {guess && <SizeChips guess={convert(guess.amount, guess.unit, i.unit, itemInfo(i))} amount={i.amount} unit={i.unit} onPick={(v) => onChange({ amount: v })} />}
           {!i.food && (
@@ -1195,7 +1195,7 @@ function FixBox({ onFix }: { onFix: (text: string, photo: File | undefined, onSt
         <div className="add-fix-photo">
           <img src={thumb} alt="Photo for the fix" />
           <span>Photo added</span>
-          {!busy && <button type="button" onClick={clear} aria-label="Remove photo">×</button>}
+          {!busy && <button type="button" onClick={clear} aria-label="Remove photo"><GlyphX /></button>}
         </div>
       )}
       <div className="add-fix-row">
