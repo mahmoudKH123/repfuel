@@ -37,7 +37,7 @@ function toLogo(p: { x: number; w: number; h: number }, to: { x: number; w: numb
   return `translateX(${dx.toFixed(2)}px) scale(${(to.w / p.w).toFixed(4)}, ${(to.h / p.h).toFixed(4)})`
 }
 
-interface Plate { id: string; x: number; y: number; w: number; h: number; done: boolean; side: 'l' | 'r'; n: number }
+interface Plate { id: string; x: number; y: number; w: number; h: number; side: 'l' | 'r'; n: number }
 
 function load(lifts: Lift[]): Plate[] {
   const sides: Record<'l' | 'r', Lift[]> = { l: [], r: [] }
@@ -51,7 +51,7 @@ function load(lifts: Lift[]): Plate[] {
     list.forEach((l, i) => {
       const w = THICK[i] * fit, h = TALL[i]
       const x = side === 'l' ? edge - w : edge
-      out.push({ id: l.id, x, y: CY - h / 2, w, h, done: l.done, side, n: i })
+      out.push({ id: l.id, x, y: CY - h / 2, w, h, side, n: i })
       edge = side === 'l' ? x - gap : x + w + gap
     })
   }
@@ -193,6 +193,7 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
     return () => window.clearTimeout(t)
   }, [doneKey, ready, day])
   const firstHit = useRef(false)
+  const freshLifts = hit.ids.filter((id) => !id.startsWith('m-')).length
 
   // The hit: a short, heavy jolt, like a plate slammed onto the sleeve.
   const bar = useRef<HTMLDivElement>(null)
@@ -234,8 +235,12 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
           <rect className="fb-collar r" x={CELL.x + CELL.w} y={CY - COLLAR.h / 2} width={COLLAR.w} height={COLLAR.h} rx={10} />
           {plates.map((p) => {
             const m = p.id as MacroKey
-            const kind = liftPlates ? (p.done ? ' done' : '') : ` ${m}${lit.includes(m) ? ' lit' : ''}`
-            const clunk = hit.ids.includes(liftPlates ? p.id : `m-${m}`)
+            // Lift plates fill in loading order, whichever lifts you did: collar outwards, left then right, so both
+            // sides stay mirrored (5 of 9 done = the inner plates on both sides plus the next one on the left).
+            const order = p.n * 2 + (p.side === 'r' ? 1 : 0)
+            const done = order < doneCount
+            const kind = liftPlates ? (done ? ' done' : '') : ` ${m}${lit.includes(m) ? ' lit' : ''}`
+            const clunk = liftPlates ? done && order >= doneCount - freshLifts : hit.ids.includes(`m-${m}`)
             return (
               <rect
                 key={p.id + p.side}
@@ -262,7 +267,7 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
         {!plain && !liftPlates && (
           <div className="fb-lifts" aria-hidden="true">
             {lifts.map((l, i) => (
-              <i key={l.id} className={`${l.done ? 'done' : ''}${hit.ids.includes(l.id) ? ' clunk' : ''}`} style={{ '--d': `${(0.5 + i * 0.05).toFixed(2)}s` } as CSSProperties} />
+              <i key={l.id} className={`${i < doneCount ? 'done' : ''}${i < doneCount && i >= doneCount - freshLifts ? ' clunk' : ''}`} style={{ '--d': `${(0.5 + i * 0.05).toFixed(2)}s` } as CSSProperties} />
             ))}
           </div>
         )}
