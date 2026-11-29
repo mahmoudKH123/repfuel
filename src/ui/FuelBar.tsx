@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { afterIntro, introRunning } from './introGate'
 import { useCountUp } from './motion'
 import { hot } from './heat'
+import type { Macros } from '../db/types'
 
 /* Today's hero object: the logo's dumbbell, wide. The cell is today's fuel: what you've eaten flows in from the left as
    a liquid with a moving edge (the digits inside fill with it), heating to yellow, orange and red when you go over.
-   The plates are today's lifts, loaded the way you load a bar (left, right, left, right, from the inside out), and
-   clunk into amber as each is done. Drawn on the logo's own grid (640 wide), so the launch intro's dumbbell grows
+   The plates are the macros, mirrored on both sides from the collar out: protein, carbs, fat. They stay plain until
+   you hit that macro's target, then clunk into its colour (blue, orange, pink), like loading a finished set. The lifts
+   (training days on Week) are a row of ticks under the bar that clunk into amber as each is done. Drawn on the logo's own grid (640 wide), so the launch intro's dumbbell grows
    straight into it (Intro.tsx). */
 
 export interface Lift { id: string; done: boolean }
@@ -19,7 +21,9 @@ const COLLAR = { w: 40, h: 56 }
 // longer than the logo's (100): with more lifts the plates get thinner, like real ones.
 const THICK = [56, 36, 30, 26, 22, 20], TALL = [220, 150, 128, 112, 100, 90], SIDE = 100
 const MAX = THICK.length * 2
-const REST: Lift[] = [0, 1, 2, 3].map((i) => ({ id: `rest${i}`, done: false }))
+// Three plates a side, the same on both: protein next to the collar (the logo's big plate), then carbs, then fat.
+const MACROS = ['protein', 'carbs', 'fat'] as const
+type MacroKey = typeof MACROS[number]
 
 /* The logo's dumbbell (Logo.tsx, x 192-832, y 670-870) on this bar's grid: x - 192, heights x 1.1 (200 -> 220 tall).
    Used for the launch hand-off, so the bar first shows exactly what the intro's dumbbell landed as. */
@@ -54,6 +58,9 @@ function load(lifts: Lift[]): Plate[] {
   return out
 }
 
+/** The macro plates, three a side, drawn the same on every bar. */
+const PLATES = load(MACROS.flatMap((m) => [{ id: m, done: false }, { id: m, done: false }]))
+
 /** The lifts each day's bar last showed as done (seeded the first time a day is shown, so opening the app doesn't clunk). */
 const seenDone = new Map<string, Set<string>>()
 
@@ -61,7 +68,7 @@ const seenDone = new Map<string, Set<string>>()
 const lastLevel = new Map<string, number>()
 
 /** The moving edge of the fuel, drawn every frame straight onto the SVG path and the inked digits' clip. */
-function useFuel(ratio: number, start: number, delay: number) {
+function useFuel(ratio: number, start: number, delay: number, scope: string) {
   const charge = useRef<SVGPathElement>(null)
   const ink = useRef<HTMLDivElement>(null)
   const s = useRef({ level: start, to: start, wob: 0 })
@@ -72,11 +79,11 @@ function useFuel(ratio: number, start: number, delay: number) {
         const st = s.current
         if (ratio > st.to + 0.002) st.wob = Math.min(9, 4 + (ratio - st.to) * 30) // a meal went in: the surface surges
         st.to = ratio
-        lastLevel.set('today', ratio)
+        lastLevel.set(scope, ratio)
       }, delay)
     })
     return () => { cancel(); window.clearTimeout(t) }
-  }, [ratio, delay])
+  }, [ratio, delay, scope])
   useEffect(() => {
     let id = 0
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -114,15 +121,21 @@ function useFuel(ratio: number, start: number, delay: number) {
   return { charge, ink }
 }
 
-export function FuelBar({ day, eaten, target, lifts, rest }: {
+export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'today', unit = 'lifts' }: {
   day: string
   eaten: number
   target: number
+  /** Eaten and target macros: each macro's plates fill to eaten / target. */
+  macros: { eaten: Macros; target: Macros }
   lifts: Lift[]
   rest: boolean
+  /** Which page's bar this is ('today', 'week'): each remembers its own last number and fuel level. */
+  scope?: string
+  /** What the plates stand for, read out by screen readers ("lifts" on Today, "training days" on Week). */
+  unit?: string
 }) {
   // Straight out of the launch intro the bar starts as the logo's dumbbell left it: 2 plates a side, 75% charged.
-  const [fromLogo] = useState(introRunning)
+  const [fromLogo] = useState(() => scope === 'today' && introRunning())
   const [ready, setReady] = useState(false)
   useEffect(() => afterIntro(() => requestAnimationFrame(() => setReady(true))), [])
   // Hand-off phases: 'logo' = drawn exactly as the logo's dumbbell lands (same cell, solid plates, 2 a side), then
@@ -142,22 +155,23 @@ export function FuelBar({ day, eaten, target, lifts, rest }: {
   const left = target - eaten
   const over = left < 0
   const ratio = target > 0 ? Math.min(1, Math.max(0, eaten / target)) : 0
-  const shown = useCountUp(Math.abs(left), 1100, fromLogo ? 250 : 380, 'today-left')
-  const { charge, ink } = useFuel(ratio, fromLogo ? 0.75 : lastLevel.get('today') ?? 0, fromLogo ? 120 : 420)
+  const shown = useCountUp(Math.abs(left), 1100, fromLogo ? 250 : 380, `${scope}-left`)
+  // A macro's plates light up in its colour once you've eaten its target.
+  const lit = MACROS.filter((m) => macros.target[m] > 0 && macros.eaten[m] >= macros.target[m])
+  const { charge, ink } = useFuel(ratio, fromLogo ? 0.75 : lastLevel.get(scope) ?? 0, fromLogo ? 120 : 420, scope)
   const fuel = over ? hot(eaten / target - 1) : undefined
 
-  const plates = load(rest ? REST : lifts)
-  // Logo plates a side doesn't have today (fewer than 2 lifts there): drawn where the logo had them, then they fade out.
-  const leaving = fromLogo ? (['l', 'r'] as const).flatMap((side) => [0, 1].filter((n) => !plates.some((p) => p.side === side && p.n === n)).map((n) => ({ side, n, ...LOGO_PLATE[side][n] }))) : []
+  // The plates are always the three macros, so the bar is never an empty sleeve (rest day, or a training day with no
+  // workout planned). The lift ticks only show when there are lifts.
+  const plain = rest || lifts.length === 0
   const doneCount = lifts.filter((l) => l.done).length
 
-  // A lift finished since this day's bar was last on screen (you tick them in Train): once the bar has built, its
-  // plate clunks into amber and the bar takes the hit.
+  // A lift finished (you tick them in Train) or a macro target reached since this bar was last on screen: once the bar
+  // has built, that tick or those plates clunk in and the bar takes the hit.
   const [hit, setHit] = useState<{ ids: string[]; at: number }>({ ids: [], at: 0 })
-  const doneKey = lifts.filter((l) => l.done).map((l) => l.id).join(',')
-  const loaded = lifts.length > 0
+  const doneKey = [...lifts.filter((l) => l.done).map((l) => l.id), ...lit.map((m) => `m-${m}`)].join(',')
   useEffect(() => {
-    if (!ready || rest || !loaded) return
+    if (!ready) return
     const now = new Set(doneKey ? doneKey.split(',') : [])
     const before = seenDone.get(day)
     const fresh = before ? [...now].filter((id) => !before.has(id)) : []
@@ -169,7 +183,7 @@ export function FuelBar({ day, eaten, target, lifts, rest }: {
       setHit({ ids: fresh, at: performance.now() })
     }, firstHit.current ? 0 : 950)
     return () => window.clearTimeout(t)
-  }, [doneKey, ready, rest, day, loaded])
+  }, [doneKey, ready, day])
   const firstHit = useRef(false)
 
   // The hit: a short, heavy jolt, like a plate slammed onto the sleeve.
@@ -190,7 +204,7 @@ export function FuelBar({ day, eaten, target, lifts, rest }: {
         ref={bar}
         className={`fb${ready ? ' fb-in' : ''}${fromLogo ? ' fb-handoff' : ''}${phase === 'logo' ? ' fb-logo' : phase === 'morph' ? ' fb-morph' : ''}`}
         role="img"
-        aria-label={`${Math.round(Math.abs(left)).toLocaleString('en-US')} kcal ${over ? 'over' : 'left'} of ${Math.round(target).toLocaleString('en-US')}${rest ? '' : `. ${doneCount} of ${lifts.length} lifts done`}`}
+        aria-label={`${Math.round(Math.abs(left)).toLocaleString('en-US')} kcal ${over ? 'over' : 'left'} of ${Math.round(target).toLocaleString('en-US')}${plain ? '' : `. ${doneCount} of ${lifts.length} ${unit} done`}`}
       >
         <svg className="fb-bar" viewBox={`0 0 ${VB_W} ${VB_H}`} aria-hidden="true">
           <defs>
@@ -207,17 +221,17 @@ export function FuelBar({ day, eaten, target, lifts, rest }: {
           </defs>
           <rect className="fb-collar l" x={CELL.x - COLLAR.w} y={CY - COLLAR.h / 2} width={COLLAR.w} height={COLLAR.h} rx={10} />
           <rect className="fb-collar r" x={CELL.x + CELL.w} y={CY - COLLAR.h / 2} width={COLLAR.w} height={COLLAR.h} rx={10} />
-          {plates.map((p) => (
-            <rect
-              key={p.id + p.side}
-              className={`fb-plate ${p.side}${p.done ? ' done' : ''}${p.n < 2 ? ' logo' : ''}${hit.ids.includes(p.id) ? ' clunk' : ''}`}
-              x={p.x} y={p.y} width={p.w} height={p.h} rx={Math.min(14, p.w / 2.4)}
-              style={{ '--d': `${(0.08 + p.n * 0.085 + (p.side === 'r' ? 0.04 : 0)).toFixed(3)}s`, '--m': fromLogo && p.n < 2 ? toLogo(p, LOGO_PLATE[p.side][p.n]) : undefined } as CSSProperties}
-            />
-          ))}
-          {leaving.map((p) => (
-            <rect key={`leave${p.side}${p.n}`} className={`fb-plate logo leave ${p.side}`} x={p.x} y={CY - p.h / 2} width={p.w} height={p.h} rx={Math.min(14, p.w / 2.4)} />
-          ))}
+          {PLATES.map((p) => {
+            const m = p.id as MacroKey
+            return (
+              <rect
+                key={p.id + p.side}
+                className={`fb-plate ${p.side} ${m}${lit.includes(m) ? ' lit' : ''}${p.n < 2 ? ' logo' : ''}${hit.ids.includes(`m-${m}`) ? ' clunk' : ''}`}
+                x={p.x} y={p.y} width={p.w} height={p.h} rx={Math.min(14, p.w / 2.4)}
+                style={{ '--d': `${(0.08 + p.n * 0.085 + (p.side === 'r' ? 0.04 : 0)).toFixed(3)}s`, '--m': fromLogo && p.n < 2 ? toLogo(p, LOGO_PLATE[p.side][p.n]) : undefined } as CSSProperties}
+              />
+            )
+          })}
           <g className="fb-core">
             <rect className="fb-cell" x={CELL.x} y={CELL.y} width={CELL.w} height={CELL.h} rx={CELL.h / 2} />
             <g clipPath="url(#fb-clip)">
@@ -231,6 +245,14 @@ export function FuelBar({ day, eaten, target, lifts, rest }: {
           <div className="fb-txt"><span className="fb-num">{num}</span><span className="fb-cap">{cap}</span></div>
           <div className="fb-txt fb-ink" ref={ink}><span className="fb-num">{num}</span><span className="fb-cap">{cap}</span></div>
         </div>
+        {/* One tick per lift (Week: per training day), amber once done; a freshly done one clunks in. */}
+        {!plain && (
+          <div className="fb-lifts" aria-hidden="true">
+            {lifts.map((l, i) => (
+              <i key={l.id} className={`${l.done ? 'done' : ''}${hit.ids.includes(l.id) ? ' clunk' : ''}`} style={{ '--d': `${(0.5 + i * 0.05).toFixed(2)}s` } as CSSProperties} />
+            ))}
+          </div>
+        )}
       </div>
   )
 }

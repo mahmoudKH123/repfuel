@@ -337,18 +337,33 @@ legend { font-size: 13px; color: var(--text2); padding: 0; float: left; margin-t
 .kring-arc.over { stroke: var(--fat); }
 .over { color: var(--fat); }
 
-/* Week page: same open canvas as Today, days as one grouped list */
+/* Week page: built like Today. The hero is the week's word, the Fuel Bar (the week's calories, training days as
+   plates) and the macros; the days are flat rows straight on the page, like Add food's list (no card). */
 .wk-body { touch-action: pan-y; animation: fadeIn 0.28s var(--ease) both; }
-.wk-nav { display: flex; gap: 6px; }
-.wk-nav button { width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--card2); color: var(--text); }
-.wk-per { margin-top: 18px; }
-.wk-list { margin-top: 12px; }
-.wk-row {
-  position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 14px; cursor: pointer;
-  animation: rise 0.35s var(--ease) both; transition: background 0.15s;
+.wk-head.td-tag { grid-area: tag; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'kick kick' 'word nav';
+  align-items: end; column-gap: 12px; row-gap: 4px; justify-self: stretch; }
+.wk-head.td-tag:active { transform: none; }
+.wk-kick { grid-area: kick; min-width: 0; }
+.wk-kick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The way back sits on the kicker line without making it taller, so the word never moves when it appears. */
+.wk-kick .td-back { margin: -8px 0 -8px auto; padding: 4px 11px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.wk-head b { grid-area: word; white-space: nowrap; }
+.wk-nav { grid-area: nav; display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.wk-nav button {
+  width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
 }
-.wk-row + .wk-row::before { content: ''; position: absolute; top: 0; left: 62px; right: 0; height: 0.5px; background: var(--line); }
-.wk-row:active { background: var(--card2); }
+.wk-per { margin-top: 22px; }
+/* Week's Fuel Bar wears the Week colours (indigo into sky), as Today's wears its green. */
+.wk { --logo-plate: #363b78; --logo-cell: #e7e9fc; --logo-ch2: #4f5bd5; --logo-ch1: #38a6e8; --fb-ink: #0a0e38; }
+:root[data-theme='dark'] .wk { --logo-plate: #dcdffa; --logo-cell: #0c1031; --logo-ch2: #6366f1; --logo-ch1: #38bdf8; --fb-ink: #050a26; }
+.wk-list { list-style: none; margin: 12px 0 0; padding: 0; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
+.wk-row {
+  position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 11px 2px; cursor: pointer;
+  animation: rise 0.35s var(--ease) both; transition: background-color 0.15s;
+}
+.wk-row + .wk-row::before { content: ''; position: absolute; top: 0; left: 48px; right: 0; height: 0.5px; background: var(--line); }
+.wk-row:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .wk-row.future { opacity: 0.55; }
 .wk-date { flex: none; width: 34px; display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
 .wk-date b { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
@@ -395,8 +410,20 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .fb-bar { display: block; width: 100%; height: auto; aspect-ratio: 640 / 220; overflow: visible; }
 .fb-cell { fill: var(--logo-cell); stroke: var(--logo-plate); stroke-width: 10; }
 .fb-collar { fill: var(--logo-plate); opacity: 0.75; }
+/* A macro plate: plain, until that macro's target is eaten, then it takes the macro's colour. */
 .fb-plate { fill: var(--logo-plate); opacity: 0.34; transform-box: fill-box; transform-origin: center; transition: fill 0.35s ease, opacity 0.35s ease; }
-.fb-plate.done { fill: var(--fb-done); opacity: 1; }
+.fb-plate.lit { opacity: 1; }
+.fb-plate.lit.protein { fill: var(--protein); }
+.fb-plate.lit.carbs { fill: var(--carbs); }
+.fb-plate.lit.fat { fill: var(--fat); }
+/* Lift ticks under the bar (training days on Week): faint until done, then amber; a fresh one clunks in. */
+.fb-lifts { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
+.fb-lifts i { width: 7px; height: 7px; border-radius: 50%; background: var(--logo-plate); opacity: 0.28; transition: background-color 0.35s ease, opacity 0.35s ease; }
+.fb-lifts i.done { background: var(--fb-done); opacity: 1; }
+.fb-in .fb-lifts i { animation: fadeIn 0.3s ease var(--d) both; }
+.fb-in .fb-lifts i.clunk { animation: fbTick 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes fbClunk { 0% { transform: scale(1.35, 1.12); fill: #fff; } 40% { transform: scale(0.94, 0.97); } }
+@keyframes fbTick { 0% { transform: scale(2.2); background: #fff; } 45% { transform: scale(0.8); } }
 .fb-charge { fill: url(#fb-ch); transition: fill 0.6s ease; }
 .fb-sheen { opacity: 0; }
 .fb-read { position: absolute; left: 21.875%; width: 56.25%; top: 15.91%; height: 68.18%; }
@@ -430,23 +457,17 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .fb-logo .fb-cell { stroke-width: 13; }
 .fb-logo .fb-collar { transform: scaleY(0.943); opacity: 1; }
 .fb-logo .fb-plate.logo { transform: var(--m, none); opacity: 1; fill: var(--logo-plate); }
-.fb-handoff .fb-plate.leave { opacity: 0; transform: translateX(var(--out)) scale(0.6, 0.8); }
-.fb-handoff .fb-plate.leave.l { --out: -24px; }
-.fb-handoff .fb-plate.leave.r { --out: 24px; }
-.fb-logo .fb-plate.leave { opacity: 1; transform: none; }
 .fb-morph :is(.fb-core, .fb-collar, .fb-plate.logo) {
   transition: transform 0.85s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.7s ease 0.12s, fill 0.7s ease 0.12s;
 }
 .fb-morph .fb-cell { transition: stroke-width 0.85s cubic-bezier(0.32, 0.72, 0, 1); }
-.fb-morph .fb-plate.leave { transition: transform 0.6s cubic-bezier(0.4, 0, 0.6, 1), opacity 0.45s ease; }
 .fb-handoff.fb-in .fb-sheen { animation-delay: 1s; }
 @keyframes fbCell { from { transform: scaleX(0.55) scaleY(0.8); opacity: 0; } }
 @keyframes fbSlam { 0% { transform: var(--from) scaleY(0.9); opacity: 0; } 55% { opacity: 1; } }
-@keyframes fbClunk { 0% { transform: scale(1.35, 1.12); fill: #fff; } 40% { transform: scale(0.94, 0.97); } }
 @keyframes fbRead { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
 @keyframes fbSheen { 0% { opacity: 0; transform: translateX(0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(460px); } }
 @media (prefers-reduced-motion: reduce) {
-  .fb-in .fb-cell, .fb-in .fb-collar, .fb-in .fb-plate, .fb-in .fb-read, .fb-in .fb-sheen { animation: none !important; }
+  .fb-in .fb-cell, .fb-in .fb-collar, .fb-in .fb-plate, .fb-in .fb-read, .fb-in .fb-sheen, .fb-in .fb-lifts i { animation: none !important; }
 }
 /* Cold start: what's under the hero waits faint and a little low until the logo's dumbbell lands, then settles in (Intro.tsx
    settlePage). The tab bar waits off too: its frosted-glass blur would have to be redrawn on every frame of the flight. */
@@ -555,24 +576,29 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .td-loghead h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 .td-link { padding: 0; border: 0; background: none; font-size: 14px; font-weight: 600; color: var(--accent); }
 .td-group { margin-top: 14px; }
-.td-group h3 { display: flex; justify-content: space-between; margin: 0 4px 6px; font-size: 13px; font-weight: 600; color: var(--text2); }
+.td-group h3 { display: flex; justify-content: space-between; margin: 0 2px 6px; font-size: 13px; font-weight: 600; color: var(--text2); }
 .td-group h3 span { font-variant-numeric: tabular-nums; }
 .td-list { list-style: none; margin: 0; padding: 0; border-radius: 16px; background: var(--solid); overflow: hidden; }
+/* Today's Logged list is flat, straight on the page like Add food's list and Week's days: hairlines above, below and
+   between, no card. (Train and Settings still use the card until their own redesign.) */
+.dayview .td-list { border-radius: 0; background: none; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
 .td-row { position: relative; animation: rise 0.35s var(--ease) both; }
-.td-row + .td-row::before { content: ''; position: absolute; top: 0; left: 30px; right: 0; height: 0.5px; background: var(--line); z-index: 1; }
-.entry-swipe { position: relative; overflow: hidden; background: var(--solid); }
-.entry-del { position: absolute; top: 0; right: 0; bottom: 0; width: 88px; border-radius: 0; background: var(--fat); color: #fff; font-weight: 600; font-size: 15px; }
+.td-row + .td-row::before { content: ''; position: absolute; top: 0; left: 18px; right: 0; height: 0.5px; background: var(--line); z-index: 1; }
+.entry-swipe { position: relative; overflow: hidden; }
+.entry-del { position: absolute; top: 0; right: 0; bottom: 0; width: 112px; padding-right: 24px; border-radius: 0; background: var(--fat); color: #fff; font-weight: 600; font-size: 15px; transition: transform 0.3s var(--ease); }
+.entry-del.dragging { transition: none; }
 .td-face {
-  position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px 10px 14px;
-  background: var(--solid); cursor: pointer; transition: transform 0.3s var(--ease); touch-action: pan-y;
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 2px;
+  cursor: pointer; transition: transform 0.3s var(--ease), background-color 0.15s; touch-action: pan-y;
 }
+.td-face:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .td-face.dragging { transition: none; }
 .td-mark { flex: none; width: 4px; height: 30px; border-radius: 2px; opacity: 0.9; }
 .td-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .td-text strong { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-text span { font-size: 13px; color: var(--text2); font-variant-numeric: tabular-nums; }
 .td-kcal { flex: none; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.td-detail { padding: 2px 16px 14px 30px; animation: rise 0.25s var(--ease) both; }
+.td-detail { padding: 2px 2px 14px 18px; animation: rise 0.25s var(--ease) both; }
 .td-detail-macros { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; margin-bottom: 10px; }
 .td-detail-macros span { display: inline-flex; align-items: center; gap: 6px; }
 .td-detail-macros i { width: 8px; height: 8px; border-radius: 50%; }
@@ -581,13 +607,17 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .td-actions { display: flex; flex-direction: column; }
 .td-addrow { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px 0 12px; border-radius: 0; background: none; font-size: 16px; font-weight: 600; color: var(--accent); text-align: left; }
 .td-addrow + .td-addrow { border-top: 0.5px solid var(--line); }
+.dayview .td-addrow { padding: 0 2px; }
 .td-addrow span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; font-size: 18px; font-weight: 600; line-height: 1; color: #fff; background: var(--accent); }
 /* Add food plus: same gradient as the big + in the tab bar, drawn icon so it sits dead centre. */
 .td-addrow .td-plus { width: 28px; height: 28px; background: linear-gradient(135deg, var(--p1), var(--p2)); box-shadow: 0 2px 8px color-mix(in srgb, var(--p1) 40%, transparent); transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .td-addrow:active .td-plus { transform: scale(0.86); transition-duration: 0.1s; }
 html.scrolling .td-addrow:active .td-plus { transform: none; }
-.td-addrow.quiet { color: var(--text); }
-.td-addrow.quiet span { background: var(--card2); color: var(--text2); }
+/* The quieter row under Add food (Copy yesterday): same flat row, plain icon, no pill. Beats the generic
+   button.quiet pill, which used to leak in here. */
+.td-addrow.quiet { border-radius: 0; background: none; font-size: 16px; font-weight: 600; color: var(--text); transition: background-color 0.15s; }
+.td-addrow.quiet span { width: 28px; height: 28px; background: none; color: var(--text2); }
+.td-addrow.quiet:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .td-note { margin: 12px 4px 0; font-size: 13px; color: var(--text2); text-align: center; }
 .td-note.flash { animation: fadeIn 0.25s var(--ease) both, fadeOut 0.4s ease 3.2s forwards; }
 .td-when { margin: 10px 0 0; }

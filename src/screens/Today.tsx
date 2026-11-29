@@ -110,7 +110,7 @@ export function Today({ date, today, onDateChange, onAdd }: Props) {
             </small>
             <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
           </button>
-          <FuelBar day={date} eaten={day.eaten.kcal} target={day.target.kcal} lifts={lifts} rest={!training} />
+          <FuelBar day={date} eaten={day.eaten.kcal} target={day.target.kcal} macros={{ eaten: day.eaten, target: day.target }} lifts={lifts} rest={!training} />
           <Budget compact eaten={day.eaten} target={day.target} fatOver={day.fatOver} />
         </div>
         <Water date={date} ml={water?.ml ?? 0} sips={water?.sips.length ?? 0} goal={settings.waterGoalMl ?? DEFAULT_WATER_GOAL} />
@@ -143,7 +143,7 @@ export function Today({ date, today, onDateChange, onAdd }: Props) {
             {entries.length === 0 && (
               <button className="td-addrow quiet" onClick={copyYesterday}>
                 <span aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" /></svg>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 2.5l3 3-3 3" /><path d="M4 11.5v-1a5 5 0 0 1 5-5h11" /><path d="M7 21.5l-3-3 3-3" /><path d="M20 12.5v1a5 5 0 0 1-5 5H4" /></svg>
                 </span>Copy {formatDay(yesterday, { weekday: 'long' })}
               </button>
             )}
@@ -209,6 +209,10 @@ function WeekLine({ week, date, today, onPick }: { week: WeekSummary; date: stri
 
 const OPEN = -88
 
+/** Width of the Delete button; it slides in from the right edge in step with the row, so on the flat list it only
+ *  ever covers the space the row has uncovered. Wider than the open gap so an over-drag doesn't show a hole. */
+const DEL_W = 112
+
 function EntryRow({ entry: e, index, onUsed, onDelete }: { entry: Entry; index: number; onUsed: () => void; onDelete: (e: Entry) => void }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -269,7 +273,7 @@ function EntryRow({ entry: e, index, onUsed, onDelete }: { entry: Entry; index: 
   return (
     <li className="td-row" style={{ animationDelay: `${0.05 + index * 0.05}s` }}>
       <div className="entry-swipe">
-        <button className="entry-del" style={{ visibility: x < 0 ? 'visible' : 'hidden' }} onClick={() => onDelete(e)} aria-label={`Delete ${e.name}`} tabIndex={open ? 0 : -1}>Delete</button>
+        <button className={`entry-del${drag !== null ? ' dragging' : ''}`} style={{ visibility: x < 0 ? 'visible' : 'hidden', transform: `translateX(${DEL_W + x}px)` }} onClick={() => onDelete(e)} aria-label={`Delete ${e.name}`} tabIndex={open ? 0 : -1}>Delete</button>
         <div
           className={`td-face${drag !== null ? ' dragging' : ''}`}
           style={{ transform: `translateX(${x}px)` }}

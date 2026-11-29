@@ -1,4 +1,6 @@
 import type { CSSProperties, KeyboardEvent } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../db/db'
 import { setDayType } from '../db/repo'
 import { undoable } from '../db/undo'
 import { addDays, formatDay } from '../logic/dates'
@@ -6,6 +8,7 @@ import { defaultDayType, type DaySummary } from '../logic/budget'
 import { useSettings, useWeek } from '../ui/hooks'
 import { Budget } from '../ui/Budget'
 import { useFill, useSwipe } from '../ui/motion'
+import { FuelBar, type Lift } from '../ui/FuelBar'
 
 interface Props {
   date: string
@@ -20,33 +23,43 @@ export function Week({ date, today, onDateChange, onOpenDay }: Props) {
   const settings = useSettings()
   const week = useWeek(date, today)
   const first = week?.days[0].date ?? date
+  const last = week?.days[6].date ?? date
+  const sessions = useLiveQuery(() => db.sessions.where('date').between(first, last, true, true).toArray(), [first, last])
   const swipe = useSwipe(() => onDateChange(addDays(first, 7)), () => onDateChange(addDays(first, -7)))
   if (!week) return null
-  const last = week.days[6].date
-  const isThisWeek = week.days.some((d) => d.date === today)
+  const has = (d: string) => week.days.some((x) => x.date === d)
+  const isThisWeek = has(today)
+  const word = (isThisWeek ? 'This week' : has(addDays(today, -7)) ? 'Last week' : has(addDays(today, 7)) ? 'Next week' : 'Week').toUpperCase()
   const per = week.perDayLeft
-  const training = week.days.filter((d) => d.type === 'training').length
+  const training = week.days.filter((d) => d.type === 'training')
+  // The Fuel Bar's plates: one per training day, lit once that day's workout has been done.
+  const lifts: Lift[] = training.map((d) => ({ id: d.date, done: !!sessions?.some((s) => s.date === d.date && s.done.length > 0) }))
 
   return (
-    <section className="td">
-      <header className="td-head">
-        <div className="td-date">
-          <h1>{isThisWeek ? 'This week' : 'Week'}</h1>
-          <span>{formatDay(first, { day: 'numeric', month: 'short' })} – {formatDay(last, { day: 'numeric', month: 'short' })} · {training} training, {7 - training} rest</span>
-        </div>
-        {!isThisWeek && <button className="td-back" onClick={() => onDateChange(today)}>This week</button>}
-        <div className="wk-nav">
-          <button onClick={() => onDateChange(addDays(first, -7))} aria-label="Previous week">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
-          <button onClick={() => onDateChange(addDays(first, 7))} aria-label="Next week">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-          </button>
-        </div>
-      </header>
-
+    <section className="td wk">
       <div key={first} className="wk-body" {...swipe}>
-        <Budget eaten={week.eaten} target={week.pool} fatOver={week.fatOver} scope="this week" />
+        {/* The hero, as on Today: the week's word, the Fuel Bar (the week's calories, training days as plates), the macros. */}
+        <div className="td-hero">
+          {/* Kicker (dates, and a way back when on another week), then the big word with the week arrows beside it. */}
+          <div className="td-tag wk-head">
+            <h1 className="visually-hidden">{word.toLowerCase().replace(/^./, (c) => c.toUpperCase())}</h1>
+            <small className="wk-kick">
+              <span>{formatDay(first, { day: 'numeric', month: 'short' })} – {formatDay(last, { day: 'numeric', month: 'short' })} · {training.length} training, {7 - training.length} rest</span>
+              {!isThisWeek && <button className="td-back" onClick={() => onDateChange(today)}>This week</button>}
+            </small>
+            <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}</b>
+            <div className="wk-nav">
+              <button onClick={() => onDateChange(addDays(first, -7))} aria-label="Previous week">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+              </button>
+              <button onClick={() => onDateChange(addDays(first, 7))} aria-label="Next week">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+              </button>
+            </div>
+          </div>
+          <FuelBar scope="week" unit="training days" day={`week-${first}`} eaten={week.eaten.kcal} target={week.pool.kcal} macros={{ eaten: week.eaten, target: week.pool }} lifts={lifts} rest={training.length === 0} />
+          <Budget compact scope="week" eaten={week.eaten} target={week.pool} fatOver={week.fatOver} />
+        </div>
         {per && per.kcal > 0 && week.daysLeft > 0 && (
           <p className="td-weektext wk-per">
             <b>{k(per.kcal)} kcal a day</b> {week.daysLeft === 1 ? 'for the last day' : `for the ${week.daysLeft} days left`}
@@ -54,7 +67,7 @@ export function Week({ date, today, onDateChange, onOpenDay }: Props) {
         )}
 
         <div className="td-loghead"><h2>Days</h2></div>
-        <ul className="td-list wk-list">
+        <ul className="wk-list">
           {week.days.map((d, i) => (
             <DayRow
               key={d.date} day={d} index={i} today={today}
