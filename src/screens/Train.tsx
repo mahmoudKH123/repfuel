@@ -221,7 +221,10 @@ export function Train({ today }: { today: string }) {
                   onPrev={list.length > 1 ? () => step(-1) : undefined} onNext={list.length > 1 ? () => step(1) : undefined}
                 />
               ) : (
-                <DoneCard list={list} />
+                <DoneCard
+                  today={today} dayName={day.name} list={list} finishedAt={session?.finishedAt}
+                  weekDone={trained.size} weekTotal={wp.days.filter((d) => d !== 'rest').length} next={upNext}
+                />
               )}
               {list.length > 1 && (
                 <div className="td-loghead tr-head2"><h2>{current ? 'Up next' : 'Workout'}</h2></div>
@@ -414,13 +417,49 @@ function Hero({ day, list, done, finished, editing, barKey, onEdit }: {
   )
 }
 
-/** Every exercise done: the Now card turns into the day's total. */
-function DoneCard({ list }: { list: Exercise[] }) {
-  const kg = useCountUp(volumeKg(list), 1000)
+/** Every exercise done: a game-style "workout complete" moment that says what you did, in real numbers:
+ *  the banner, Strength going up a notch (this week's workouts, today's one filling in), today's totals,
+ *  then time to rest and what's next. The show plays the first time each day; after that it just sits there. */
+function DoneCard({ today, dayName, list, finishedAt, weekDone, weekTotal, next }: {
+  today: string; dayName: string; list: Exercise[]; finishedAt?: number; weekDone: number; weekTotal: number; next?: string
+}) {
+  const [seen] = useState(() => {
+    const key = 'repfuel-done-shown'
+    const was = localStorage.getItem(key) === today
+    if (!was) localStorage.setItem(key, today)
+    return was
+  })
+  const sets = list.reduce((t, e) => t + e.sets, 0)
+  const reps = list.reduce((t, e) => t + e.sets * e.reps, 0)
+  const total = Math.max(weekTotal, weekDone, 1)
+  const at = finishedAt ? new Date(finishedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null
+  const word = 'COMPLETE'
   return (
-    <div className="tr-now tr-now-done">
-      <span className="tr-now-tag">Workout done</span>
-      <p className="tr-now-big">{fmt(kg)}<small>kg lifted</small></p>
+    <div className={`tr-now-done tr-gc${seen ? ' seen' : ''}`} role="status" aria-label={`Workout complete. ${list.length} exercises, ${sets} sets. Strength up, ${weekDone} of ${total} workouts this week.`}>
+      <div className="tr-gc-band" aria-hidden="true">
+        <small>{dayName}{at && ` · ${at}`}</small>
+        <b>{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
+      </div>
+
+      <div className="tr-gc-stat" aria-hidden="true">
+        <div className="tr-gc-stat-top"><span>Strength</span><i>▲ +1</i></div>
+        <div className="tr-gc-bar">
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className={i < weekDone - 1 ? 'on' : i === weekDone - 1 ? 'new' : ''} />
+          ))}
+        </div>
+        <small>{weekDone} of {total} workouts this week</small>
+      </div>
+
+      <div className="tr-gc-nums" aria-hidden="true">
+        <span><b>{list.length}</b>exercises</span>
+        <span><b>{sets}</b>sets</span>
+        {reps > 0 && <span><b>{fmt(reps)}</b>reps</span>}
+      </div>
+
+      <p className="tr-gc-rest">
+        <strong>Time to rest.</strong> {next ? <>Next: {next}</> : 'That was the last one this week.'}
+      </p>
     </div>
   )
 }

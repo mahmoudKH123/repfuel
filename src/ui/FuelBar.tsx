@@ -206,9 +206,9 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
   }, [hit.at])
 
   const num = `${over ? '+' : ''}${Math.round(shown).toLocaleString('en-US')}`
-  // Over: the number is how far past (with a +), and the goal is named, so it can't read as "over of".
+  // Over: the number is how far past (with a +); the caption just says so, kept short.
   const cap = over
-    ? <><b>{word} over</b> · goal {Math.round(target).toLocaleString('en-US')}</>
+    ? <b>{word} over</b>
     : <><b>{word} left</b> of {Math.round(target).toLocaleString('en-US')}</>
 
   return (

@@ -70,13 +70,7 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
 
   return (
     <section className="td st">
-      <header className="td-head">
-        <div className="td-date">
-          <h1>Settings</h1>
-          <span>Everything in one place</span>
-        </div>
-      </header>
-
+      <h1 className="visually-hidden">Settings</h1>
       <ProfileCard
         name={settings.name || 'Mahmoud'} avatar={settings.avatar} onAvatar={() => setPicking(true)}
         kg={latest?.kg} delta={delta} spark={weights.slice(-12).map((w) => w.kg)}
@@ -85,7 +79,7 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
       />
 
       <h3 className="st-group-h">Plan</h3>
-      <div className="td-list st-rows">
+      <div className="st-rows">
         <Row tone="kcal" delay={0} onOpen={openPanel('targets')}
           icon={<path d="M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1" />}
           title="Targets" sub={`Training ${k(settings.targets.training.kcal)} · Rest ${k(settings.targets.rest.kcal)} kcal`} />
@@ -99,7 +93,7 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
       </div>
 
       <h3 className="st-group-h">Food</h3>
-      <div className="td-list st-rows">
+      <div className="st-rows">
         <Row tone="fat" delay={3} onOpen={onOpenFoods}
           icon={<path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M16 3c-1.7 0-3 2-3 5s1.3 4 3 4v9" />}
           title="My foods" sub="Open, edit or add" value={String(foodCount)} />
@@ -109,7 +103,7 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
       </div>
 
       <h3 className="st-group-h">App</h3>
-      <div className="td-list st-rows">
+      <div className="st-rows">
         <Row tone="look" delay={5} onOpen={openPanel('look')}
           icon={<><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor" /></>}
           title="Look" sub="Theme" value={themeMode === 'auto' ? 'Auto' : themeMode === 'dark' ? 'Dark' : 'Light'} />
@@ -156,20 +150,27 @@ function ProfileCard({ name, avatar, onAvatar, kg, delta, spark, eaten, target, 
   const v = useCountUp(ratio, 900, 200)
   const shown = useCountUp(eaten, 900, 200)
   const R = 21, C = 2 * Math.PI * R
+  // As on Today, Week and Train: a kicker (your name, your weight), the big word, the avatar where they keep their buttons.
+  const word = 'SETTINGS'
   return (
-    <div className="st-profile">
-      <button className="st-avatar" onClick={onAvatar} aria-label="Edit name and picture">
-        <Avatar value={avatar} name={name} size={52} />
-        <span className="st-avatar-edit" aria-hidden>
-          <svg width="11" height="11" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
-        </span>
-      </button>
-      <div className="st-who">
-        <button className="st-name" onClick={onAvatar}>{name}</button>
-        <span>{kg ? <>{fmtWeight(kg)} kg{delta !== null && <i className={delta > 0 ? 'up' : delta < 0 ? 'down' : ''}>{delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} {Math.abs(delta)}</i>}</> : 'No weigh-ins yet'}</span>
+    <div className="td-hero st-hero">
+      <div className="td-tag wk-head">
+        <small className="wk-kick"><span>Everything in one place</span></small>
+        <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
+        <div className="wk-nav">
+          <button className="st-avatar" onClick={onAvatar} aria-label="Edit name and picture">
+            <Avatar value={avatar} name={name} size={44} />
+            <span className="st-avatar-edit" aria-hidden>
+              <svg width="10" height="10" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+            </span>
+          </button>
+        </div>
       </div>
-      <Spark values={spark} />
       <div className="st-stats">
+        <div className="st-stat">
+          {spark.length > 1 && <Spark values={spark} />}
+          <div><b>{kg ? fmtWeight(kg) : '–'}</b><small>{kg ? <>kg{delta !== null && <i className={`st-delta${delta > 0 ? ' up' : delta < 0 ? ' down' : ''}`}> {delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} {Math.abs(delta)}</i>}</> : 'no weigh-in'}</small></div>
+        </div>
         <div className="st-stat">
           <svg width="50" height="50" viewBox="0 0 50 50" className="st-mini">
             <circle cx="25" cy="25" r={R} className="st-mini-track" />
@@ -192,7 +193,7 @@ function ProfileCard({ name, avatar, onAvatar, kg, delta, spark, eaten, target, 
 
 function Spark({ values }: { values: number[] }) {
   if (values.length < 2) return <div className="st-spark empty" aria-hidden />
-  const W = 92, H = 34
+  const W = 44, H = 30
   const min = Math.min(...values), max = Math.max(...values)
   const span = max - min || 1
   const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 4 - ((v - min) / span) * (H - 8)])

@@ -207,11 +207,9 @@ function WeekLine({ week, date, today, onPick }: { week: WeekSummary; date: stri
   )
 }
 
-const OPEN = -88
-
-/** Width of the Delete button; it slides in from the right edge in step with the row, so on the flat list it only
- *  ever covers the space the row has uncovered. Wider than the open gap so an over-drag doesn't show a hole. */
-const DEL_W = 112
+/** How far a swipe opens. The row doesn't slide off the left: it stays put and makes room on the right (the name
+ *  shortens with an ellipsis), and a rounded Delete button grows into that room. */
+const OPEN = -92
 
 function EntryRow({ entry: e, index, onUsed, onDelete }: { entry: Entry; index: number; onUsed: () => void; onDelete: (e: Entry) => void }) {
   const [open, setOpen] = useState(false)
@@ -219,6 +217,12 @@ function EntryRow({ entry: e, index, onUsed, onDelete }: { entry: Entry; index: 
   const [amount, setAmount] = useState(String(e.amount))
   const [drag, setDrag] = useState<number | null>(null)
   const t0 = useRef<{ x: number; y: number; base: number; axis?: 'h' | 'v' } | null>(null)
+  // Only one row open at a time, as on iOS: opening this one closes any other.
+  useEffect(() => {
+    const onOther = (ev: Event) => { if ((ev as CustomEvent).detail !== e.id) setOpen(false) }
+    window.addEventListener('entry-open', onOther)
+    return () => window.removeEventListener('entry-open', onOther)
+  }, [e.id])
 
   const onStart = (ev: TouchEvent) => {
     ev.stopPropagation()
@@ -252,7 +256,12 @@ function EntryRow({ entry: e, index, onUsed, onDelete }: { entry: Entry; index: 
       tap()
       return
     }
-    if (drag !== null) { setOpen(drag < OPEN / 2); onUsed() }
+    if (drag !== null) {
+      const opening = drag < OPEN / 2
+      setOpen(opening)
+      if (opening) window.dispatchEvent(new CustomEvent('entry-open', { detail: e.id }))
+      onUsed()
+    }
     setDrag(null)
   }
 
@@ -273,10 +282,17 @@ function EntryRow({ entry: e, index, onUsed, onDelete }: { entry: Entry; index: 
   return (
     <li className="td-row" style={{ animationDelay: `${0.05 + index * 0.05}s` }}>
       <div className="entry-swipe">
-        <button className={`entry-del${drag !== null ? ' dragging' : ''}`} style={{ visibility: x < 0 ? 'visible' : 'hidden', transform: `translateX(${DEL_W + x}px)` }} onClick={() => onDelete(e)} aria-label={`Delete ${e.name}`} tabIndex={open ? 0 : -1}>Delete</button>
+        <button
+          className={`entry-del${drag !== null ? ' dragging' : ''}`}
+          style={{ visibility: x < 0 ? 'visible' : 'hidden', '--p': Math.min(1, x / OPEN) } as CSSProperties}
+          onClick={() => onDelete(e)} aria-label={`Delete ${e.name}`} tabIndex={open ? 0 : -1}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+          Delete
+        </button>
         <div
           className={`td-face${drag !== null ? ' dragging' : ''}`}
-          style={{ transform: `translateX(${x}px)` }}
+          style={{ '--sw': `${-x}px` } as CSSProperties}
           onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd}
           onClick={onClick}
           role="button" tabIndex={0} aria-expanded={editing} aria-label={`${e.name}, ${k(e.kcal)} kcal. Tap to edit`}

@@ -431,8 +431,12 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 @keyframes fbTick { 0% { transform: scale(2.2); background: #fff; } 45% { transform: scale(0.8); } }
 .fb-charge { fill: url(#fb-ch); transition: fill 0.6s ease; }
 .fb-sheen { opacity: 0; }
-.fb-read { position: absolute; left: 21.875%; width: 56.25%; top: 15.91%; height: 68.18%; }
-.fb-txt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--text); }
+/* The text box sits exactly over the cell (x 140, y 35, 360 x 150 of the 640 x 220 bar). Sized from the bar's width
+   (margin-top % and aspect-ratio both follow width), so the lift dots under the bar can't push it down. */
+.fb-read { position: absolute; top: 0; left: 21.875%; width: 56.25%; margin-top: 5.469%; aspect-ratio: 360 / 150; }
+.fb-txt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text); }
+/* Trim the font's empty space above the digits and below the baseline so number + caption sit truly centred in the cell. */
+.fb-num, .fb-cap { text-box: trim-both cap alphabetic; }
 .fb-ink { color: var(--fb-ink); clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
 .fb-num { font-size: clamp(30px, 11.5vw, 48px); line-height: 0.95; font-weight: 700; letter-spacing: -0.045em; font-variant-numeric: tabular-nums;
   font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; white-space: nowrap; }
@@ -594,11 +598,21 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .td-row { position: relative; animation: rise 0.35s var(--ease) both; }
 .td-row + .td-row::before { content: ''; position: absolute; top: 0; left: 18px; right: 0; height: 0.5px; background: var(--line); z-index: 1; }
 .entry-swipe { position: relative; overflow: hidden; }
-.entry-del { position: absolute; top: 0; right: 0; bottom: 0; width: 112px; padding-right: 24px; border-radius: 0; background: var(--fat); color: #fff; font-weight: 600; font-size: 15px; transition: transform 0.3s var(--ease); }
+/* Swipe to delete: a rounded red button that grows in (--p = 0..1) in the room the row makes on the right. */
+.entry-del {
+  position: absolute; top: 9px; right: 2px; bottom: 9px; width: 80px; padding: 0; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: #ff3b30; color: #fff; font-size: 12px; font-weight: 600;
+  opacity: var(--p); transform: scale(calc(0.6 + 0.4 * var(--p))); transform-origin: right center;
+  transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
+}
+:root[data-theme='dark'] .entry-del { background: #ff453a; }
+.entry-del svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.entry-del:active { filter: brightness(0.9); }
 .entry-del.dragging { transition: none; }
 .td-face {
   position: relative; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 2px;
-  cursor: pointer; transition: transform 0.3s var(--ease), background-color 0.15s; touch-action: pan-y;
+  margin-right: var(--sw, 0px); cursor: pointer; transition: margin-right 0.3s var(--ease), background-color 0.15s; touch-action: pan-y;
 }
 .td-face:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .td-face.dragging { transition: none; }
@@ -1182,11 +1196,14 @@ button.meal-unit { color: var(--kcal); }
 .t-fat { --tc: var(--fat); } .t-ai { --tc: var(--ai); } .t-look { --tc: var(--look); } .t-teal { --tc: var(--teal); }
 
 /* Profile card */
-.st-profile {
-  display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 14px; padding: 20px 0 6px;
-  animation: rise 0.4s var(--ease) both;
-}
-.st-avatar { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 50%; background: none; animation: pop 0.4s var(--ease) 0.1s both; }
+/* Hero, as on Today, Week and Train: kicker, SETTINGS as the big word (the greeting above already says your name), the avatar where they keep their buttons,
+   then a quiet stats line (weight, today's calories, this week's workouts) under a hairline. */
+.st-hero .wk-head.td-tag { align-items: center; }
+.st-hero .wk-nav { margin-bottom: 0; }
+.st-hero .wk-nav .st-avatar { width: 44px; height: 44px; display: block; border-radius: 50%; background: none; }
+.st-delta { font-style: normal; letter-spacing: 0; }
+.st-delta.down { color: var(--kcal); } .st-delta.up { color: var(--carbs); }
+.st-avatar { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; animation: pop 0.4s var(--ease) 0.1s both; }
 .st-avatar:active .av { transform: scale(0.94); }
 .st-avatar-edit {
   position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
@@ -1245,20 +1262,14 @@ button.meal-unit { color: var(--kcal); }
 .av-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; justify-items: center; }
 .av-opt { padding: 3px; border-radius: 50%; background: none; animation: pop 0.3s var(--ease) both; }
 .av-opt.on { box-shadow: 0 0 0 2.5px var(--text); }
-.st-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.st-who strong, .st-name { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-.st-name { align-self: flex-start; max-width: 100%; padding: 0; background: none; color: var(--text); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-who span { font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
-.st-who i { font-style: normal; margin-left: 6px; font-size: 12px; }
-.st-who i.down { color: var(--kcal); } .st-who i.up { color: var(--carbs); }
 .st-spark { display: block; overflow: visible; }
-.st-spark.empty { width: 92px; height: 34px; }
+.st-spark.empty { width: 44px; height: 30px; }
 .st-spark-line { fill: none; stroke: var(--protein); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: drawLine 1s var(--ease) 0.35s forwards; }
 .st-spark-fill { fill: color-mix(in srgb, var(--protein) 14%, transparent); animation: fadeIn 0.6s ease 0.8s both; }
 .st-spark-dot { fill: var(--protein); animation: pop 0.3s var(--ease) 1.2s both; transform-box: fill-box; transform-origin: center; }
-.st-stats { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 10px; padding-top: 14px; border-top: 0.5px solid var(--line); }
+.st-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); animation: rise 0.4s var(--ease) 0.2s both; }
 .st-stat { display: flex; align-items: center; gap: 10px; padding: 0; min-width: 0; }
-.st-stat + .st-stat { padding-left: 16px; border-left: 0.5px solid var(--line); }
+.st-stat + .st-stat { padding-left: 12px; border-left: 0.5px solid var(--line); }
 .st-stat > div:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .st-stat b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
 .st-stat small { font-size: 11px; font-weight: 600; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1273,14 +1284,15 @@ button.meal-unit { color: var(--kcal); }
 .st-dots span.miss { background: color-mix(in srgb, var(--fat) 45%, transparent); }
 
 /* Tiles */
-.st-group-h { margin: 28px 4px 8px; font-size: 13px; font-weight: 600; color: var(--text2); }
-.st-rows { display: flex; flex-direction: column; }
+.st-group-h { margin: 34px 2px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
+/* Flat rows straight on the page, hairlines above and below, like Week's days (no card). */
+.st-rows { display: flex; flex-direction: column; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
 .st-row-btn {
-  position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px 10px 14px;
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 2px;
   border-radius: 0; background: none; color: var(--text); text-align: left; animation: rise 0.35s var(--ease) both; transition: background 0.15s;
 }
-.st-row-btn + .st-row-btn::before { content: ''; position: absolute; top: 0; left: 58px; right: 0; height: 0.5px; background: var(--line); }
-.st-row-btn:active { background: var(--card2); transform: none; opacity: 1; }
+.st-row-btn + .st-row-btn::before { content: ''; position: absolute; top: 0; left: 46px; right: 0; height: 0.5px; background: var(--line); }
+.st-row-btn:active { background: color-mix(in srgb, var(--text) 6%, transparent); transform: none; opacity: 1; }
 .st-ico { flex: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: var(--tc); }
 .st-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .st-row-text strong { font-size: 16px; font-weight: 600; }
@@ -1850,6 +1862,37 @@ body:has(.pb.editing) .gd { opacity: 0; translate: 0 12px; pointer-events: none;
 .tr-step path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .tr-step:active { transform: scale(0.9); }
 .tr-now-done { margin-top: 26px; padding: 22px 0 0; border-radius: 0; background: none; border-top: 0.5px solid var(--line); text-align: center; }
+
+/* Workout complete (DoneCard): a game-style finish. A dark band with the word dropping in, a Strength stat whose
+   newest notch fills in with a "+1", today's totals, then "Time to rest". Real numbers only. Plays once a day (.seen). */
+.tr-gc { padding-top: 0; border-top: 0; }
+.tr-gc-band { position: relative; margin: 0 -16px; padding: 16px 16px 14px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, #000 55%, transparent) 18%, color-mix(in srgb, #000 55%, transparent) 82%, transparent);
+  animation: gcBand 0.5s var(--ease) both; }
+:root:not([data-theme='dark']) .tr-gc-band { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 9%, transparent) 18%, color-mix(in srgb, var(--text) 9%, transparent) 82%, transparent); }
+.tr-gc-band small { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--kcal); }
+.tr-gc-band b { display: flex; font-size: 42px; font-weight: 900; line-height: 1; letter-spacing: 0.02em; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; color: var(--text); }
+.tr-gc-band b span { display: inline-block; animation: wordDrop 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) both; animation-delay: calc(0.25s + var(--i) * 0.05s); }
+@keyframes gcBand { from { opacity: 0; transform: scaleX(0.6); } }
+
+.tr-gc-stat { margin: 22px auto 0; max-width: 320px; text-align: left; animation: rise 0.4s var(--ease) 0.75s both; }
+.tr-gc-stat-top { display: flex; align-items: baseline; justify-content: space-between; }
+.tr-gc-stat-top span { font-size: 13px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.tr-gc-stat-top i { font-style: normal; font-size: 15px; font-weight: 800; color: var(--kcal); font-variant-numeric: tabular-nums; animation: pop 0.35s var(--ease) 1.5s both; }
+.tr-gc-bar { display: flex; gap: 4px; margin-top: 8px; }
+.tr-gc-bar span { flex: 1; height: 8px; border-radius: 2px; background: var(--track); overflow: hidden; position: relative; }
+.tr-gc-bar span.on { background: var(--kcal); }
+.tr-gc-bar span.new::after { content: ''; position: absolute; inset: 0; background: var(--kcal); transform-origin: left; animation: gcFill 0.6s var(--ease) 1.05s both; }
+@keyframes gcFill { from { transform: scaleX(0); } }
+.tr-gc-stat > small { display: block; margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--text2); }
+
+.tr-gc-nums { display: flex; justify-content: center; gap: 28px; margin-top: 22px; animation: rise 0.4s var(--ease) 1.2s both; }
+.tr-gc-nums span { display: flex; flex-direction: column; align-items: center; font-size: 12px; font-weight: 600; color: var(--text2); }
+.tr-gc-nums b { font-size: 26px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
+.tr-gc-rest { margin: 20px 0 0; font-size: 14px; color: var(--text2); animation: rise 0.4s var(--ease) 1.4s both; }
+.tr-gc-rest strong { color: var(--text); }
+.tr-gc.seen, .tr-gc.seen * { animation: none !important; }
+.tr-gc.seen .tr-gc-bar span.new::after { transform: none; }
 
 /* The other exercises: flat rows like Logged and Add food. */
 .tr-head2 { margin-top: 30px; }
