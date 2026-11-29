@@ -219,14 +219,17 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
   position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / 5); border-radius: 999px; pointer-events: none;
   background: var(--glass-bubble);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
-  translate: calc(var(--slot) * 100%) 0;
-  transition: translate 0.5s cubic-bezier(0.34, 1.25, 0.64, 1), scale 0.45s cubic-bezier(0.34, 1.4, 0.64, 1), background-color 0.25s, box-shadow 0.25s;
+  translate: calc(var(--slot) * 100%) 0; clip-path: inset(0 0 round 999px);
+  transition: translate 0.5s cubic-bezier(0.34, 1.25, 0.64, 1), scale 0.45s cubic-bezier(0.34, 1.4, 0.64, 1), clip-path 0.45s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.25s, box-shadow 0.25s;
 }
+/* On Add food the bubble sits behind the round +: it closes into a ring the same shape as the button, centred on
+   it, instead of a wide pill around a circle (which read as off-centre). */
+.tabs.on-add:not(.drag) .tab-bubble { clip-path: inset(0 calc(50% - 26px) round 26px); }
 /* Press and slide (ui/tabDrag.ts): the bubble lifts into a bigger, clearer lens that follows the finger and stretches
    with speed; the tab under it lights up. Let go and it springs onto that tab. */
 .tabs { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .tabs.drag .tab-bubble {
-  transition: translate 0.09s linear, scale 0.3s cubic-bezier(0.34, 1.4, 0.64, 1), background-color 0.25s, box-shadow 0.25s;
+  transition: translate 0.09s linear, scale 0.3s cubic-bezier(0.34, 1.4, 0.64, 1), clip-path 0.3s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.25s, box-shadow 0.25s;
   background: color-mix(in srgb, var(--glass-bubble) 60%, rgba(255, 255, 255, 0.14));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 0.5px rgba(255, 255, 255, 0.28), 0 8px 22px rgba(0, 0, 0, 0.28);
 }

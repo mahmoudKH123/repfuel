@@ -78,7 +78,7 @@ export default function App() {
   const tabBar = (
     <>
       <div className="aurora tabs-edge" aria-hidden="true" />
-      <nav ref={navRef} className="tabs" aria-label="Sections" style={{ '--slot': adding ? 2 : [0, 1, 3, 4][TABS.findIndex((t) => t.id === tab)] ?? 0 } as CSSProperties}>
+      <nav ref={navRef} className={`tabs${adding ? ' on-add' : ''}`} aria-label="Sections" style={{ '--slot': adding ? 2 : [0, 1, 3, 4][TABS.findIndex((t) => t.id === tab)] ?? 0 } as CSSProperties}>
         <span className="tab-bubble" aria-hidden="true" />
         {TABS.map((t, i) => (
           <Fragment key={t.id}>
