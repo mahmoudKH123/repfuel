@@ -11,6 +11,7 @@ import { UndoPill } from './ui/UndoPill'
 import { recordUndo } from './db/undo'
 import { IconPlus, IconSettings, IconToday, IconTrain, IconWeek } from './ui/icons'
 import { useSettings } from './ui/hooks'
+import { useTabDrag } from './ui/tabDrag'
 
 type Tab = 'today' | 'week' | 'train' | 'settings'
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
@@ -69,10 +70,15 @@ export default function App() {
 
   // The tab bar. On Add food's list it stays up with the bubble behind the + (you're adding); a tab takes you there.
   const go = (t: Tab) => { setAdding(false); setTab(t) }
+  // Slide a finger along the bar and let go: open the tab under it (slot 2 is the +).
+  const navRef = useTabDrag((slot) => {
+    if (slot === 2) { if (!adding) openAdd(); return }
+    go(TABS[slot > 2 ? slot - 1 : slot].id)
+  })
   const tabBar = (
     <>
       <div className="aurora tabs-edge" aria-hidden="true" />
-      <nav className="tabs" aria-label="Sections" style={{ '--slot': adding ? 2 : [0, 1, 3, 4][TABS.findIndex((t) => t.id === tab)] ?? 0 } as CSSProperties}>
+      <nav ref={navRef} className="tabs" aria-label="Sections" style={{ '--slot': adding ? 2 : [0, 1, 3, 4][TABS.findIndex((t) => t.id === tab)] ?? 0 } as CSSProperties}>
         <span className="tab-bubble" aria-hidden="true" />
         {TABS.map((t, i) => (
           <Fragment key={t.id}>
