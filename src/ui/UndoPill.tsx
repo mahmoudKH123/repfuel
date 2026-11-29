@@ -3,15 +3,14 @@ import { createPortal } from 'react-dom'
 import { subscribeUndo, undoEvent, undoLast } from '../db/undo'
 import { haptic } from './haptic'
 
-const OPEN_MS = 3000 // pill with the label and the draining ring
-const DOCK_MS = 60000 // then a small round button, until a minute after the change
+const OPEN_MS = 3000 // pill with the label and the draining ring, then it fades away
 const DONE_MS = 1800 // "Undone" confirmation
 
-type Mode = 'hidden' | 'open' | 'dock' | 'done'
+type Mode = 'hidden' | 'open' | 'done'
 
 /**
  * The one undo for the whole app. After any change a pill rises above the tabs with what changed and a ring
- * that drains; then it tucks into a round button in the corner. Tap either to put the change back.
+ * that drains for 3 s, then it fades away. Tap it to put the change back.
  */
 export function UndoPill() {
   const ev = useSyncExternalStore(subscribeUndo, undoEvent)
@@ -27,9 +26,8 @@ export function UndoPill() {
       return () => window.clearTimeout(t)
     }
     setMode('open')
-    const a = window.setTimeout(() => setMode('dock'), OPEN_MS)
-    const b = window.setTimeout(() => setMode('hidden'), DOCK_MS)
-    return () => { window.clearTimeout(a); window.clearTimeout(b) }
+    const t = window.setTimeout(() => setMode('hidden'), OPEN_MS)
+    return () => window.clearTimeout(t)
   }, [ev])
 
   const undo = async () => {
@@ -54,7 +52,7 @@ export function UndoPill() {
   return createPortal(
     <>
       {mode === 'open' && (
-        <button key={ev.step.id} type="button" className="ud-pill" onClick={undo} aria-label={`Undo: ${ev.step.label}`}>
+        <button key={ev.step.id} type="button" className="ud-pill ud-open" style={{ '--ud-ms': `${OPEN_MS}ms` } as React.CSSProperties} onClick={undo} aria-label={`Undo: ${ev.step.label}`}>
           <span className="ud-ring" aria-hidden>
             <svg className="ud-ring-svg" width="34" height="34" viewBox="0 0 34 34">
               <circle className="ud-track" cx="17" cy="17" r="15" />
@@ -67,11 +65,6 @@ export function UndoPill() {
             {ev.step.detail && <small>{ev.step.detail}</small>}
           </span>
           <span className="ud-go">Undo</span>
-        </button>
-      )}
-      {mode === 'dock' && (
-        <button key={`d${ev.step.id}`} type="button" className="ud-dock" onClick={undo} aria-label={`Undo: ${ev.step.label}`}>
-          {icon}
         </button>
       )}
       {mode === 'done' && (
