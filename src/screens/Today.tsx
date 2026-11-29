@@ -13,7 +13,7 @@ import { useSwipe } from '../ui/motion'
 import { Budget } from '../ui/Budget'
 import { FuelBar, type Lift } from '../ui/FuelBar'
 import { Water } from '../ui/Water'
-import { DEFAULT_WATER_GOAL } from '../db/defaults'
+import { waterGoalMl } from '../logic/water'
 
 interface Props {
   date: string
@@ -38,6 +38,7 @@ export function Today({ date, today, onDateChange, onAdd }: Props) {
   const week = useWeek(date, today)
   const entries = useLiveQuery(() => db.entries.where('date').equals(date).sortBy('createdAt'), [date]) ?? []
   const water = useLiveQuery(() => db.water.get(date), [date])
+  const latestKg = useLiveQuery(() => db.weights.orderBy('date').last(), [])?.kg
   const [notice, setNotice] = useState('')
   const [showHint, setShowHint] = useState(() => { try { return !localStorage.getItem(HINT_KEY) } catch { return true } })
   const hideHint = () => {
@@ -113,7 +114,7 @@ export function Today({ date, today, onDateChange, onAdd }: Props) {
           <FuelBar day={date} eaten={day.eaten.kcal} target={day.target.kcal} macros={{ eaten: day.eaten, target: day.target }} lifts={lifts} rest={!training} />
           <Budget compact eaten={day.eaten} target={day.target} fatOver={day.fatOver} />
         </div>
-        <Water date={date} ml={water?.ml ?? 0} sips={water?.sips.length ?? 0} goal={settings.waterGoalMl ?? DEFAULT_WATER_GOAL} />
+        <Water date={date} ml={water?.ml ?? 0} sips={water?.sips.length ?? 0} goal={waterGoalMl(settings, latestKg)} />
       </div>
       {/* The day picker stays put while the day changes, so its date bubble can glide to the new day. */}
       <div className="dayview" {...swipe}>

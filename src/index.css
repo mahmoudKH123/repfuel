@@ -1211,6 +1211,12 @@ button.meal-unit { color: var(--kcal); }
 }
 .st-avatar-edit svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 
+/* Profile sheet: gender and activity (they suggest water a day) */
+.av-body { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; }
+.av-body > span { margin: 4px 2px 0; font-size: 13px; font-weight: 600; color: var(--text2); }
+.av-body .unit-seg { margin-bottom: 4px; }
+.av-body .unit-seg button { font-size: 13px; }
+
 /* Profile picture: photo, built-in avatar or initial (same circle everywhere) */
 .av { display: grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; transition: transform 0.15s var(--ease); }
 .av-letter { font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--kcal), color-mix(in srgb, var(--kcal) 55%, var(--protein))); }
@@ -1330,6 +1336,8 @@ button.meal-unit { color: var(--kcal); }
 .st-h { margin: 22px 2px 10px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text2); }
 .st-h span { margin-left: 4px; color: var(--tc); }
 .st-note { margin: 8px 2px 0; font-size: 12px; color: var(--text2); }
+.st-water-note { margin: -4px 4px 14px; font-size: 13px; }
+.st-water-note button.link { padding: 0 0 0 2px; font-size: 13px; font-weight: 700; }
 .st-lead { font-size: 14px; margin-bottom: 14px; }
 .st-warn { margin: 8px 2px 0; font-size: 12px; font-weight: 600; color: var(--fat); }
 .st-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 16px; }

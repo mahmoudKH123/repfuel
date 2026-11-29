@@ -71,7 +71,15 @@ export interface Settings {
   setTracking?: boolean
   /** Default rest between sets, in seconds (90 if never set). */
   restSec?: number
+  /** Profile: used with your latest weigh-in to suggest water a day (logic/water.ts). */
+  gender?: Gender
+  activity?: Activity
+  /** Water goal follows the suggestion (updates with your weight); off once you type your own amount. */
+  waterAuto?: boolean
 }
+
+export type Gender = 'male' | 'female'
+export type Activity = 'light' | 'moderate' | 'active' | 'very'
 
 /** u, v: centre of the kept circle as a share of the photo's width and height; zoom 1 = the circle just fits. */
 export interface AvatarPhoto { src: string; u: number; v: number; zoom: number }

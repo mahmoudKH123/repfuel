@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { AvatarPhoto } from '../db/types'
+import type { Activity, AvatarPhoto, Gender } from '../db/types'
+import { ACTIVITY } from '../logic/water'
 import { PhotoCrop } from './PhotoCrop'
 import { prepPhoto, type Crop } from './photo'
 
@@ -33,11 +34,12 @@ export function Avatar({ value, name, size }: { value?: string; name: string; si
   return <span className="av av-letter" style={{ ...style, fontSize: size * 0.4 }}>{name.trim()[0]?.toUpperCase() ?? 'M'}</span>
 }
 
-/** Profile sheet: your name, and a picture (photo from the library or camera, framed with Move and Scale; a built-in
+/** Profile sheet: your name, gender and activity (they suggest your water a day), and a picture (photo from the library or camera, framed with Move and Scale; a built-in
  *  avatar; or back to the initial). Every change saves straight away; Done just closes. */
-export function AvatarSheet({ value, photo, name, onPick, onName, onClose }: {
-  value?: string; photo?: AvatarPhoto; name: string
-  onPick: (v?: string, photo?: AvatarPhoto) => void; onName: (n: string) => void; onClose: () => void
+export function AvatarSheet({ value, photo, name, gender, activity, onPick, onName, onBody, onClose }: {
+  value?: string; photo?: AvatarPhoto; name: string; gender?: Gender; activity?: Activity
+  onPick: (v?: string, photo?: AvatarPhoto) => void; onName: (n: string) => void
+  onBody: (gender?: Gender, activity?: Activity) => void; onClose: () => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState(false)
@@ -80,6 +82,22 @@ export function AvatarSheet({ value, photo, name, onPick, onName, onClose }: {
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
           />
         </label>
+        <div className="av-body">
+          <span>Gender</span>
+          <div className="unit-seg" role="radiogroup" aria-label="Gender" style={{ '--n': 2, '--i': gender === 'female' ? 1 : 0 } as CSSProperties}>
+            {gender && <span className="unit-thumb" aria-hidden />}
+            {(['male', 'female'] as const).map((g) => (
+              <button key={g} role="radio" aria-checked={gender === g} onClick={() => onBody(g, activity)}>{g === 'male' ? 'Male' : 'Female'}</button>
+            ))}
+          </div>
+          <span>Activity</span>
+          <div className="unit-seg" role="radiogroup" aria-label="Activity" style={{ '--n': ACTIVITY.length, '--i': Math.max(0, ACTIVITY.findIndex((a) => a.id === activity)) } as CSSProperties}>
+            {activity && <span className="unit-thumb" aria-hidden />}
+            {ACTIVITY.map((a) => (
+              <button key={a.id} role="radio" aria-checked={activity === a.id} onClick={() => onBody(gender, a.id)}>{a.label}</button>
+            ))}
+          </div>
+        </div>
         <div className={`av-photos${canAdjust ? ' two' : ''}`}>
           {canAdjust && (
             <button className="av-photo" onClick={() => setFraming({ src: photo.src, start: photo })}>

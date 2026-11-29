@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { DEFAULT_WATER_GOAL } from '../db/defaults'
 import { db } from '../db/db'
 import { addExerciseToDay, deleteWeight, logWeight, removeExerciseFromDay, renamePlanDay, reorderDay, saveExercise, saveSettings, saveTrainingWeek } from '../db/repo'
 import { exportBackup, parseBackup, restoreBackup } from '../db/backup'
@@ -14,6 +13,7 @@ import { DEFAULT_WEEK, WEEKDAYS, dayIndex, mondayOf } from '../logic/schedule'
 import { DEFAULT_REST, applyWeights, describeChange, fmtClock, fmtWeight } from '../logic/train'
 import { recordUndo, undoable } from '../db/undo'
 import { getPass, setPass } from '../logic/ai'
+import { ACTIVITY, suggestedWaterMl, waterGoalMl } from '../logic/water'
 import { searchByName } from '../logic/search'
 import { useSettings } from '../ui/hooks'
 import { useCountUp } from '../ui/motion'
@@ -118,6 +118,9 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
           value={settings.avatar} photo={settings.avatarPhoto} name={settings.name || 'Mahmoud'} onClose={() => setPicking(false)}
           onPick={(avatar, avatarPhoto) => { void undoable(avatar ? 'Profile picture changed' : 'Profile picture removed', () => saveSettings({ ...settings, avatar, avatarPhoto })) }}
           onName={(name) => { void undoable(`Name: ${settings.name || 'Mahmoud'} → ${name || 'Mahmoud'}`, () => saveSettings({ ...settings, name })) }}
+          gender={settings.gender} activity={settings.activity}
+          // The first time both are set, water switches to the suggestion (unless you've chosen auto or manual before).
+          onBody={(gender, activity) => { void undoable('Profile updated', () => saveSettings({ ...settings, gender, activity, waterAuto: settings.waterAuto ?? (gender && activity ? true : undefined) })) }}
         />
       )}
       {open && (
@@ -297,14 +300,18 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
   const [draft, setDraft] = useState(settings)
   const [type, setType] = useState<DayType>('training')
   const [saved, setSaved] = useState(false)
-  const [waterText, setWaterText] = useState(String((settings.waterGoalMl ?? DEFAULT_WATER_GOAL) / 1000))
+  const latestKg = useLiveQuery(() => db.weights.orderBy('date').last(), [])?.kg
+  const kg = latestKg ?? settings.referenceWeightKg
+  // Water a day: suggested from your weight, gender and activity (Profile), or your own amount.
+  const suggested = suggestedWaterMl(kg, settings.gender, settings.activity)
+  const [waterText, setWaterText] = useState(String(waterGoalMl(settings, latestKg) / 1000))
   // When the saved targets change (Save, or an undo), the form shows them.
   const savedKey = JSON.stringify(settings)
   useEffect(() => {
     setDraft(settings)
-    setWaterText(String((settings.waterGoalMl ?? DEFAULT_WATER_GOAL) / 1000))
+    setWaterText(String(waterGoalMl(settings, latestKg) / 1000))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedKey])
+  }, [savedKey, latestKg])
   const t = draft.targets[type]
   const set = (key: keyof Macros, v: number) => {
     const next = { ...t, [key]: Math.max(0, Math.round(v)) }
@@ -375,18 +382,18 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
               const text = e.target.value.replace(',', '.').replace(/[^\d.]/g, '')
               setWaterText(text)
               const l = Number(text)
-              if (l > 0) { setDraft({ ...draft, waterGoalMl: Math.round(Math.min(10, l) * 1000) }); setSaved(false) }
+              if (l > 0) { setDraft({ ...draft, waterGoalMl: Math.round(Math.min(10, l) * 1000), waterAuto: false }); setSaved(false) }
             }}
           /> L
         </span>
       </div>
-
-      <div className="st-row">
-        <span>Reference weight</span>
-        <span className="st-inline">
-          <input inputMode="decimal" value={draft.referenceWeightKg} onChange={(e) => { setDraft({ ...draft, referenceWeightKg: Number(e.target.value) || 0 }); setSaved(false) }} aria-label="Reference weight kg" /> kg
-        </span>
-      </div>
+      <p className="st-note st-water-note">
+        {suggested === null
+          ? 'Add your gender and activity in Profile (tap your picture) for a suggested amount.'
+          : draft.waterAuto
+            ? <>Suggested from {fmtWeight(kg)} kg, {ACTIVITY.find((a) => a.id === settings.activity)?.label.toLowerCase()}. Updates with your weight.</>
+            : <>Suggested {suggested / 1000} L. <button className="link" onClick={() => { setDraft({ ...draft, waterAuto: true, waterGoalMl: suggested }); setWaterText(String(suggested / 1000)); setSaved(false) }}>Use suggested</button></>}
+      </p>
 
       <div className="st-actions">
         <Saved show={saved} />
