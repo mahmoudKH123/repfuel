@@ -418,11 +418,10 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 /* Today's hero, one object: the workout word, the Fuel Bar under it (ui/FuelBar.tsx),
    the macros across the bottom. The budget's own pieces sit straight in this grid (display: contents). */
 .td-hero { display: grid; grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'tag' 'bar' 'mac' 'warn'; margin-top: 14px; }
+  grid-template-areas: 'tag' 'bar' 'mac'; margin-top: 14px; }
 .td-hero .td-budget.compact { display: contents; }
 .td-hero .td-tag { grid-area: tag; }
 .td-hero .td-macros { grid-area: mac; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
-.td-hero .td-warn { grid-area: warn; }
 /* The Fuel Bar. Entrance (once): the cell opens out from its centre, the plates slam onto the sleeves inside-out with a
    little overshoot, the fuel pours in from the left with a moving surface while the number rolls up, then one light
    sweep runs across the charge. Straight out of the intro the logo's own plates are already on (the flying dumbbell
@@ -432,14 +431,10 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .fb-bar { display: block; width: 100%; height: auto; aspect-ratio: 640 / 220; overflow: visible; }
 .fb-cell { fill: var(--logo-cell); stroke: var(--logo-plate); stroke-width: 10; }
 .fb-collar { fill: var(--logo-plate); opacity: 0.75; }
-/* A macro plate: plain, until that macro's target is eaten, then it takes the macro's colour. */
+/* A macro plate: always plain. */
 .fb-plate { fill: var(--logo-plate); opacity: 0.34; transform-box: fill-box; transform-origin: center; transition: fill 0.35s ease, opacity 0.35s ease; }
-.fb-plate.lit { opacity: 1; }
 /* Train's lift plates: amber once that lift is done. */
 .fb-plate.done { fill: var(--fb-done); opacity: 1; }
-.fb-plate.lit.protein { fill: var(--protein); }
-.fb-plate.lit.carbs { fill: var(--carbs); }
-.fb-plate.lit.fat { fill: var(--fat); }
 /* Lift ticks under the bar (training days on Week): faint until done, then amber; a fresh one clunks in. */
 .fb-lifts { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
 .fb-lifts i { width: 7px; height: 7px; border-radius: 50%; background: var(--logo-plate); opacity: 0.28; transition: background-color 0.35s ease, opacity 0.35s ease; }
@@ -578,7 +573,6 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .td-left-hit { display: inline-flex; align-items: center; gap: 5px; color: var(--c); animation: pop 0.45s var(--ease) both; }
 .td-left-hit svg { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw 0.4s 0.15s var(--ease) forwards; }
 @media (prefers-reduced-motion: reduce) { .odo-wheel > span { transition: none; } .odo { -webkit-mask-image: none; mask-image: none; } }
-.td-warn { margin: 14px 0 0; font-size: 13px; font-weight: 600; color: var(--fat); }
 
 .td-week { margin-top: 28px; padding-top: 18px; border-top: 0.5px solid var(--line); }
 .td-dots { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); }
@@ -1215,8 +1209,8 @@ button.meal-unit { color: var(--kcal); }
 .t-fat { --tc: var(--fat); } .t-ai { --tc: var(--ai); } .t-look { --tc: var(--look); } .t-teal { --tc: var(--teal); }
 
 /* Profile card */
-/* Hero, as on Today, Week and Train: kicker, SETTINGS as the big word (the greeting above already says your name), the avatar where they keep their buttons. */
-.st-hero .wk-head.td-tag { align-items: center; }
+/* Hero, as on Today, Week and Train but without a kicker: SETTINGS as the big word (the greeting above already says your name), the avatar where they keep their buttons. */
+.st-hero .wk-head.td-tag { align-items: center; grid-template-areas: 'word nav'; }
 .st-hero .wk-nav { margin-bottom: 0; }
 .st-hero .wk-nav .st-avatar { width: 44px; height: 44px; display: block; border-radius: 50%; background: none; }
 .st-avatar { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; animation: pop 0.4s var(--ease) 0.1s both; }

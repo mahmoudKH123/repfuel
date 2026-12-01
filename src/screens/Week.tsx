@@ -57,8 +57,8 @@ export function Week({ date, today, onDateChange, onOpenDay }: Props) {
               </button>
             </div>
           </div>
-          <FuelBar scope="week" unit="training days" day={`week-${first}`} eaten={week.eaten.kcal} target={week.pool.kcal} macros={{ eaten: week.eaten, target: week.pool }} lifts={lifts} rest={training.length === 0} />
-          <Budget compact scope="week" eaten={week.eaten} target={week.pool} fatOver={week.fatOver} />
+          <FuelBar scope="week" unit="training days" day={`week-${first}`} eaten={week.eaten.kcal} target={week.pool.kcal} lifts={lifts} rest={training.length === 0} />
+          <Budget compact scope="week" eaten={week.eaten} target={week.pool} />
         </div>
         {per && per.kcal > 0 && week.daysLeft > 0 && (
           <p className="td-weektext wk-per">

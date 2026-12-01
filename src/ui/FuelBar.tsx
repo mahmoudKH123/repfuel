@@ -2,12 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { afterIntro, introRunning } from './introGate'
 import { useCountUp } from './motion'
 import { hot } from './heat'
-import type { Macros } from '../db/types'
 
 /* Today's hero object: the logo's dumbbell, wide. The cell is today's fuel: what you've eaten flows in from the left as
    a liquid with a moving edge (the digits inside fill with it), heating to yellow, orange and red when you go over.
-   The plates are the macros, mirrored on both sides from the collar out: protein, carbs, fat. They stay plain until
-   you hit that macro's target, then clunk into its colour (blue, orange, pink), like loading a finished set. The lifts
+   The plates are the macros, mirrored on both sides from the collar out: protein, carbs, fat. They always stay plain
+   (no colour when a macro is hit or passed: the macro columns below already say it). The lifts
    (training days on Week) are a row of ticks under the bar that clunk into amber as each is done. Drawn on the logo's own grid (640 wide), so the launch intro's dumbbell grows
    straight into it (Intro.tsx). */
 
@@ -123,12 +122,10 @@ function useFuel(ratio: number, start: number, delay: number, scope: string) {
   return { charge, ink }
 }
 
-export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'today', unit = 'lifts', word = 'kcal', plateMode = 'macros' }: {
+export function FuelBar({ day, eaten, target, lifts, rest, scope = 'today', unit = 'lifts', word = 'kcal', plateMode = 'macros' }: {
   day: string
   eaten: number
   target: number
-  /** Eaten and target macros: each macro's plates light up once its target is eaten (macro plates only). */
-  macros?: { eaten: Macros; target: Macros }
   lifts: Lift[]
   rest: boolean
   /** Which page's bar this is ('today', 'week'): each remembers its own last number and fuel level. */
@@ -162,8 +159,6 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
   const over = left < 0
   const ratio = target > 0 ? Math.min(1, Math.max(0, eaten / target)) : 0
   const shown = useCountUp(Math.abs(left), 1100, fromLogo ? 250 : 380, `${scope}-left`)
-  // A macro's plates light up in its colour once you've eaten its target.
-  const lit = macros && plateMode === 'macros' ? MACROS.filter((m) => macros.target[m] > 0 && macros.eaten[m] >= macros.target[m]) : []
   const { charge, ink } = useFuel(ratio, fromLogo ? 0.75 : lastLevel.get(scope) ?? 0, fromLogo ? 120 : 420, scope)
   const fuel = over ? hot(eaten / target - 1) : undefined
 
@@ -174,10 +169,10 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
   const plates = liftPlates ? load(lifts.length ? lifts : PLAIN) : PLATES
   const doneCount = lifts.filter((l) => l.done).length
 
-  // A lift finished (you tick them in Train) or a macro target reached since this bar was last on screen: once the bar
-  // has built, that tick or those plates clunk in and the bar takes the hit.
+  // A lift finished (you tick them in Train) since this bar was last on screen: once the bar has built, that tick or
+  // plate clunks in and the bar takes the hit.
   const [hit, setHit] = useState<{ ids: string[]; at: number }>({ ids: [], at: 0 })
-  const doneKey = [...lifts.filter((l) => l.done).map((l) => l.id), ...lit.map((m) => `m-${m}`)].join(',')
+  const doneKey = lifts.filter((l) => l.done).map((l) => l.id).join(',')
   useEffect(() => {
     if (!ready) return
     const now = new Set(doneKey ? doneKey.split(',') : [])
@@ -193,7 +188,7 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
     return () => window.clearTimeout(t)
   }, [doneKey, ready, day])
   const firstHit = useRef(false)
-  const freshLifts = hit.ids.filter((id) => !id.startsWith('m-')).length
+  const freshLifts = hit.ids.length
 
   // The hit: a short, heavy jolt, like a plate slammed onto the sleeve.
   const bar = useRef<HTMLDivElement>(null)
@@ -239,8 +234,8 @@ export function FuelBar({ day, eaten, target, macros, lifts, rest, scope = 'toda
             // sides stay mirrored (5 of 9 done = the inner plates on both sides plus the next one on the left).
             const order = p.n * 2 + (p.side === 'r' ? 1 : 0)
             const done = order < doneCount
-            const kind = liftPlates ? (done ? ' done' : '') : ` ${m}${lit.includes(m) ? ' lit' : ''}`
-            const clunk = liftPlates ? done && order >= doneCount - freshLifts : hit.ids.includes(`m-${m}`)
+            const kind = liftPlates ? (done ? ' done' : '') : ` ${m}`
+            const clunk = liftPlates && done && order >= doneCount - freshLifts
             return (
               <rect
                 key={p.id + p.side}

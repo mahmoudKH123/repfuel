@@ -6,7 +6,6 @@ import { Odometer } from './Odometer'
 import { hot } from './heat'
 
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
-const r1 = (v: number) => Math.round(v * 10) / 10
 
 const MACROS = [
   { key: 'protein', label: 'Protein', color: 'var(--protein)' },
@@ -57,7 +56,7 @@ function useFlow(ratio: number, memo: string) {
 
 /** The day's budget straight on the page: kcal left as the headline (eaten flowing up inside it), one bar, three macros. */
 /** `compact` (Today) drops the number and the bar: the Fuel Bar above the macros shows both. */
-export function Budget({ eaten, target, fatOver, scope = 'today', compact = false }: { eaten: Macros; target: Macros; fatOver: number; scope?: string; compact?: boolean }) {
+export function Budget({ eaten, target, scope = 'today', compact = false }: { eaten: Macros; target: Macros; scope?: string; compact?: boolean }) {
   const left = target.kcal - eaten.kcal
   const over = left < 0
   // Remembered per page, so switching day rolls the number from its last value instead of restarting at 0.
@@ -84,19 +83,18 @@ export function Budget({ eaten, target, fatOver, scope = 'today', compact = fals
       </div>}
       <div className="td-macros">
         {MACROS.map((m, i) => (
-          <MacroCol key={m.key} memo={`${scope}-${m.key}`} label={m.label} color={m.color} eaten={eaten[m.key]} goal={target[m.key]} index={i} more={m.key === 'protein'} />
+          <MacroCol key={m.key} memo={`${scope}-${m.key}`} label={m.label} color={m.color} eaten={eaten[m.key]} goal={target[m.key]} index={i} />
         ))}
       </div>
-      {fatOver > 0 && <p className="td-warn">Fat is {r1(fatOver)} g over {scope}</p>}
     </div>
   )
 }
 
-function MacroCol({ label, color, eaten, goal, index, memo, more }: { label: string; color: string; eaten: number; goal: number; index: number; memo: string; more: boolean }) {
+function MacroCol({ label, color, eaten, goal, index, memo }: { label: string; color: string; eaten: number; goal: number; index: number; memo: string }) {
   const fill = useFill(goal ? Math.min(1, eaten / goal) : 0, memo)
   const left = Math.round(goal - eaten)
-  // Protein past its goal is fine; carbs and fat count as hit within 5%, then turn to "over".
-  const hit = goal > 0 && left <= 0 && (more || -left <= goal * 0.05)
+  // "Goal hit" only when you land exactly on it (to the gram); past it, every macro says how many grams over.
+  const hit = goal > 0 && left === 0
   const state = hit ? 'hit' : left < 0 ? 'over' : 'left'
   // Its own colour until it's really over, then the heat scale.
   const c = state === 'over' ? hot(eaten / goal - 1) : color
@@ -109,7 +107,7 @@ function MacroCol({ label, color, eaten, goal, index, memo, more }: { label: str
         {hit ? (
           <span key="hit" className="td-left-hit" aria-hidden="true">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-            {more && left < 0 ? 'Goal hit' : 'On target'}
+            Goal hit
           </span>
         ) : (
           <span key="num" aria-hidden="true">

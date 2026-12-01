@@ -136,12 +136,11 @@ const TITLES: Record<PanelId, string> = { targets: 'Targets', training: 'Trainin
 /* ---------- Profile card ---------- */
 
 function ProfileCard({ name, avatar, onAvatar }: { name: string; avatar?: string; onAvatar: () => void }) {
-  // As on Today, Week and Train: a kicker, the big word, the avatar where they keep their buttons.
+  // The big word, and the avatar where Today, Week and Train keep their buttons. No kicker: the greeting sits right above.
   const word = 'SETTINGS'
   return (
     <div className="td-hero st-hero">
       <div className="td-tag wk-head">
-        <small className="wk-kick"><span>Everything in one place</span></small>
         <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
         <div className="wk-nav">
           <button className="st-avatar" onClick={onAvatar} aria-label="Edit name and picture">

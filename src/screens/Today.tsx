@@ -111,8 +111,8 @@ export function Today({ date, today, onDateChange, onAdd }: Props) {
             </small>
             <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
           </button>
-          <FuelBar day={date} eaten={day.eaten.kcal} target={day.target.kcal} macros={{ eaten: day.eaten, target: day.target }} lifts={lifts} rest={!training} />
-          <Budget compact eaten={day.eaten} target={day.target} fatOver={day.fatOver} />
+          <FuelBar day={date} eaten={day.eaten.kcal} target={day.target.kcal} lifts={lifts} rest={!training} />
+          <Budget compact eaten={day.eaten} target={day.target} />
         </div>
         <Water date={date} ml={water?.ml ?? 0} sips={water?.sips.length ?? 0} goal={waterGoalMl(settings, latestKg)} />
       </div>
