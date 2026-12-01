@@ -2012,3 +2012,90 @@ a.src-head { color: var(--brand); }
 
 /* Round − / + / × buttons hold a drawn glyph (ui/icons.tsx Glyph*, a block svg that centres itself). */
 .tr-remove, .tr-ol-step { display: grid; place-items: center; }
+
+/* ===== Find by macros (screens/FitFinder.tsx): what's left in, foods that fit out ===== */
+.fit-entry {
+  width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px 12px 12px;
+  border-radius: 16px; background: var(--solid); color: var(--text); text-align: left; box-shadow: var(--shadow);
+  animation: rise 0.35s var(--ease) 0.05s both;
+}
+.fit-entry:active { transform: scale(0.985); }
+.fit-entry-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--card2); }
+.fit-entry-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fit-entry-text strong { font-size: 16px; font-weight: 600; }
+.fit-entry-text small { font-size: 13px; color: var(--text2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.fit-entry-text small b { font-weight: 700; margin-right: 6px; }
+.fit-entry-go { flex: none; color: var(--text2); }
+b.protein, .fit-mac b.protein { color: var(--protein); }
+b.carbs, .fit-mac b.carbs { color: var(--carbs); }
+b.fat, .fit-mac b.fat { color: var(--fat); }
+
+.fit { animation: fadeIn 0.3s var(--ease) both; padding-bottom: 32px; }
+.fit-head h2 { margin: 6px 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.fit-head p { margin: 0 0 16px; font-size: 14px; color: var(--text2); }
+
+.fit-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fit-macro {
+  --c: var(--protein); --t: var(--pt);
+  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px 12px 10px; border-radius: 16px;
+  background: var(--t); cursor: text; animation: rise 0.35s var(--ease) both;
+  transition: background-color 0.25s, box-shadow 0.2s;
+}
+.fit-macro.carbs { --c: var(--carbs); --t: var(--ct); }
+.fit-macro.fat { --c: var(--fat); --t: var(--ft); }
+.fit-macro.free { background: var(--card2); }
+.fit-macro:focus-within { box-shadow: 0 0 0 2px var(--c); }
+.fit-macro-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text2); }
+.fit-macro-name i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.fit-macro-num { display: flex; align-items: baseline; gap: 2px; }
+.fit-macro input:not([type='checkbox']) {
+  width: 100%; min-width: 0; padding: 0; height: auto; background: none; box-shadow: none !important; border-radius: 0;
+  font: 700 28px/1.15 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; color: var(--text);
+}
+.fit-macro input::placeholder { color: var(--text2); opacity: 0.6; font-weight: 600; }
+.fit-macro em { font-style: normal; font-size: 15px; font-weight: 600; color: var(--text2); }
+.fit-clear {
+  position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text2);
+}
+.fit-clear:active { transform: scale(0.9); }
+
+.fit-sum { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin: 6px 2px 10px; font-size: 14px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.fit-sum b { color: var(--text); font-weight: 600; }
+.fit-sum .link { padding: 6px 0; font-size: 14px; font-weight: 600; }
+
+.fit-seg { margin-bottom: 14px; }
+.fit-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.fit-count { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--card2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fit-pane { animation: fadeIn 0.25s var(--ease) both; }
+
+.fit-row > .add-open { padding-right: 4px; align-items: center; }
+.fit-row .td-mark { height: 38px; }
+.fit-row .td-text { gap: 1px; }
+.fit-amt { font-weight: 600; color: var(--text) !important; font-size: 14px !important; }
+.fit-mac { display: flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fit-mac b { font-weight: 600; }
+.fit-mac b.over { text-decoration: underline wavy color-mix(in srgb, var(--fat) 60%, transparent); text-underline-offset: 3px; }
+.fit-mac b small { font-size: 11px; font-weight: 700; color: var(--fat); }
+.fit-note { margin-top: 2px; font-size: 12px !important; white-space: normal; }
+.fit-right { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.fit-right small { font-size: 12px; font-weight: 500; color: var(--text2); font-variant-numeric: tabular-nums; }
+.fit-pct { min-width: 46px; padding: 3px 8px; border-radius: 999px; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--card2); color: var(--text2); }
+.fit-pct.good { color: var(--text); }
+.fit-pct.great { background: color-mix(in srgb, var(--kcal) 16%, transparent); color: var(--kcal); }
+
+.fit-empty, .fit-hint { margin: 18px 4px; text-align: center; font-size: 14px; color: var(--text2); }
+.fit-empty p { margin: 0 0 4px; }
+.fit-empty .link { font-weight: 600; }
+.fit-ask { display: flex; flex-direction: column; gap: 10px; }
+.fit-ask input:not([type='checkbox']) { background: var(--card2); font-size: 16px; }
+.fit-go { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; font-size: 16px; }
+.fit-go:disabled { opacity: 0.45; }
+.fit-error { margin: 10px 4px 0; }
+.fit-busy { display: flex; justify-content: center; padding: 22px 0 8px; }
+.fit-busy .add-steps { width: min(260px, 82%); }
+.fit-stale { margin: 14px 4px 8px; font-size: 13px; color: var(--text2); }
+.fit-list { margin-top: 12px; }
+.fit-list.stale { opacity: 0.5; }
+.fit-foot { margin: 10px 4px 0; font-size: 12px; color: var(--text2); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .fit, .fit-pane, .fit-macro, .fit-entry { animation: none; } }

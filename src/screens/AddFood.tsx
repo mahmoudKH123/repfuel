@@ -11,9 +11,12 @@ import { formatDay } from '../logic/dates'
 import { askPhoto, askSearch, photoToBase64, type AiFood, type PhotoEvent, type PhotoKind, type SearchCtx, type SearchEvent } from '../logic/ai'
 import { searchByName } from '../logic/search'
 import { FoodForm } from './FoodForm'
+import { FitFinder } from './FitFinder'
+import { fitStart, leftTarget, type FitState } from '../logic/fit'
 import { useWeek } from '../ui/hooks'
 import { useCountUp } from '../ui/motion'
 import { Odometer } from '../ui/Odometer'
+import { Steps } from '../ui/Steps'
 import { GlyphMinus, GlyphPlus, GlyphX, IconAi } from '../ui/icons'
 import { CATEGORIES, fmtAmount } from '../ui/format'
 import { availableUnits, convert, fmtQty, gramsFromLabel, quickAmounts, servingNoun, STEP, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
@@ -85,7 +88,7 @@ interface PhotoRun {
   checking?: boolean
 }
 
-type View = { kind: 'home' } | { kind: 'describe' } | { kind: 'edit'; food: Food } | PhotoRun | SearchRun | { kind: 'nofood'; photo: string; note: string } | { kind: 'detail'; draft: Draft; ai?: AiCtx } | { kind: 'meal'; name: string; items: MealItem[]; ai?: AiCtx; guessed?: boolean }
+type View = { kind: 'home' } | { kind: 'describe' } | { kind: 'edit'; food: Food } | PhotoRun | SearchRun | { kind: 'nofood'; photo: string; note: string } | { kind: 'fit' } | { kind: 'detail'; draft: Draft; ai?: AiCtx; from?: 'fit' } | { kind: 'meal'; name: string; items: MealItem[]; ai?: AiCtx; guessed?: boolean }
 
 export function AddFood({ date, today, onClose, onTabs }: Props) {
   const foods = useLiveQuery(() => db.foods.where('archived').equals(0).sortBy('name'), []) ?? []
@@ -108,6 +111,8 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const [plate, setPlate] = useState<{ id: number; amount: number }[]>([])
   const [round, setRound] = useState(0)
   const [done, setDone] = useState<false | 'in' | 'out'>(false)
+  // Find by macros: kept here so opening a result and coming back finds it as you left it.
+  const [fit, setFit] = useState<FitState | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   // The photo being analysed: kept while its screens show it, freed when a new one comes or the page closes.
   const photoUrl = useRef('')
@@ -128,9 +133,9 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
 
   const dayLong = formatDay(date, { weekday: 'long', day: 'numeric', month: 'long' })
 
-  const open = (f: Food) => setView({
-    kind: 'detail',
-    draft: { source: 'saved', food: f, name: f.name, baseAmount: f.baseAmount, unit: f.unit, servingLabel: f.servingLabel ?? fmtAmount(f.baseAmount, f.unit), amount: defaultAmount(f), estimate: f.estimate, note: f.needsReview ? f.note ?? 'Check these numbers.' : undefined, ...labelGrams(f), kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat },
+  const open = (f: Food, amount = defaultAmount(f), from?: 'fit') => setView({
+    kind: 'detail', from,
+    draft: { source: 'saved', food: f, name: f.name, baseAmount: f.baseAmount, unit: f.unit, servingLabel: f.servingLabel ?? fmtAmount(f.baseAmount, f.unit), amount, estimate: f.estimate, note: f.needsReview ? f.note ?? 'Check these numbers.' : undefined, ...labelGrams(f), kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat },
   })
 
   const quickLog = (f: Food) => {
@@ -218,19 +223,22 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
     showMeal(res.meal, { text: ai.text, rev: ai.rev + 1, ctx: res.ctx ?? ai.ctx })
   }
 
+  /** One meal item as the detail page's draft: a saved food uses its own numbers, an AI item the AI's. */
+  const itemDraft = (i: MealItem, guessed?: boolean): Draft => {
+    if (i.food) {
+      const f = i.food
+      return { source: 'saved', food: f, name: f.name, baseAmount: f.baseAmount, unit: f.unit, servingLabel: f.servingLabel ?? fmtAmount(f.baseAmount, f.unit), amount: i.amount, initialUnit: i.unit, estimate: f.estimate, ...labelGrams(f), kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat }
+    }
+    // Countable (egg, banana): numbers per piece so the page says "eggs"; otherwise per the weight eaten.
+    const perPiece = i.baseUnit !== 'serving' && i.gramsPerServing
+    const base = perPiece ? round1All(scaleFood({ ...i.base, baseAmount: i.baseAmount }, i.gramsPerServing!)) : i.base
+    return { source: 'ai', name: i.name, baseAmount: perPiece ? 1 : i.baseAmount, unit: perPiece ? 'serving' : i.baseUnit, servingLabel: perPiece || i.baseUnit === 'serving' ? i.servingLabel : `${i.baseAmount} ${i.baseUnit}`, amount: i.amount, initialUnit: i.unit, estimate: i.estimate, web: i.source, webUrl: i.sourceUrl, webType: i.sourceType, confidence: i.confidence, note: i.note, gramsPerServing: i.gramsPerServing, liquid: i.liquid, guessed, ...base }
+  }
+
   const showMeal = (meal: AiMeal, ai?: AiCtx, guessed?: boolean) => {
     const items = buildItems(meal, foods)
     if (items.length === 1) {
-      const i = items[0]
-      if (i.food) {
-        const f = i.food
-        setView({ kind: 'detail', ai, draft: { source: 'saved', food: f, name: f.name, baseAmount: f.baseAmount, unit: f.unit, servingLabel: f.servingLabel ?? fmtAmount(f.baseAmount, f.unit), amount: i.amount, initialUnit: i.unit, estimate: f.estimate, ...labelGrams(f), kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat } })
-      } else {
-        // Countable (egg, banana): numbers per piece so the page says "eggs"; otherwise per the weight eaten.
-        const perPiece = i.baseUnit !== 'serving' && i.gramsPerServing
-        const base = perPiece ? round1All(scaleFood({ ...i.base, baseAmount: i.baseAmount }, i.gramsPerServing!)) : i.base
-        setView({ kind: 'detail', ai, draft: { source: 'ai', name: i.name, baseAmount: perPiece ? 1 : i.baseAmount, unit: perPiece ? 'serving' : i.baseUnit, servingLabel: perPiece || i.baseUnit === 'serving' ? i.servingLabel : `${i.baseAmount} ${i.baseUnit}`, amount: i.amount, initialUnit: i.unit, estimate: i.estimate, web: i.source, webUrl: i.sourceUrl, webType: i.sourceType, confidence: i.confidence, note: i.note, gramsPerServing: i.gramsPerServing, liquid: i.liquid, guessed, ...base } })
-      }
+      setView({ kind: 'detail', ai, draft: itemDraft(items[0], guessed) })
       return
     }
     setView({ kind: 'meal', name: meal.name, items, ai, guessed })
@@ -305,7 +313,15 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const back = () => {
     run.current++ // a photo still being analysed is dropped
     if (view.kind === 'home') onClose()
+    else if (view.kind === 'detail' && view.from === 'fit') setView({ kind: 'fit' })
     else setView({ kind: 'home' })
+  }
+
+  const left = day ? leftTarget(day.left) : null
+  const openFit = () => {
+    if (!left) return
+    setFit((prev) => fitStart(left, prev ?? undefined))
+    setView({ kind: 'fit' })
   }
 
   return (
@@ -349,6 +365,23 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
           </div>
 
           {error && <p className="warn add-error">{error}</p>}
+
+          {!q && left && (
+            <button className="fit-entry" onClick={openFit}>
+              <span className="fit-entry-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round">
+                  <path d="M6 4v16" stroke="var(--protein)" /><circle cx="6" cy="14" r="2.2" fill="var(--solid)" stroke="var(--protein)" />
+                  <path d="M12 4v16" stroke="var(--carbs)" /><circle cx="12" cy="8" r="2.2" fill="var(--solid)" stroke="var(--carbs)" />
+                  <path d="M18 4v16" stroke="var(--fat)" /><circle cx="18" cy="16" r="2.2" fill="var(--solid)" stroke="var(--fat)" />
+                </svg>
+              </span>
+              <span className="fit-entry-text">
+                <strong>Find food by macros</strong>
+                <small><b className="protein">{left.protein}P</b><b className="carbs">{left.carbs}C</b><b className="fat">{left.fat}F</b> left</small>
+              </span>
+              <svg className="fit-entry-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+          )}
 
           {!q && recent.length > 0 && (
             <>
@@ -407,6 +440,14 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
       )}
 
 
+      {view.kind === 'fit' && fit && (
+        <FitFinder
+          state={fit} set={(f) => setFit((s) => (s ? f(s) : s))} foods={foods}
+          onFood={(r) => open(r.food, r.amount, 'fit')}
+          onIdea={(i) => setView({ kind: 'detail', from: 'fit', draft: itemDraft(i) })}
+        />
+      )}
+
       {view.kind === 'photo' && <PhotoProgress run={view} />}
 
       {view.kind === 'search' && <SearchProgress run={view} />}
@@ -457,25 +498,6 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
         </div>
       )}
     </div>
-  )
-}
-
-/** One row of live steps: a spinner while doing, a tick when done. Shared by the photo and search screens. */
-function Steps({ steps, done }: { steps: [string, string][]; done: number }) {
-  return (
-    <ol className="add-steps">
-      {steps.map(([doing, did], i) => {
-        const state = i < done ? 'did' : i === done ? 'doing' : 'todo'
-        return (
-          <li key={i} className={state}>
-            <span className="add-step-dot" aria-hidden="true">
-              {state === 'did' && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-            </span>
-            <span key={state === 'did' ? did : doing} className="add-step-text">{state === 'did' ? did : doing}</span>
-          </li>
-        )
-      })}
-    </ol>
   )
 }
 

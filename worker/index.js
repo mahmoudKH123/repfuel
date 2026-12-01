@@ -8,6 +8,8 @@
 //   POST { mode: "label", image, mimeType }    -> exact values read from a nutrition-facts photo (kept for older app versions)
 //   POST { mode: "photo", image, mimeType, foods } -> STREAMED (text/event-stream): the AI decides if the photo is a label,
 //        food, or neither, and the app sees each step live. Events: start, kind, seen, item, retry, done, error (see photoStream).
+//   POST { mode: "ideas", target: { protein, carbs, fat }, craving?, avoid? } -> foods that fit the macros left (null = no limit), each at
+//        the portion that fits, as meal items (same shape as meal mode, matchId 0).
 // Reply: { food: {...}, model } for text/label, { meal: { name, note, items: [...] }, model } for meal and search
 
 const RULES_TEXT = `You estimate calories and macros for foods eaten by a gym-goer in Egypt.
@@ -37,6 +39,23 @@ Rules:
 - name: short, clear, in English. mealName: a short name for the whole meal (e.g. "Koshary lunch").
 - confidence per item: "high" for branded/known items, "medium" for typical dishes, "low" for vague ones.
 - note per item: one short line on what you assumed, or "".`
+
+const RULES_IDEAS = `A gym-goer in Egypt has some macros left for the day and wants ideas for what to eat that fits them.
+Suggest 6 different foods. Each one is ONE item (a food, snack, drink or simple dish) at the exact portion that fits.
+Rules:
+- Get as close as you can to every macro that has a number, and do not go over any of them by more than 10% (or 3 g when that is more). "no limit" means that macro does not matter, but prefer foods that add little of it.
+- Real foods that are easy to get in Egypt: supermarket products (Juhayna, Almarai, Domty, Lamar and so on), eggs, meat, fish, dairy, fruit, bread, nuts, common snacks, simple home food, well-known chain items.
+- Vary them: different kinds of food (e.g. dairy, meat or eggs, fruit, a snack, a drink, a home dish), not six versions of the same thing.
+- Scale the portion to fit (e.g. "120 g grilled chicken breast", "2 boiled eggs", "1 cup Greek yogurt"). No silly portions: nothing under 15 g, no more than a normal big serving.
+- Use real, typical nutrition values (USDA or the brand's own label) for that portion. Do not pad them. kcal must match 4/4/9 within 10%.
+- eatenGrams = the TOTAL grams of the portion (TOTAL ml for drinks), and kcal/protein/carbs/fat are for that whole portion.
+- servingLabel = ONE countable unit (e.g. "1 egg", "1 cup", "1 bar") and gramsPerServing = the weight of one, or 0 if it is not countable (e.g. chicken by weight).
+- matchId = 0, amount = 0, statedWeight = false. liquid: true for drinks you measure in ml.
+- name: short and clear, in English, with the brand when it is a product (e.g. "Juhayna Greek yogurt"). Do not put the portion in the name.
+- confidence: "high" for branded or standard foods, "medium" for dishes.
+- note: one short line on how to have it, e.g. "Plain, or with a little honey" (no numbers).
+- If the user says what they feel like, every idea follows it.
+- mealName: "Ideas".`
 
 const RULES_LABEL = `Read the nutrition facts label in this photo (it may be in English and/or Arabic).
 Rules:
@@ -354,6 +373,16 @@ export default {
       if (body.stream === true) return searchStream(body, env, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
       search = await searchPrep(body, env)
       payload = search.payload
+    } else if (body.mode === 'ideas' && body.target && typeof body.target === 'object') {
+      const g = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? `${Math.round(Math.min(v, 2000))} g` : 'no limit')
+      const t = body.target
+      const craving = typeof body.craving === 'string' ? body.craving.trim().slice(0, 200) : ''
+      // "More ideas": what the app already shows, so these are new ones.
+      const avoid = Array.isArray(body.avoid) ? body.avoid.filter((a) => typeof a === 'string').slice(0, 30).map((a) => a.slice(0, 80)) : []
+      payload = {
+        contents: [{ parts: [{ text: `${RULES_IDEAS}\n\nMacros left: protein ${g(t.protein)}, carbs ${g(t.carbs)}, fat ${g(t.fat)}.${craving ? `\nThey feel like: ${craving}` : ''}${avoid.length ? `\nAlready suggested (give DIFFERENT foods): ${avoid.join('; ')}` : ''}` }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: MEAL_SCHEMA, ...THINKING },
+      }
     } else if (body.mode === 'label' && typeof body.image === 'string' && body.image.length < MAX_IMAGE_B64) {
       payload = {
         contents: [{ parts: [{ text: RULES_LABEL }, { inline_data: { mime_type: body.mimeType || 'image/jpeg', data: body.image } }] }],
@@ -385,10 +414,10 @@ export default {
       const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('')
       const raw = parseJson(text)
       if (!raw) return reply(502, { error: 'AI gave an unreadable answer. Try again.' })
-      if (body.mode === 'meal' || body.mode === 'search') {
+      if (body.mode === 'meal' || body.mode === 'search' || body.mode === 'ideas') {
         const meal = fromMeal(raw)
         if (search) checkSources(meal, search)
-        if (!meal.items.length) return reply(502, { error: 'AI found no food in that. Try describing it differently.' })
+        if (!meal.items.length) return reply(502, { error: body.mode === 'ideas' ? 'AI found no ideas for those numbers. Try again.' : 'AI found no food in that. Try describing it differently.' })
         return reply(200, { meal, model, ...(search ? { ctx: search.next(text) } : {}) })
       }
       return reply(200, { food: body.mode === 'label' ? fromLabel(await recheckLabel(raw, body.image, body.mimeType, env, deadline)) : fromText(raw), model })

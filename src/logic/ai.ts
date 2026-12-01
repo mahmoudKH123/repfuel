@@ -95,6 +95,7 @@ async function send(body: string, pass: string): Promise<Response> {
 type AiRequest =
   | { mode: 'meal'; text: string; foods: string }
   | { mode: 'search'; text: string; foods: string; fix?: string; current?: string; image?: string; mimeType?: string }
+  | { mode: 'ideas'; target: Record<'protein' | 'carbs' | 'fat', number | null>; craving?: string; avoid?: string[] }
 
 async function post(req: AiRequest): Promise<Record<string, unknown>> {
   if (!AI_URLS.length) throw new Error('AI is not set up yet.')
@@ -112,6 +113,18 @@ export async function askMeal(text: string, foods: string): Promise<AiMeal> {
   const data = await post({ mode: 'meal', text, foods })
   const meal = data.meal as AiMeal | undefined
   if (!meal?.items?.length) throw new Error('AI found no food in that. Try describing it differently.')
+  return meal
+}
+
+/**
+ * Foods that fit the macros left (null = no limit), each at the portion that fits. `craving` = what you feel like (optional),
+ * `avoid` = ideas already shown, so "More ideas" brings new ones.
+ */
+export async function askIdeas(target: Record<'protein' | 'carbs' | 'fat', number | null>, craving?: string, avoid: string[] = []): Promise<AiMeal> {
+  if (isMock()) return mockIdeas(avoid.length > 0)
+  const data = await post({ mode: 'ideas', target, ...(craving?.trim() ? { craving: craving.trim() } : {}), ...(avoid.length ? { avoid: avoid.slice(0, 30) } : {}) })
+  const meal = data.meal as AiMeal | undefined
+  if (!meal?.items?.length) throw new Error('AI found no ideas for those numbers. Try again.')
   return meal
 }
 
@@ -252,6 +265,23 @@ async function mockSearch(text: string, on: (e: SearchEvent) => void, fix?: stri
   meal.items = meal.items.map((it, i) => (i === 0 ? { ...it, source: 'elmenus.com', sourceType: 'restaurant', sourceUrl: 'https://elmenus.com/' } : { ...it, sourceType: 'estimate' }))
   await wait(400)
   return { meal, ctx: { web: '', answer: JSON.stringify(meal), fixes: fix ? [fix] : [], sites: ['elmenus.com'], urls: ['https://elmenus.com/'] } }
+}
+
+async function mockIdeas(more: boolean): Promise<AiMeal> {
+  await new Promise((r) => setTimeout(r, 1200))
+  const base = { matchId: 0, amount: 0, liquid: false, statedWeight: false, confidence: 'high' as const, note: '' }
+  if (more) return { name: 'Ideas', items: [
+    { ...base, name: 'Dates (dev sample)', eatenGrams: 60, servingLabel: '1 date', gramsPerServing: 8, kcal: 170, protein: 1.5, carbs: 45, fat: 0.2, note: 'About 7 dates.' },
+    { ...base, name: 'Lupini beans, termes (dev sample)', eatenGrams: 100, servingLabel: '1 cup', gramsPerServing: 0, kcal: 120, protein: 15, carbs: 10, fat: 3, note: 'Soaked, with lemon.' },
+  ] }
+  return { name: 'Ideas', items: [
+    { ...base, name: 'Juhayna Greek yogurt (dev sample)', eatenGrams: 160, servingLabel: '1 cup', gramsPerServing: 160, kcal: 160, protein: 12, carbs: 23, fat: 3, note: 'Plain, or with a little honey.' },
+    { ...base, name: 'Banana (dev sample)', eatenGrams: 240, servingLabel: '1 banana', gramsPerServing: 120, kcal: 210, protein: 2.6, carbs: 54, fat: 0.8, note: 'Two medium ones.' },
+    { ...base, name: 'Grilled chicken breast (dev sample)', eatenGrams: 40, servingLabel: '1 piece', gramsPerServing: 0, kcal: 66, protein: 12.4, carbs: 0, fat: 1.4, note: 'Plain, no oil.' },
+    { ...base, name: 'Skimmed milk (dev sample)', eatenGrams: 300, servingLabel: '1 glass', gramsPerServing: 250, liquid: true, kcal: 105, protein: 10, carbs: 15, fat: 0.5, note: 'Cold, on its own.' },
+    { ...base, name: 'Baladi bread (dev sample)', eatenGrams: 90, servingLabel: '1 loaf', gramsPerServing: 90, kcal: 240, protein: 8, carbs: 48, fat: 1.5, confidence: 'medium', note: 'With a little salad.' },
+    { ...base, name: 'Rice cakes (dev sample)', eatenGrams: 36, servingLabel: '1 cake', gramsPerServing: 9, kcal: 140, protein: 3, carbs: 29, fat: 1, note: 'Four cakes.' },
+  ] }
 }
 
 async function mockPhoto(on: (e: PhotoEvent) => void): Promise<PhotoResult> {
