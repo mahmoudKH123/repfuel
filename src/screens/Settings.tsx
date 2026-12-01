@@ -7,8 +7,7 @@ import { exportBackup, parseBackup, restoreBackup } from '../db/backup'
 import type { DayType, Exercise, Macros, PlanDay, Settings as SettingsT } from '../db/types'
 import { addDays, formatDay } from '../logic/dates'
 import { weeklyWeights } from '../logic/weight'
-import { dayType } from '../logic/budget'
-import { kcalFromMacros, sum } from '../logic/macros'
+import { kcalFromMacros } from '../logic/macros'
 import { DEFAULT_WEEK, WEEKDAYS, dayIndex, mondayOf } from '../logic/schedule'
 import { DEFAULT_REST, applyWeights, describeChange, fmtClock, fmtWeight } from '../logic/train'
 import { recordUndo, undoable } from '../db/undo'
@@ -41,24 +40,18 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
   const week = mondayOf(today)
   const weights = useLiveQuery(() => db.weights.orderBy('date').toArray(), []) ?? []
   const foodCount = useLiveQuery(() => db.foods.filter((f) => f.archived !== 1).count(), []) ?? 0
-  const entries = useLiveQuery(() => db.entries.where('date').equals(today).toArray(), [today]) ?? []
-  const overrides = useLiveQuery(() => db.days.toArray(), []) ?? []
   const wp = useLiveQuery(() => db.weeks.get(week), [week])
   const sessions = useLiveQuery(() => db.sessions.where('date').between(week, addDays(week, 6), true, true).toArray(), [week]) ?? []
   const plan = useLiveQuery(() => db.plan.orderBy('order').toArray(), []) ?? []
   const [open, setOpen] = useState<{ id: PanelId; origin: Origin } | null>(null)
   const [picking, setPicking] = useState(false)
 
-  const type = dayType(today, overrides, settings)
-  const eaten = sum(entries).kcal
-  const target = settings.targets[type].kcal
   const latest = weights.at(-1)
   const weekAgo = weights.filter((w) => w.date <= addDays(today, -7)).at(-1)
   const delta = latest && weekAgo ? Math.round((latest.kg - weekAgo.kg) * 10) / 10 : null
   const trainDays = (wp?.days ?? DEFAULT_WEEK).map((d, i) => ({ d, i })).filter((x) => x.d !== 'rest')
   const doneIdx = new Set(sessions.filter((s) => s.finishedAt).map((s) => dayIndex(week, s.date)))
   const ti = dayIndex(week, today)
-  const startIdx = wp ? Math.max(0, dayIndex(week, wp.startedOn)) : ti
   const todayPlan = wp?.days[ti]
   const todayName = todayPlan && todayPlan !== 'rest' ? plan.find((p) => p.id === todayPlan)?.name : 'Rest day'
   const pass = getPass() // localStorage read; re-evaluated on every render (e.g. after the AI panel closes)
@@ -73,9 +66,6 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
       <h1 className="visually-hidden">Settings</h1>
       <ProfileCard
         name={settings.name || 'Mahmoud'} avatar={settings.avatar} onAvatar={() => setPicking(true)}
-        kg={latest?.kg} delta={delta} spark={weights.slice(-12).map((w) => w.kg)}
-        eaten={eaten} target={target}
-        trainDays={trainDays.map((x) => ({ done: doneIdx.has(x.i), today: x.i === ti, past: x.i < ti && x.i >= startIdx }))}
       />
 
       <h3 className="st-group-h">Plan</h3>
@@ -145,15 +135,8 @@ const TITLES: Record<PanelId, string> = { targets: 'Targets', training: 'Trainin
 
 /* ---------- Profile card ---------- */
 
-function ProfileCard({ name, avatar, onAvatar, kg, delta, spark, eaten, target, trainDays }: {
-  name: string; avatar?: string; onAvatar: () => void; kg?: number; delta: number | null; spark: number[]; eaten: number; target: number
-  trainDays: { done: boolean; today: boolean; past: boolean }[]
-}) {
-  const ratio = target ? Math.min(1, eaten / target) : 0
-  const v = useCountUp(ratio, 900, 200)
-  const shown = useCountUp(eaten, 900, 200)
-  const R = 21, C = 2 * Math.PI * R
-  // As on Today, Week and Train: a kicker (your name, your weight), the big word, the avatar where they keep their buttons.
+function ProfileCard({ name, avatar, onAvatar }: { name: string; avatar?: string; onAvatar: () => void }) {
+  // As on Today, Week and Train: a kicker, the big word, the avatar where they keep their buttons.
   const word = 'SETTINGS'
   return (
     <div className="td-hero st-hero">
@@ -169,45 +152,7 @@ function ProfileCard({ name, avatar, onAvatar, kg, delta, spark, eaten, target, 
           </button>
         </div>
       </div>
-      <div className="st-stats">
-        <div className="st-stat">
-          {spark.length > 1 && <Spark values={spark} />}
-          <div><b>{kg ? fmtWeight(kg) : '–'}</b><small>{kg ? <>kg{delta !== null && <i className={`st-delta${delta > 0 ? ' up' : delta < 0 ? ' down' : ''}`}> {delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} {Math.abs(delta)}</i>}</> : 'no weigh-in'}</small></div>
-        </div>
-        <div className="st-stat">
-          <svg width="50" height="50" viewBox="0 0 50 50" className="st-mini">
-            <circle cx="25" cy="25" r={R} className="st-mini-track" />
-            {v > 0.003 && <circle cx="25" cy="25" r={R} className="st-mini-arc" strokeDasharray={`${v * C} ${C}`} />}
-          </svg>
-          <div><b>{k(shown)}</b><small>of {k(target)} kcal</small></div>
-        </div>
-        <div className="st-stat">
-          <div className="st-dots" aria-label={`${trainDays.filter((d) => d.done).length} of ${trainDays.length} workouts done this week`}>
-            {trainDays.map((d, i) => (
-              <span key={i} className={`${d.done ? 'on' : ''}${d.today ? ' now' : ''}${d.past && !d.done ? ' miss' : ''}`} style={{ animationDelay: `${300 + i * 60}ms` }} />
-            ))}
-          </div>
-          <div><b>{trainDays.filter((d) => d.done).length}/{trainDays.length}</b><small>workouts</small></div>
-        </div>
-      </div>
     </div>
-  )
-}
-
-function Spark({ values }: { values: number[] }) {
-  if (values.length < 2) return <div className="st-spark empty" aria-hidden />
-  const W = 44, H = 30
-  const min = Math.min(...values), max = Math.max(...values)
-  const span = max - min || 1
-  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 4 - ((v - min) / span) * (H - 8)])
-  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
-  const [lx, ly] = pts.at(-1)!
-  return (
-    <svg className="st-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
-      <path d={`${d} L${W} ${H} L0 ${H} Z`} className="st-spark-fill" />
-      <path d={d} className="st-spark-line" pathLength={1} />
-      <circle cx={lx} cy={ly} r="3" className="st-spark-dot" />
-    </svg>
   )
 }
 
@@ -413,12 +358,12 @@ function WeightPanel({ today, settings }: { today: string; settings: SettingsT }
   const [saved, setSaved] = useState(false)
   const [all, setAll] = useState(false)
   const value = kg ?? latest?.kg ?? settings.referenceWeightKg
-  const weeks = weeklyWeights(logs, settings.referenceWeightKg).slice(0, 6)
+  const weeks = weeklyWeights(logs).slice(0, 6)
   const step = (d: number) => { setKg(Math.round((value + d) * 10) / 10); setSaved(false) }
 
   return (
     <div className="st-weight">
-      <WeightChart logs={logs.slice(-30)} reference={settings.referenceWeightKg} />
+      <WeightChart logs={logs.slice(-30)} />
 
       <div className="st-log">
         <div className="st-kcal st-kg">
@@ -446,7 +391,7 @@ function WeightPanel({ today, settings }: { today: string; settings: SettingsT }
             {weeks.map((w, i) => (
               <li key={w.weekStart} style={{ animationDelay: `${i * 40}ms` }}>
                 <span>Week of {formatDay(w.weekStart, { day: 'numeric', month: 'short' })}<small>{w.count} weigh-in{w.count > 1 ? 's' : ''}</small></span>
-                <span className="st-list-val"><b>{w.avgKg}</b> kg<small className={w.vsReference > 0 ? 'up' : 'down'}>{w.vsReference >= 0 ? '+' : ''}{w.vsReference}</small></span>
+                <span className="st-list-val"><b>{w.avgKg}</b> kg{w.vsPrev !== null && <small className={w.vsPrev > 0 ? 'up' : 'down'}>{w.vsPrev >= 0 ? '+' : ''}{w.vsPrev}</small>}</span>
               </li>
             ))}
           </ul>
@@ -471,12 +416,12 @@ function WeightPanel({ today, settings }: { today: string; settings: SettingsT }
   )
 }
 
-function WeightChart({ logs, reference }: { logs: { date: string; kg: number }[]; reference: number }) {
+function WeightChart({ logs }: { logs: { date: string; kg: number }[] }) {
   if (logs.length < 2) {
     return <div className="st-chart empty"><p>Log two weigh-ins to see your trend.</p></div>
   }
   const W = 320, H = 130, P = 10
-  const vals = [...logs.map((l) => l.kg), reference]
+  const vals = logs.map((l) => l.kg)
   const min = Math.min(...vals) - 0.3, max = Math.max(...vals) + 0.3
   const x = (i: number) => P + (i / (logs.length - 1)) * (W - 2 * P)
   const y = (v: number) => P + (1 - (v - min) / (max - min)) * (H - 2 * P)
@@ -484,14 +429,12 @@ function WeightChart({ logs, reference }: { logs: { date: string; kg: number }[]
   return (
     <div className="st-chart">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-label="Weight trend">
-        <line x1={0} x2={W} y1={y(reference)} y2={y(reference)} className="st-chart-ref" />
         <path d={`${d} L${x(logs.length - 1)} ${H} L${x(0)} ${H} Z`} className="st-chart-fill" />
         <path d={d} className="st-chart-line" pathLength={1} />
         {logs.map((l, i) => <circle key={l.date} cx={x(i)} cy={y(l.kg)} r={i === logs.length - 1 ? 4 : 2.2} className="st-chart-dot" style={{ animationDelay: `${600 + i * 20}ms` }} />)}
       </svg>
       <div className="st-chart-legend">
         <span>{formatDay(logs[0].date, { day: 'numeric', month: 'short' })}</span>
-        <span className="st-ref">— {reference} kg reference</span>
         <span>{formatDay(logs.at(-1)!.date, { day: 'numeric', month: 'short' })}</span>
       </div>
     </div>

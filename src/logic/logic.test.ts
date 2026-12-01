@@ -107,9 +107,9 @@ describe('budget', () => {
 })
 
 describe('weight', () => {
-  it('averages weigh-ins per week against the reference', () => {
-    const w = weeklyWeights([{ date: '2026-11-07', kg: 74.6 }, { date: '2026-11-10', kg: 75.0 }, { date: '2026-11-01', kg: 74.2 }], 74.5)
-    expect(w[0]).toEqual({ weekStart: '2026-11-07', avgKg: 74.8, count: 2, vsReference: 0.3 })
-    expect(w[1].weekStart).toBe('2026-10-31')
+  it('averages weigh-ins per week against the week before', () => {
+    const w = weeklyWeights([{ date: '2026-11-07', kg: 74.6 }, { date: '2026-11-10', kg: 75.0 }, { date: '2026-11-01', kg: 74.2 }])
+    expect(w[0]).toEqual({ weekStart: '2026-11-07', avgKg: 74.8, count: 2, vsPrev: 0.6 })
+    expect(w[1]).toEqual({ weekStart: '2026-10-31', avgKg: 74.2, count: 1, vsPrev: null })
   })
 })

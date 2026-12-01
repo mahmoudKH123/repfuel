@@ -102,7 +102,7 @@ export default function App() {
     <><div className="app">
       <div className="aurora" aria-hidden="true" />
       <header className="appbar">
-        <Greeting today={today} name={settings.name || 'Mahmoud'} />
+        <Greeting name={settings.name || 'Mahmoud'} />
       </header>
       <main key={tab} className="screen">
         {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} />}

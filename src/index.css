@@ -150,9 +150,11 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 
 /* App bar */
 .appbar { padding: calc(var(--top) + 12px) 16px 4px; }
-/* Greeting: a large title. Hello for the hour, tinted by the light outside, then your name and the date: 20 + 40 + 20 px. Plays once. */
+/* Greeting, one lockup: "Good evening, Mahmoud" on one line (same size, hello lighter and tinted by the light outside,
+   name bold), then the motivation line behind a small bar in the same tint. Everything rises out of an invisible
+   baseline in reading order, then a light passes over the line once. */
 .gr { width: 100%; max-width: 608px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
-.gr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .gr { --sky: #e8a400; --sky-text: #b07a00; }
 .gr[data-phase='dawn'] { --sky: #ff8f5e; --sky-text: #d2602d; }
 .gr[data-phase='golden'] { --sky: #ff8a3d; --sky-text: #cf6418; }
@@ -160,13 +162,30 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .gr[data-phase='night'] { --sky: #a9bde6; --sky-text: #5670a8; }
 :root[data-theme='dark'] .gr { --sky-text: var(--sky); }
 :root[data-theme='dark'] .gr[data-phase='day'] { --sky: #ffc53d; }
-.gr-hello { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--sky-text); animation: grIn 0.5s var(--ease) both; }
-.gr-name { font-size: 34px; line-height: 40px; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gr-day { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text2); animation: grIn 0.5s var(--ease) 0.2s both; }
-.gr-name span { display: inline-block; animation: grLetter 0.55s var(--ease) both; }
-@keyframes grIn { from { opacity: 0; transform: translateY(4px); } }
-@keyframes grLetter { from { opacity: 0; transform: translateY(0.45em); } }
-@media (prefers-reduced-motion: reduce) { .gr-hello, .gr-day, .gr-name span { animation: none; } }
+
+.gr-top { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.26em; min-width: 0; font-size: clamp(22px, 6.9vw, 32px); line-height: 1.2; letter-spacing: -0.025em; }
+.gr-hello { font-weight: 500; color: var(--sky-text); white-space: nowrap; }
+.gr-hello .gr-m + .gr-m { margin-left: 0.26em; }
+.gr-name { font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.1em; margin-bottom: -0.1em; }
+
+.gr-line { display: flex; gap: 10px; margin: 0; font-size: 16px; line-height: 21px; font-weight: 600; letter-spacing: -0.005em; }
+.gr-line > span { text-wrap: balance; }
+.gr-bar { flex: none; width: 3px; border-radius: 2px; background: var(--sky); transform-origin: 50% 100%; animation: grBar 0.5s var(--ease-out-quint) both; }
+
+/* The mask each word rises out of, and the rise itself. */
+.gr-m { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.12em; margin-bottom: -0.12em; white-space: pre; }
+.gr-r { display: inline-block; animation: grRise 0.7s var(--ease-out-quint) both; }
+.gr-w {
+  --base: color-mix(in srgb, var(--text) 80%, transparent);
+  background: linear-gradient(100deg, var(--base) 38%, var(--sky) 50%, var(--base) 62%) 100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: grRise 0.7s var(--ease-out-quint) both, grShine 1s ease-in-out both;
+}
+.gr { --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes grRise { from { transform: translateY(110%); } }
+@keyframes grBar { from { transform: scaleY(0); } }
+@keyframes grShine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .gr-r, .gr-w, .gr-bar { animation: none; } }
 main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max-width: 640px; width: 100%; margin: 0 auto; }
 .screen { animation: fadeIn 0.28s var(--ease) both; }
 
@@ -1196,13 +1215,10 @@ button.meal-unit { color: var(--kcal); }
 .t-fat { --tc: var(--fat); } .t-ai { --tc: var(--ai); } .t-look { --tc: var(--look); } .t-teal { --tc: var(--teal); }
 
 /* Profile card */
-/* Hero, as on Today, Week and Train: kicker, SETTINGS as the big word (the greeting above already says your name), the avatar where they keep their buttons,
-   then a quiet stats line (weight, today's calories, this week's workouts) under a hairline. */
+/* Hero, as on Today, Week and Train: kicker, SETTINGS as the big word (the greeting above already says your name), the avatar where they keep their buttons. */
 .st-hero .wk-head.td-tag { align-items: center; }
 .st-hero .wk-nav { margin-bottom: 0; }
 .st-hero .wk-nav .st-avatar { width: 44px; height: 44px; display: block; border-radius: 50%; background: none; }
-.st-delta { font-style: normal; letter-spacing: 0; }
-.st-delta.down { color: var(--kcal); } .st-delta.up { color: var(--carbs); }
 .st-avatar { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; animation: pop 0.4s var(--ease) 0.1s both; }
 .st-avatar:active .av { transform: scale(0.94); }
 .st-avatar-edit {
@@ -1268,26 +1284,6 @@ button.meal-unit { color: var(--kcal); }
 .av-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; justify-items: center; }
 .av-opt { padding: 3px; border-radius: 50%; background: none; animation: pop 0.3s var(--ease) both; }
 .av-opt.on { box-shadow: 0 0 0 2.5px var(--text); }
-.st-spark { display: block; overflow: visible; }
-.st-spark.empty { width: 44px; height: 30px; }
-.st-spark-line { fill: none; stroke: var(--protein); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: drawLine 1s var(--ease) 0.35s forwards; }
-.st-spark-fill { fill: color-mix(in srgb, var(--protein) 14%, transparent); animation: fadeIn 0.6s ease 0.8s both; }
-.st-spark-dot { fill: var(--protein); animation: pop 0.3s var(--ease) 1.2s both; transform-box: fill-box; transform-origin: center; }
-.st-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); animation: rise 0.4s var(--ease) 0.2s both; }
-.st-stat { display: flex; align-items: center; gap: 10px; padding: 0; min-width: 0; }
-.st-stat + .st-stat { padding-left: 12px; border-left: 0.5px solid var(--line); }
-.st-stat > div:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-.st-stat b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
-.st-stat small { font-size: 11px; font-weight: 600; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.st-mini { flex: none; width: 34px; height: 34px; transform: rotate(-90deg); }
-.st-mini circle { fill: none; stroke-width: 6; }
-.st-mini-track { stroke: var(--track); }
-.st-mini-arc { stroke: var(--kcal); stroke-linecap: round; }
-.st-dots { flex: none; display: grid; grid-template-columns: repeat(3, 8px); gap: 4px; }
-.st-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--track); animation: pop 0.3s var(--ease) both; }
-.st-dots span.on { background: var(--carbs); }
-.st-dots span.now:not(.on) { box-shadow: inset 0 0 0 1.5px var(--carbs); background: transparent; }
-.st-dots span.miss { background: color-mix(in srgb, var(--fat) 45%, transparent); }
 
 /* Tiles */
 .st-group-h { margin: 34px 2px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
@@ -1381,7 +1377,6 @@ button.meal-unit { color: var(--kcal); }
 .st-chart svg { display: block; width: 100%; height: 140px; overflow: visible; }
 .st-chart.empty { display: grid; place-items: center; height: 120px; }
 .st-chart.empty p { margin: 0; font-size: 14px; color: var(--text2); }
-.st-chart-ref { stroke: color-mix(in srgb, var(--text2) 45%, transparent); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .st-chart-fill { fill: color-mix(in srgb, var(--protein) 14%, transparent); animation: fadeIn 0.6s ease 0.6s both; }
 .st-chart-line { fill: none; stroke: var(--protein); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; animation: drawLine 1.1s var(--ease) 0.25s forwards; }
 .st-chart-dot { fill: var(--protein); animation: pop 0.3s var(--ease) both; transform-box: fill-box; transform-origin: center; }
