@@ -29,8 +29,8 @@
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
   color-scheme: light;
   --logo-bg1: #ffffff;
-  --logo-bg2: #e9f5ed;
-  --logo-edge: rgba(15, 58, 34, 0.14);
+  --logo-bg2: #eef0f3;
+  --logo-edge: rgba(60, 60, 67, 0.16);
   --logo-r: #0f3a22;
   --logo-plate: #2f5c40;
   --logo-cell: #e3f1e8;
@@ -49,9 +49,9 @@
 @media all {
   :root[data-theme='dark'] {
     color-scheme: dark;
-    --logo-bg1: #0f3a22;
-    --logo-bg2: #03140a;
-    --logo-edge: transparent;
+    --logo-bg1: #141518;
+    --logo-bg2: #040507;
+    --logo-edge: rgba(255, 255, 255, 0.1);
     --logo-r: #ffffff;
     --logo-plate: #d8e6dc;
     --logo-cell: #082414;
