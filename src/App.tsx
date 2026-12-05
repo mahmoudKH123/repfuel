@@ -108,7 +108,7 @@ export default function App() {
         <Greeting name={settings.name || 'Mahmoud'} />
       </header>
       <main key={report && tab === 'week' ? 'report' : tab} className="screen">
-        {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} />}
+        {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); window.scrollTo(0, 0) }} />}
         {tab === 'week' && (report
           ? <Report today={today} onClose={() => setReport(false)} />
           : <Week date={date} today={today} onDateChange={setDate} onOpenDay={(d) => { setDate(d); setTab('today') }} onOpenReport={() => { setReport(true); window.scrollTo(0, 0) }} />)}

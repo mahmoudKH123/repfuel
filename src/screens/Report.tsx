@@ -86,7 +86,7 @@ export function Report({ today, onClose }: Props) {
         questions: report.questions.map((q) => q.trim()).filter(Boolean),
       })
       // iPhone only opens the share sheet straight from a tap; if making the file took too long, one more tap shares it.
-      try { await share() } catch (e) { if ((e as Error).name === 'NotAllowedError') setReady({ kind, share }); else throw e }
+      try { await share(); void patch(() => ({ exportedAt: Date.now() })) } catch (e) { if ((e as Error).name === 'NotAllowedError') setReady({ kind, share }); else throw e }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError('Could not make the file. Try again.')
     } finally { setBusy(null) }
@@ -111,7 +111,7 @@ export function Report({ today, onClose }: Props) {
           </div>
         </div>
       </div>
-      <p className="td-weektext rp-lede">Fill it in through the week. On Friday, export it and send it.</p>
+      <p className="td-weektext rp-lede">Fill it in through the week. On Thursday morning, export it and send it.</p>
 
       <Section n={1} title="Photos" aside={`${photosIn} of 3`}>
         <div className="rp-photos">
@@ -132,7 +132,7 @@ export function Report({ today, onClose }: Props) {
       <Section n={3} title="Scores" aside="0 – 100%">
         <ul className="rp-scores">
           <Score n={0} c="var(--kcal)" label="Diet" value={scores.diet}
-            detail={scores.diet === null ? 'Log food to get a score' : `How close each logged day was to your targets`} />
+            detail={scores.diet === null ? 'Log food to get a score' : 'How close each logged day was to your targets · Fri is cheat day, not scored'} />
           <Score n={1} c="var(--ai)" label="Sleep" value={scores.sleep} detail={`7–8 hours · ${report.sleep.filter((d) => d <= today && days.includes(d)).length} of ${sofar} nights`}>
             <DayChips days={days} today={today} on={report.sleep} onToggle={(d) => toggleDay('sleep', d)} what="slept 7 to 8 hours" />
           </Score>
@@ -167,7 +167,7 @@ export function Report({ today, onClose }: Props) {
 
       <div className="rp-export">
         {ready ? (
-          <button className="primary rp-share" onClick={() => { const r = ready; setReady(null); void r.share().catch(() => {}) }}>
+          <button className="primary rp-share" onClick={() => { const r = ready; setReady(null); void r.share().then(() => patch(() => ({ exportedAt: Date.now() }))).catch(() => {}) }}>
             Share {ready.kind === 'pdf' ? 'PDF' : 'image'}
           </button>
         ) : (

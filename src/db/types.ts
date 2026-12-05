@@ -172,6 +172,10 @@ export interface WeeklyReport {
   oldDiet: string
   /** Leave the old diet out of the export (unset = included). */
   dietHidden?: boolean
+  /** When the report was last exported (shared or saved); hides the report-day reminder. */
+  exportedAt?: number
+  /** Report-day reminder on Today closed by hand. */
+  reminderOff?: boolean
   /** Days you woke up after 7-8 hours of sleep. */
   sleep: string[]
   /** Days you did cardio (10 min stair master, level 8). */

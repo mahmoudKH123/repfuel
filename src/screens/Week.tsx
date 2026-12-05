@@ -4,6 +4,7 @@ import { db } from '../db/db'
 import { setDayType } from '../db/repo'
 import { undoable } from '../db/undo'
 import { addDays, formatDay } from '../logic/dates'
+import { reportDue } from '../logic/report'
 import { defaultDayType, type DaySummary } from '../logic/budget'
 import { useSettings, useWeek } from '../ui/hooks'
 import { Budget } from '../ui/Budget'
@@ -75,7 +76,7 @@ export function Week({ date, today, onDateChange, onOpenDay, onOpenReport }: Pro
           !!(report?.sleep.length || report?.cardio.length),
           weighed > 0,
           !!report?.questions.some((q) => q.trim()),
-        ].filter(Boolean).length} due={last} onOpen={onOpenReport} />}
+        ].filter(Boolean).length} due={reportDue(first)} onOpen={onOpenReport} />}
 
         <div className="td-loghead"><h2>Days</h2></div>
         <ul className="wk-list">

@@ -2115,6 +2115,11 @@ b.fat, .fit-mac b.fat { color: var(--fat); }
 .wk-report-mid strong { font-size: 16px; font-weight: 600; }
 .wk-report-mid small { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-report-go { flex: none; color: var(--text2); }
+/* Report-day reminder on Today (Thursday): the report card's look, with a close button on its corner. */
+.td-report { position: relative; margin: 4px 0 18px; }
+.td-report .wk-report { margin: 0; padding-right: 48px; }
+.td-report-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--accent); }
+.td-report-x { position: absolute; top: 50%; right: 8px; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; display: grid; place-items: center; color: var(--text2); background: none; }
 
 /* Weekly report: one scroll story, sections 1-5. Each section rises in once as it scrolls into view. */
 .rp-lede { margin-top: 14px; text-align: left; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dietDay, reportScores, type ReportDay } from './report'
+import { dietDay, isCheatDay, reportDue, reportScores, type ReportDay } from './report'
 
 const T = { kcal: 2000, protein: 150, carbs: 200, fat: 60 }
 const Z = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
@@ -19,6 +19,15 @@ describe('report scores', () => {
     const s = reportScores(days, dates[2], 3000, [], [])
     expect(s.diet).toBe(100) // Sat + Sun on target, Mon (today) nothing yet
     expect(s.water).toBe(100) // Mon not counted until water is added
+  })
+
+  it('Friday is the cheat day: left out of Diet, report due Thursday', () => {
+    const days = week((_, i) => ({ eaten: i === 6 ? { kcal: 4000, protein: 100, carbs: 500, fat: 150 } : T }))
+    expect(reportScores(days, dates[6], 3000, [], []).diet).toBe(100)
+    expect(isCheatDay(dates[6])).toBe(true)
+    expect(isCheatDay(dates[5])).toBe(false)
+    expect(reportDue(dates[0])).toBe(dates[5])
+    expect(reportDue(dates[6])).toBe(dates[5])
   })
 
   it('a day with no food logged is skipped, not scored 0', () => {

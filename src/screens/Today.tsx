@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { Entry } from '../db/types'
-import { copyDay, deleteEntry, setDayType, updateEntryAmount, updateEntryTime } from '../db/repo'
+import { copyDay, deleteEntry, patchReport, setDayType, updateEntryAmount, updateEntryTime } from '../db/repo'
 import { undoable } from '../db/undo'
-import { addDays, formatDay } from '../logic/dates'
+import { addDays, formatDay, weekStart } from '../logic/dates'
+import { reportDue } from '../logic/report'
 import { defaultDayType, type WeekSummary } from '../logic/budget'
 import { dayIndex, mondayOf } from '../logic/schedule'
 import { useSettings, useWeek } from '../ui/hooks'
@@ -20,6 +21,7 @@ interface Props {
   today: string
   onDateChange: (d: string) => void
   onAdd: () => void
+  onOpenReport: () => void
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10
@@ -33,12 +35,17 @@ const TIMES = [
   { key: 'evening', label: 'Evening', until: 24 },
 ] as const
 
-export function Today({ date, today, onDateChange, onAdd }: Props) {
+export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props) {
   const settings = useSettings()
   const week = useWeek(date, today)
   const entries = useLiveQuery(() => db.entries.where('date').equals(date).sortBy('createdAt'), [date]) ?? []
   const water = useLiveQuery(() => db.water.get(date), [date])
   const latestKg = useLiveQuery(() => db.weights.orderBy('date').last(), [])?.kg
+  // Report day (Thursday): a reminder on Today until the report is exported or the reminder is closed.
+  const reportWeek = weekStart(today)
+  const reportDay = reportDue(today) === today
+  const report = useLiveQuery(() => (reportDay ? db.reports.get(reportWeek) : undefined), [reportDay, reportWeek])
+  const remind = reportDay && date === today && !report?.exportedAt && !report?.reminderOff
   const [notice, setNotice] = useState('')
   const [showHint, setShowHint] = useState(() => { try { return !localStorage.getItem(HINT_KEY) } catch { return true } })
   const hideHint = () => {
@@ -98,6 +105,23 @@ export function Today({ date, today, onDateChange, onAdd }: Props) {
         <div className="td-other">
           <span><b>{formatDay(date, { weekday: 'long' })}</b> · {formatDay(date, { day: 'numeric', month: 'long' })}</span>
           <button className="td-back" onClick={() => onDateChange(today)}>Back to today</button>
+        </div>
+      )}
+
+      {remind && (
+        <div className="td-report">
+          <button className="wk-report" onClick={onOpenReport} aria-label="Report day: fill in and send your weekly report. Open">
+            <span className="td-report-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+            </span>
+            <span className="wk-report-mid">
+              <strong>Report day</strong>
+              <small>Fill in your weekly report and send it this morning</small>
+            </span>
+          </button>
+          <button className="td-report-x" onClick={() => void patchReport(reportWeek, () => ({ reminderOff: true }))} aria-label="Hide report reminder">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </div>
       )}
 

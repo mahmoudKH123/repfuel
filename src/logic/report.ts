@@ -1,4 +1,5 @@
 import type { Macros } from '../db/types'
+import { weekDays } from './dates'
 
 /** One day of the week as the report scores it. */
 export interface ReportDay {
@@ -19,6 +20,14 @@ export interface ReportScores {
   cardio: number | null
 }
 
+/** Day 6 of the Sat-Fri week (Thursday): the report goes to the coach that morning. Index into weekDays(). */
+export const REPORT_DAY = 5
+/** Day 7 (Friday) is the cheat meal day, so it's left out of the Diet score. Index into weekDays(). */
+export const CHEAT_DAY = 6
+
+export const reportDue = (date: string) => weekDays(date)[REPORT_DAY]
+export const isCheatDay = (date: string) => weekDays(date)[CHEAT_DAY] === date
+
 /** Cardio goal: 10 minutes on the stair master, 5 days a week. */
 export const CARDIO_DAYS = 5
 
@@ -34,7 +43,7 @@ export function dietDay(eaten: Macros, target: Macros): number {
 /**
  * The week's scores so far, 0..100 (null = nothing to score yet). Days after today don't count, and today counts
  * only once something is in for it, so the numbers are fair mid-week and final on Friday night.
- * - Diet: closeness to target on days with food logged.
+ * - Diet: closeness to target on days with food logged, except the cheat day (Friday).
  * - Sleep: nights ticked out of days so far.
  * - Water: each day's water against the goal (capped at 100%).
  * - Workout: share of each training day's workout done; workouts done on rest days count too.
@@ -45,7 +54,7 @@ export function reportScores(days: ReportDay[], today: string, waterGoalMl: numb
   const now = days.find((d) => d.date === today)
   const sofar = days.filter((d) => d.date <= today).length
 
-  const logged = days.filter((d) => d.date <= today && d.eaten.kcal > 0)
+  const logged = days.filter((d) => d.date <= today && d.eaten.kcal > 0 && !isCheatDay(d.date))
   const diet = mean(logged.map((d) => dietDay(d.eaten, d.target)))
 
   const waterDays = [...past, ...(now && now.waterMl > 0 ? [now] : [])]
