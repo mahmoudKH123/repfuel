@@ -317,7 +317,7 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
           : <>Macros add up to <b>{k(fromMacros)}</b> kcal, {k(Math.abs(gap))} {gap > 0 ? 'over' : 'under'} your target. <button className="link" onClick={() => set('kcal', fromMacros)}>Use {k(fromMacros)}</button></>}
       </p>
 
-      <div className="st-row">
+      <div className="st-row st-water">
         <span>Water a day</span>
         <span className="st-inline">
           <input
@@ -330,14 +330,14 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
             }}
           /> L
         </span>
-      </div>
-      <p className="st-note st-water-note">
+        <p className="st-note st-water-note">
         {suggested === null
           ? 'Add your gender and activity in Profile (tap your picture) for a suggested amount.'
           : draft.waterAuto
             ? <>Suggested from {fmtWeight(kg)} kg, {ACTIVITY.find((a) => a.id === settings.activity)?.label.toLowerCase()}. Updates with your weight.</>
             : <>Suggested {suggested / 1000} L. <button className="link" onClick={() => { setDraft({ ...draft, waterAuto: true, waterGoalMl: suggested }); setWaterText(String(suggested / 1000)); setSaved(false) }}>Use suggested</button></>}
-      </p>
+        </p>
+      </div>
 
       <div className="st-actions">
         <Saved show={saved} />
