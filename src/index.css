@@ -2233,3 +2233,16 @@ textarea.rp-diet { min-height: 120px; padding: 14px 16px; border-radius: 16px; b
   .wc.on .wc-body, .wc.on .wc-lid, .wc.on .wc-drops circle, .wk-report { animation: none; }
   .rp-ring-fill, .wk-report-ring circle + circle { transition: none; }
 }
+
+/* Old diet: a long one folds to a few lines (fading out) until opened; a switch decides if it goes in the export. */
+.rp-dietbox textarea.rp-diet { transition: max-height 0.5s var(--ease); max-height: 4000px; }
+.rp-dietbox.folded textarea.rp-diet {
+  max-height: 176px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent);
+}
+.rp-fold { display: block; margin: 8px auto 0; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--card); color: var(--accent); }
+.rp-include { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 2px 0; color: var(--text); font-size: 15px; font-weight: 600; }
+.rp-include span { display: flex; flex-direction: column; gap: 2px; }
+.rp-include small { font-size: 12.5px; font-weight: 400; color: var(--text2); }
+.rp-include input[type='checkbox'] { flex: none; width: auto; height: auto; margin: 0; accent-color: var(--kcal); }
+.rp-include input[type='checkbox']:not([switch]) { width: 22px; height: 22px; }

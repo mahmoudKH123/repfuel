@@ -81,7 +81,7 @@ export function Report({ today, onClose }: Props) {
     setBusy(kind); setError(''); setReady(null)
     try {
       const share = await exportReport(kind, {
-        name: settings.name || 'Mahmoud', first, last, photos: report.photos, oldDiet: report.oldDiet, scores,
+        name: settings.name || 'Mahmoud', first, last, photos: report.photos, oldDiet: report.oldDiet, includeDiet: !report.dietHidden, scores,
         weights: days.map((d, i) => ({ day: i + 1, date: d, kg: weightOf(d), toilet: !!report.toilet[d] })),
         questions: report.questions.map((q) => q.trim()).filter(Boolean),
       })
@@ -122,8 +122,11 @@ export function Report({ today, onClose }: Props) {
       </Section>
 
       <Section n={2} title="Old diet">
-        <AutoText key={`diet-${first}`} className="rp-diet" value={report.oldDiet} placeholder="Paste the diet you followed this week"
-          onSave={(oldDiet) => patch(() => ({ oldDiet }))} />
+        <DietBox key={`diet-${first}`} value={report.oldDiet} onSave={(oldDiet) => patch(() => ({ oldDiet }))} />
+        <label className="rp-include">
+          <span>Include in export<small>{report.dietHidden ? 'Left out: the picture stays short' : 'Shown small, in two columns'}</small></span>
+          <input type="checkbox" {...{ switch: '' }} checked={!report.dietHidden} onChange={(e) => { haptic(); const on = e.target.checked; void patch(() => ({ dietHidden: !on })) }} />
+        </label>
       </Section>
 
       <Section n={3} title="Scores" aside="0 – 100%">
@@ -228,8 +231,8 @@ function PhotoSlot({ index, label, src, onPick, onRemove }: { index: number; lab
 }
 
 /** A text box that grows with its text and saves a moment after typing stops (and when you leave it). */
-function AutoText({ value, onSave, className, placeholder, label, onEnter, autoFocus }: {
-  value: string; onSave: (v: string) => void; className?: string; placeholder?: string; label?: string; onEnter?: () => void; autoFocus?: boolean
+function AutoText({ value, onSave, className, placeholder, label, onEnter, autoFocus, onFocus }: {
+  value: string; onSave: (v: string) => void; className?: string; placeholder?: string; label?: string; onEnter?: () => void; autoFocus?: boolean; onFocus?: () => void
 }) {
   const [text, setText] = useState(value)
   const ref = useRef<HTMLTextAreaElement>(null)
@@ -241,8 +244,22 @@ function AutoText({ value, onSave, className, placeholder, label, onEnter, autoF
   return (
     <textarea ref={ref} className={className} rows={1} value={text} placeholder={placeholder} aria-label={label ?? placeholder} autoFocus={autoFocus}
       onChange={(e) => { const v = e.target.value; setText(v); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => save(v), 500) }}
+      onFocus={onFocus}
       onBlur={() => save(text)}
       onKeyDown={(e) => { if (onEnter && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(text); onEnter() } }} />
+  )
+}
+
+/** The pasted diet: a long one folds to a few lines with "Show all", so the page doesn't turn into a wall of text. */
+function DietBox({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const lines = value.split('\n').length
+  const long = lines > 8 || value.length > 420
+  return (
+    <div className={`rp-dietbox${long && !open ? ' folded' : ''}`}>
+      <AutoText className="rp-diet" value={value} placeholder="Paste the diet you followed this week" onSave={onSave} onFocus={() => setOpen(true)} />
+      {long && <button className="rp-fold" onClick={() => setOpen((o) => !o)}>{open ? 'Show less' : `Show all · ${lines} lines`}</button>}
+    </div>
   )
 }
 

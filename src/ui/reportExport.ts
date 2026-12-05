@@ -12,6 +12,8 @@ export interface ReportData {
   last: string
   photos: Partial<Record<ReportPhoto, string>>
   oldDiet: string
+  /** Put the old diet in the export (off = left out, the rest renumbers). */
+  includeDiet: boolean
   scores: ReportScores
   weights: { day: number; date: string; kg?: number; toilet: boolean }[]
   questions: string[]
@@ -93,8 +95,9 @@ export async function renderReport(d: ReportData): Promise<HTMLCanvasElement> {
     if (paint) { ctx.fillStyle = col.accent; ctx.fillRect(PAD, y, 96, 8) }
     y += 72
 
+    let sec = 0
     // 1 Photos
-    y = heading(1, 'Progress photos', y)
+    y = heading(++sec, 'Progress photos', y)
     const gap = 24, pw = (INNER - gap * 2) / 3, ph = pw * 4 / 3
     ;(['Front', 'Side', 'Back']).forEach((label, i) => {
       const x = PAD + i * (pw + gap)
@@ -111,17 +114,30 @@ export async function renderReport(d: ReportData): Promise<HTMLCanvasElement> {
     })
     y += ph + 42 + 80
 
-    // 2 Old diet
-    y = heading(2, 'Old diet', y)
-    font(28, 400)
-    const diet = d.oldDiet.trim() ? wrap(d.oldDiet.trim(), INNER - 64) : ['Not filled in']
-    const dh = diet.length * 42 + 52
-    rrect(PAD, y, INNER, dh, 28, col.card)
-    diet.forEach((l, i) => text(l, PAD + 32, y + 56 + i * 42, d.oldDiet.trim() ? col.text : col.text2))
-    y += dh + 80
+    // 2 Old diet (optional): small text, two columns once it's long, empty lines squeezed, so a long diet
+    // stays a compact block instead of stretching the picture.
+    if (d.includeDiet) {
+      y = heading(++sec, 'Old diet', y)
+      const has = !!d.oldDiet.trim()
+      const raw = has ? d.oldDiet.trim().replace(/\n[ \t]*(\n[ \t]*)+/g, '\n\n') : 'Not filled in'
+      const LH = 30, gap = 36
+      font(21, 400)
+      let cols = [wrap(raw, INNER - 64)]
+      if (cols[0].length > 14) {
+        const lines = wrap(raw, (INNER - 64 - gap) / 2)
+        let cut = Math.ceil(lines.length / 2)
+        while (cut < lines.length && !lines[cut].trim()) cut++
+        cols = [lines.slice(0, cut), lines.slice(cut)]
+      }
+      const dh = Math.max(...cols.map((c) => c.length)) * LH + 44
+      rrect(PAD, y, INNER, dh, 28, col.card)
+      if (paint && cols.length === 2) { ctx.fillStyle = col.line; ctx.fillRect(PAD + INNER / 2 - 1, y + 28, 2, dh - 56) }
+      cols.forEach((c, ci) => c.forEach((l, i) => text(l, PAD + 32 + ci * ((INNER - 64 + gap) / 2), y + 44 + i * LH, has ? col.text : col.text2)))
+      y += dh + 80
+    }
 
     // 3 Scores
-    y = heading(3, 'This week', y)
+    y = heading(++sec, 'This week', y)
     const R = 66, slot = INNER / 5
     rings.forEach((r, i) => {
       const cx = PAD + slot * i + slot / 2, cy = y + R + 12
@@ -136,7 +152,7 @@ export async function renderReport(d: ReportData): Promise<HTMLCanvasElement> {
     y += R * 2 + 12 + 52 + 80
 
     // 4 Weight
-    y = heading(4, 'Scale weight', y)
+    y = heading(++sec, 'Scale weight', y)
     const rowH = 84
     rrect(PAD, y, INNER, rowH * d.weights.length + 16, 28, col.card)
     d.weights.forEach((w, i) => {
@@ -159,7 +175,7 @@ export async function renderReport(d: ReportData): Promise<HTMLCanvasElement> {
     y += rowH * d.weights.length + 16 + 80
 
     // 5 Questions
-    y = heading(5, 'Questions', y)
+    y = heading(++sec, 'Questions', y)
     font(28, 400)
     const qs = d.questions.length ? d.questions : ['No questions this week']
     qs.forEach((q, i) => {

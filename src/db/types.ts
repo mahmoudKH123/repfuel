@@ -170,6 +170,8 @@ export interface WeeklyReport {
   photos: Partial<Record<ReportPhoto, string>>
   /** The diet followed this week, pasted as text. */
   oldDiet: string
+  /** Leave the old diet out of the export (unset = included). */
+  dietHidden?: boolean
   /** Days you woke up after 7-8 hours of sleep. */
   sleep: string[]
   /** Days you did cardio (10 min stair master, level 8). */
