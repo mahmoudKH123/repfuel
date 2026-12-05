@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } fro
 import { todayKey } from './logic/dates'
 import { Today } from './screens/Today'
 import { Week } from './screens/Week'
+import { Report } from './screens/Report'
 import { Settings } from './screens/Settings'
 import { AddFood } from './screens/AddFood'
 import { Train } from './screens/Train'
@@ -39,6 +40,8 @@ export default function App() {
   const [date, setDate] = useState(today)
   const [adding, setAdding] = useState(false)
   const [addTabs, setAddTabs] = useState(false)
+  // Week's report page: opened from the card on Week; any tab change closes it.
+  const [report, setReport] = useState(false)
   const [themeMode, setThemeMode] = useTheme()
   const settings = useSettings()
   const [seenToday, setSeenToday] = useState(today)
@@ -69,7 +72,7 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.world = adding ? 'add' : tab }, [adding, tab])
 
   // The tab bar. On Add food's list it stays up with the bubble behind the + (you're adding); a tab takes you there.
-  const go = (t: Tab) => { setAdding(false); setTab(t) }
+  const go = (t: Tab) => { setAdding(false); setReport(false); setTab(t) }
   // Slide a finger along the bar and let go: open the tab under it (slot 2 is the +).
   const navRef = useTabDrag((slot) => {
     if (slot === 2) { if (!adding) openAdd(); return }
@@ -104,9 +107,11 @@ export default function App() {
       <header className="appbar">
         <Greeting name={settings.name || 'Mahmoud'} />
       </header>
-      <main key={tab} className="screen">
+      <main key={report && tab === 'week' ? 'report' : tab} className="screen">
         {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} />}
-        {tab === 'week' && <Week date={date} today={today} onDateChange={setDate} onOpenDay={(d) => { setDate(d); setTab('today') }} />}
+        {tab === 'week' && (report
+          ? <Report today={today} onClose={() => setReport(false)} />
+          : <Week date={date} today={today} onDateChange={setDate} onOpenDay={(d) => { setDate(d); setTab('today') }} onOpenReport={() => { setReport(true); window.scrollTo(0, 0) }} />)}
         {tab === 'train' && <Train today={today} />}
         {tab === 'settings' && (
           <Settings today={today} themeMode={themeMode} onThemeMode={changeTheme} onOpenFoods={() => { setDate(today); setAdding(true) }} />

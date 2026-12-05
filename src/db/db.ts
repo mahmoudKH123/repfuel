@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { DayOverride, Entry, Exercise, Food, PlanDay, SettingRow, TrainSession, WaterLog, WeekPlan, WeightLog } from './types'
+import type { DayOverride, Entry, Exercise, Food, PlanDay, SettingRow, TrainSession, WaterLog, WeekPlan, WeeklyReport, WeightLog } from './types'
 import { SEED_EXERCISES, SEED_PLAN } from './workoutSeed'
 import { REMOVED_SEED_KEYS, SEED_FOODS, SEED_VERSION } from './seedFoods'
 import { DEFAULT_SETTINGS } from './defaults'
@@ -17,6 +17,7 @@ export class RepFuelDB extends Dexie {
   sessions!: EntityTable<TrainSession, 'date'>
   weeks!: EntityTable<WeekPlan, 'week'>
   water!: EntityTable<WaterLog, 'date'>
+  reports!: EntityTable<WeeklyReport, 'week'>
 
   constructor(name = 'repfuel') {
     super(name)
@@ -38,6 +39,8 @@ export class RepFuelDB extends Dexie {
     })
     // v3: water drunk per day. Adds a table only; nothing existing changes.
     this.version(3).stores({ water: 'date' })
+    // v4: the weekly check-in report. Adds a table only; nothing existing changes.
+    this.version(4).stores({ reports: 'week' })
     // Undo: remembers what a user action changed so it can be put back (see undo.ts). Not a schema change.
     this.use(undoMiddleware(this))
   }

@@ -2099,3 +2099,137 @@ b.fat, .fit-mac b.fat { color: var(--fat); }
 .fit-list.stale { opacity: 0.5; }
 .fit-foot { margin: 10px 4px 0; font-size: 12px; color: var(--text2); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .fit, .fit-pane, .fit-macro, .fit-entry { animation: none; } }
+
+/* Week: the card that opens this week's report (flat row, like the days under it). */
+.wk-report {
+  display: flex; align-items: center; gap: 14px; width: 100%; margin: 26px 0 0; padding: 12px 14px 12px 12px; border-radius: var(--radius);
+  background: var(--card); box-shadow: var(--shadow); text-align: left; animation: rise 0.4s var(--ease) 0.15s both;
+}
+.wk-report-ring { position: relative; flex: none; width: 40px; height: 40px; display: grid; place-items: center; }
+.wk-report-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 3.5; stroke-linecap: round; }
+.wk-report-ring circle:first-child { stroke: var(--track); }
+.wk-report-ring circle + circle { stroke: var(--accent); transition: stroke-dashoffset 0.9s var(--ease) 0.25s; }
+.wk-report-ring b { font-size: 15px; font-weight: 800; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.wk-report-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wk-report-mid strong { font-size: 16px; font-weight: 600; }
+.wk-report-mid small { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-report-go { flex: none; color: var(--text2); }
+
+/* Weekly report: one scroll story, sections 1-5. Each section rises in once as it scrolls into view. */
+.rp-lede { margin-top: 14px; text-align: left; }
+.rp-sec { opacity: 0; transform: translateY(18px); transition: opacity 0.5s var(--ease), transform 0.6s var(--ease); }
+.rp-sec.in { opacity: 1; transform: none; }
+.rp-head { margin-top: 38px; margin-bottom: 14px; }
+.rp-head h2 { display: flex; align-items: center; gap: 10px; }
+.rp-head h2 i {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-style: normal;
+  font-size: 14px; font-weight: 800; color: #fff; background: var(--accent); font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif;
+}
+.rp-sec.in .rp-head h2 i { animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both; }
+.rp-head small { font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
+
+/* 1 Photos: three portrait slots; a picked photo wipes in from the bottom. */
+.rp-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rp-photo { position: relative; opacity: 0; transform: translateY(14px) scale(0.97); }
+.rp-sec.in .rp-photo { animation: rise 0.5s var(--ease) both; animation-delay: calc(0.08s + var(--i) * 0.07s); opacity: 1; transform: none; }
+.rp-photo-btn {
+  position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; border-radius: 16px; overflow: hidden;
+  background: var(--card); border: 1.5px dashed color-mix(in srgb, var(--text2) 45%, transparent);
+}
+.rp-photo.has .rp-photo-btn { border: 0; }
+.rp-photo-btn img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: photoWipe 0.7s var(--ease) both; }
+.rp-photo-add { position: absolute; left: 50%; top: 42%; translate: -50% -50%; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--accent); }
+.rp-photo-label { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 13px; font-weight: 700; color: var(--text2); }
+.rp-photo.has .rp-photo-label { left: 8px; right: auto; bottom: 8px; padding: 3px 9px; border-radius: 999px; color: #fff; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.rp-photo.loading .rp-photo-btn::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 10%, transparent), transparent 70%); animation: sweep 1s linear infinite; }
+.rp-photo-x {
+  position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+@keyframes photoWipe { from { clip-path: inset(100% 0 0 0 round 16px); transform: scale(1.08); } to { clip-path: inset(0 0 0 0 round 16px); } }
+
+/* 2 Old diet */
+textarea.rp-diet { min-height: 120px; padding: 14px 16px; border-radius: 16px; background: var(--card); line-height: 1.45; font-size: 15px; }
+
+/* 3 Scores: a ring per score that draws itself and counts up once it's on screen; Sleep and Cardio get a day strip to tick. */
+.rp-scores { list-style: none; margin: 0; padding: 0; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
+.rp-score { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 2px; opacity: 0; transform: translateX(-10px); }
+.rp-score.in { opacity: 1; transform: none; transition: opacity 0.45s var(--ease), transform 0.5s var(--ease); transition-delay: calc(var(--i) * 0.06s); }
+.rp-score + .rp-score::before { content: ''; position: absolute; top: 0; left: 70px; right: 0; height: 0.5px; background: var(--line); }
+.rp-ring { position: relative; flex: none; width: 56px; height: 56px; display: grid; place-items: center; }
+.rp-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 5.5; stroke-linecap: round; }
+.rp-ring-track { stroke: var(--track); }
+.rp-ring-fill { stroke: var(--c); transition: stroke-dashoffset 1s var(--ease); }
+.rp-ring b { display: flex; align-items: baseline; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
+.rp-ring b small { font-size: 10px; font-weight: 700; margin-left: 1px; color: var(--text2); }
+.rp-score.full .rp-ring { animation: ringDone 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 1.1s both; }
+.rp-score-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rp-score-mid strong { font-size: 16px; font-weight: 600; }
+.rp-score-mid > small { font-size: 13px; color: var(--text2); }
+.rp-chips { display: flex; gap: 6px; margin-top: 7px; }
+.rp-chip {
+  flex: 1; max-width: 36px; aspect-ratio: 1; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; color: var(--text2); background: var(--card2);
+  transition: background-color 0.25s var(--ease), color 0.25s, transform 0.15s var(--ease);
+}
+.rp-chip.now { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); }
+.rp-chip.on { color: #fff; background: var(--c); animation: chipOn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rp-chip:disabled { opacity: 0.35; }
+@keyframes chipOn { 0% { transform: scale(0.7); } 60% { transform: scale(1.12); } }
+@keyframes ringDone { 50% { transform: scale(1.12); } }
+
+/* 4 Scale weight: Day 1-7 rows, kg typed straight in, toilet mark on the right. */
+.rp-weights { list-style: none; margin: 0; padding: 0; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
+.rp-wrow { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 2px; }
+.rp-sec.in .rp-wrow { animation: rise 0.4s var(--ease) both; animation-delay: calc(0.05s + var(--i) * 0.04s); }
+.rp-wrow + .rp-wrow::before { content: ''; position: absolute; top: 0; left: 2px; right: 0; height: 0.5px; background: var(--line); }
+.rp-wrow.future { opacity: 0.45; }
+.rp-wday { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.rp-wday b { font-size: 16px; font-weight: 600; }
+.rp-wday small { font-size: 12.5px; color: var(--text2); }
+.rp-kg { display: flex; align-items: baseline; gap: 4px; }
+.rp-kg input {
+  width: 76px; padding: 8px 10px; border-radius: 10px; text-align: right; background: var(--card2);
+  font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif;
+}
+.rp-kg small { font-size: 13px; color: var(--text2); width: 18px; }
+.rp-wc { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 14px; display: grid; place-items: center; background: var(--card2); transition: background-color 0.3s var(--ease); }
+.rp-wc.on { background: color-mix(in srgb, var(--kcal) 16%, transparent); }
+.rp-wc:disabled { opacity: 0.5; }
+.rp-note .wc { display: inline-block; vertical-align: -2px; margin-right: 4px; }
+
+/* Toilet mark: dark grey = not after the toilet; green = after, with a lid flip, a squash and a little splash. */
+.wc { display: block; overflow: visible; }
+.wc-body { fill: #48484a; transition: fill 0.3s var(--ease); transform-origin: 12px 21px; }
+:root:not([data-theme='dark']) .wc-body { fill: #636366; }
+.wc.on .wc-body { fill: var(--kcal); animation: wcSquash 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.wc-lid { transform-origin: 12.4px 9.5px; transform-box: view-box; }
+.wc.on .wc-lid { animation: wcLid 0.6s var(--ease); }
+.wc-drops { fill: var(--water); opacity: 0; }
+.wc.on .wc-drops circle { animation: wcDrop 0.6s var(--ease) 0.12s; }
+.wc.on .wc-drops circle:nth-child(2) { animation-delay: 0.18s; }
+.wc.on .wc-drops circle:nth-child(3) { animation-delay: 0.24s; }
+.wc.on .wc-drops { opacity: 1; }
+.wc.on .wc-drops circle { opacity: 0; }
+@keyframes wcSquash { 0% { transform: scale(1); } 30% { transform: scale(1.18, 0.86); } 60% { transform: scale(0.94, 1.08); } }
+@keyframes wcLid { 0% { transform: rotate(0); } 35% { transform: rotate(-75deg); } 100% { transform: rotate(0); } }
+@keyframes wcDrop { 0% { opacity: 0; transform: translateY(2px) scale(0.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px) scale(1); } }
+
+/* 5 Questions: numbered, each grows with its text; Return adds the next one. */
+.rp-qs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rp-q { display: flex; align-items: flex-start; gap: 10px; animation: rise 0.35s var(--ease) both; }
+.rp-q > i { flex: none; width: 22px; padding-top: 12px; text-align: right; font-style: normal; font-size: 15px; font-weight: 800; color: var(--accent); font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
+.rp-q textarea { flex: 1; padding: 11px 14px; border-radius: 14px; background: var(--card); font-size: 15px; line-height: 1.4; }
+.rp-q-x { flex: none; width: 28px; height: 28px; margin-top: 8px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: var(--text2); background: var(--card2); }
+.rp-q-add.td-addrow { margin-top: 6px; padding: 0 2px; width: 100%; }
+
+.rp-export { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 40px; }
+.rp-export button { padding: 15px 12px; border-radius: 14px; font-size: 16px; }
+.rp-export .rp-share { grid-column: 1 / -1; animation: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-sec, .rp-score, .rp-photo { opacity: 1; transform: none; transition: none; }
+  .rp-sec.in .rp-photo, .rp-sec.in .rp-wrow, .rp-q, .rp-photo-btn img, .rp-chip.on, .rp-score.full .rp-ring, .rp-sec.in .rp-head h2 i,
+  .wc.on .wc-body, .wc.on .wc-lid, .wc.on .wc-drops circle, .wk-report { animation: none; }
+  .rp-ring-fill, .wk-report-ring circle + circle { transition: none; }
+}

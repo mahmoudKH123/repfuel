@@ -15,16 +15,19 @@ interface Props {
   today: string
   onDateChange: (d: string) => void
   onOpenDay: (d: string) => void
+  onOpenReport: () => void
 }
 
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
 
-export function Week({ date, today, onDateChange, onOpenDay }: Props) {
+export function Week({ date, today, onDateChange, onOpenDay, onOpenReport }: Props) {
   const settings = useSettings()
   const week = useWeek(date, today)
   const first = week?.days[0].date ?? date
   const last = week?.days[6].date ?? date
   const sessions = useLiveQuery(() => db.sessions.where('date').between(first, last, true, true).toArray(), [first, last])
+  const report = useLiveQuery(() => db.reports.get(first), [first])
+  const weighed = useLiveQuery(() => db.weights.where('date').between(first, last, true, true).count(), [first, last]) ?? 0
   const swipe = useSwipe(() => onDateChange(addDays(first, 7)), () => onDateChange(addDays(first, -7)))
   if (!week) return null
   const has = (d: string) => week.days.some((x) => x.date === d)
@@ -65,6 +68,14 @@ export function Week({ date, today, onDateChange, onOpenDay }: Props) {
             <b>{k(per.kcal)} kcal a day</b> {week.daysLeft === 1 ? 'for the last day' : `for the ${week.daysLeft} days left`}
           </p>
         )}
+
+        {isThisWeek && <ReportCard ready={[
+          !!(report?.photos.front && report.photos.side && report.photos.back),
+          !!report?.oldDiet.trim(),
+          !!(report?.sleep.length || report?.cardio.length),
+          weighed > 0,
+          !!report?.questions.some((q) => q.trim()),
+        ].filter(Boolean).length} due={last} onOpen={onOpenReport} />}
 
         <div className="td-loghead"><h2>Days</h2></div>
         <ul className="wk-list">
@@ -138,5 +149,24 @@ function DayRow({ day: d, index, today, onOpen, onToggle }: { day: DaySummary; i
         <small>of {k(d.target.kcal)}</small>
       </span>
     </li>
+  )
+}
+
+/** Opens this week's report: how many of its 5 parts have something in, and when it's due. */
+function ReportCard({ ready, due, onOpen }: { ready: number; due: string; onOpen: () => void }) {
+  const C = 2 * Math.PI * 15
+  const fill = useFill(ready / 5)
+  return (
+    <button className="wk-report" onClick={onOpen} aria-label={`Weekly report: ${ready} of 5 parts filled. Due ${formatDay(due, { weekday: 'long' })}. Open`}>
+      <span className="wk-report-ring" aria-hidden="true">
+        <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" /><circle cx="18" cy="18" r="15" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - fill) }} /></svg>
+        <b>{ready}</b>
+      </span>
+      <span className="wk-report-mid">
+        <strong>Weekly report</strong>
+        <small>{ready === 5 ? 'Ready to export' : `${ready} of 5 parts filled`} · due {formatDay(due, { weekday: 'short', day: 'numeric', month: 'short' })}</small>
+      </span>
+      <svg className="wk-report-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </button>
   )
 }

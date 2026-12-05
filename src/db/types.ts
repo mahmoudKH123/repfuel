@@ -161,3 +161,24 @@ export interface WaterLog {
   ml: number
   sips: number[]
 }
+
+/** The weekly check-in report (Sat → Fri). Only the current week is kept; older ones are removed once a new week starts. */
+export interface WeeklyReport {
+  /** Saturday the week starts on, YYYY-MM-DD */
+  week: string
+  /** Progress photos (JPEG data URLs, at most 1280 px). */
+  photos: Partial<Record<ReportPhoto, string>>
+  /** The diet followed this week, pasted as text. */
+  oldDiet: string
+  /** Days you woke up after 7-8 hours of sleep. */
+  sleep: string[]
+  /** Days you did cardio (10 min stair master, level 8). */
+  cardio: string[]
+  /** Per day: weighed after the toilet (true) or not. The weights themselves are the normal weigh-ins. */
+  toilet: Record<string, boolean>
+  /** Questions for the coach. */
+  questions: string[]
+  updatedAt: number
+}
+
+export type ReportPhoto = 'front' | 'side' | 'back'

@@ -1,6 +1,6 @@
 import { db } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
-import type { DayType, Entry, Exercise, Food, Settings, WeekPlan } from './types'
+import type { DayType, Entry, Exercise, Food, Settings, WeekPlan, WeeklyReport } from './types'
 import { defaultDayType } from '../logic/budget'
 import { addDays, weekStart } from '../logic/dates'
 import { DEFAULT_WEEK, dayIndex, mondayOf, newWeek, restWeekdays } from '../logic/schedule'
@@ -232,5 +232,22 @@ export async function addWater(date: string, ml: number): Promise<void> {
   await db.transaction('rw', db.water, async () => {
     const have = await db.water.get(date)
     await db.water.put({ date, ml: (have?.ml ?? 0) + ml, sips: [...(have?.sips ?? []), ml] })
+  })
+}
+
+/* ---------- Weekly report ---------- */
+
+const emptyReport = (week: string): WeeklyReport => ({ week, photos: {}, oldDiet: '', sleep: [], cardio: [], toilet: {}, questions: [], updatedAt: Date.now() })
+
+/** Only the current week's report is kept: removes older ones. Background tidy-up, not undoable. */
+export async function dropOldReports(week: string): Promise<void> {
+  await db.reports.where('week').below(week).delete()
+}
+
+/** Changes part of a week's report, creating it the first time. */
+export async function patchReport(week: string, change: (r: WeeklyReport) => Partial<WeeklyReport>): Promise<void> {
+  await db.transaction('rw', db.reports, async () => {
+    const r = (await db.reports.get(week)) ?? emptyReport(week)
+    await db.reports.put({ ...r, ...change(r), week, updatedAt: Date.now() })
   })
 }
