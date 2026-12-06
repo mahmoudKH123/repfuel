@@ -26,7 +26,7 @@ describe('meal breakdown', () => {
     expect(yog.unit).toBe('g')
     expect(itemMacros(yog).kcal).toBeCloseTo(170)
     expect(ghost.food).toBeUndefined() // unknown id falls back to the AI's numbers
-    expect(egg.save).toBe(false)
+    expect(egg.save).toBe(true) // new AI items save to Your foods by default, like the single-food screen
   })
 
   it('totals only ticked items', () => {

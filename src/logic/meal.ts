@@ -111,7 +111,7 @@ export function buildItems(meal: AiMeal, foods: Food[]): MealItem[] {
     const base = { kcal: i.kcal, protein: i.protein, carbs: i.carbs, fat: i.fat }
     const source = i.source?.trim() || undefined
     // Found online = real numbers, not an estimate.
-    const common = { key: `${n}-ai`, name: i.name, base, servingLabel: i.servingLabel || '1 serving', liquid: i.liquid, on: true, save: false, estimate: !source, confidence: i.confidence, note: i.note, source, sourceUrl: i.sourceUrl || undefined, sourceType: i.sourceType || undefined }
+    const common = { key: `${n}-ai`, name: i.name, base, servingLabel: i.servingLabel || '1 serving', liquid: i.liquid, on: true, save: true, estimate: !source, confidence: i.confidence, note: i.note, source, sourceUrl: i.sourceUrl || undefined, sourceType: i.sourceType || undefined }
     // No weight: the numbers are taken as one serving.
     if (!(i.eatenGrams > 0)) return { ...common, baseAmount: 1, baseUnit: 'serving' as Unit, unit: 'serving' as AmountUnit, amount: 1 }
     const w: 'g' | 'ml' = i.liquid ? 'ml' : 'g'

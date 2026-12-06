@@ -1101,7 +1101,7 @@ function MealRow({ item: i, index, guess, onChange }: { item: MealItem; index: n
           <span className="meal-equiv">{other && equiv > 0 ? `≈ ${fmtQty(equiv, other)}${other === 'serving' ? ' ' + unitName('serving', noun, false, equiv) : ''}` : ''}</span>
           {guess && <SizeChips guess={convert(guess.amount, guess.unit, i.unit, itemInfo(i))} amount={i.amount} unit={i.unit} onPick={(v) => onChange({ amount: v })} />}
           {!i.food && (
-            <button type="button" className="meal-save" aria-pressed={i.save} onClick={() => onChange({ save: !i.save })}>{i.save ? 'Will save' : 'Save'}</button>
+            <button type="button" className="meal-save" aria-pressed={i.save} onClick={() => onChange({ save: !i.save })}>{i.save ? 'Saving to my foods' : 'Save to my foods'}</button>
           )}
         </div>
       )}
