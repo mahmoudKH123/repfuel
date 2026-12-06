@@ -17,8 +17,7 @@ describe('report scores', () => {
   it('only days so far count; today only once something is logged', () => {
     const days = week((_, i) => ({ eaten: i < 2 ? T : Z, waterMl: i < 2 ? 3000 : 0 }))
     const s = reportScores(days, dates[2], 3000, [], [])
-    expect(s.diet).toBe(100) // Sat + Sun on target, Mon (today) nothing yet
-    expect(s.water).toBe(100) // Mon not counted until water is added
+    expect(s.diet).toBe(33) // Sat + Sun on target = 2 of the week's 6 scored days
   })
 
   it('Friday is the cheat day: left out of Diet, report due Thursday', () => {
@@ -30,20 +29,32 @@ describe('report scores', () => {
     expect(reportDue(dates[6])).toBe(dates[5])
   })
 
-  it('a day with no food logged is skipped, not scored 0', () => {
-    const days = week((_, i) => ({ eaten: i === 0 ? T : Z }))
+  it('diet is the whole week against the week target: over and under days even out', () => {
+    const over = { kcal: 3000, protein: 225, carbs: 300, fat: 90 }, under = { kcal: 1000, protein: 75, carbs: 100, fat: 30 }
+    const days = week((_, i) => ({ eaten: i === 0 ? over : i === 1 ? under : i < 6 ? T : Z }))
     expect(reportScores(days, dates[6], 3000, [], []).diet).toBe(100)
+    expect(reportScores(week(() => ({})), dates[6], 3000, [], []).diet).toBeNull() // nothing logged yet
   })
 
-  it('water is capped per day, so one big day cannot cover a dry one', () => {
-    const days = week((_, i) => ({ waterMl: i === 0 ? 9000 : 0 }))
-    expect(reportScores(days, dates[2], 3000, [], []).water).toBe(50) // Sat 100% + Sun 0%
+  it('water is week progress: each day is 1/7, capped, so one big day cannot cover a dry one', () => {
+    const days = week((_, i) => ({ waterMl: i === 0 ? 9000 : i === 1 ? 1500 : 0 }))
+    expect(reportScores(days, dates[0], 3000, [], []).water).toBe(14) // Sat full = 1/7
+    expect(reportScores(days, dates[2], 3000, [], []).water).toBe(21) // + half of Sun
+    expect(reportScores(week(() => ({ waterMl: 3000 })), dates[6], 3000, [], []).water).toBe(100)
   })
 
-  it('workout = share of training days done, today counted once started', () => {
+  it('a new day never moves the score until something is logged', () => {
+    const days = week((_, i) => ({ waterMl: i === 0 ? 3000 : 0, training: i < 5, workout: i === 0 ? 1 : 0 }))
+    const sat = reportScores(days, dates[0], 3000, [], []), sun = reportScores(days, dates[1], 3000, [], [])
+    expect(sun.water).toBe(sat.water)
+    expect(sun.workout).toBe(sat.workout)
+  })
+
+  it('workout is week progress: each training day of the week is an equal share', () => {
     const days = week((_, i) => ({ training: i < 4, workout: i === 0 ? 1 : i === 1 ? 0.5 : 0 }))
-    expect(reportScores(days, dates[2], 3000, [], []).workout).toBe(75) // Sat 1 + Sun 0.5 of 2; Mon today not started
+    expect(reportScores(days, dates[0], 3000, [], []).workout).toBe(25) // Sat 1 of 4
     expect(reportScores(days, dates[6], 3000, [], []).workout).toBe(38) // 1.5 of 4
+    expect(reportScores(week((_, i) => ({ training: i < 4, workout: 1 })), dates[6], 3000, [], []).workout).toBe(100) // extra rest-day workouts capped
     expect(reportScores(week(() => ({})), dates[6], 3000, [], []).workout).toBeNull()
   })
 

@@ -43,25 +43,29 @@ export function dietDay(eaten: Macros, target: Macros): number {
 /**
  * The week's scores so far, 0..100 (null = nothing to score yet). Days after today don't count, and today counts
  * only once something is in for it, so the numbers are fair mid-week and final on Friday night.
- * - Diet: closeness to target on days with food logged, except the cheat day (Friday).
+ * - Diet: week progress. Everything eaten so far against the whole week's target (Sat-Thu; Friday is the cheat day and
+ *   stays out of both), so over and under days even out. Rises through the week, 100% when the week lands on target.
  * - Sleep: nights ticked out of days so far.
- * - Water: each day's water against the goal (capped at 100%).
- * - Workout: share of each training day's workout done; workouts done on rest days count too.
+ * - Water: week progress. Each day is 1/7, filled by that day's water against the goal (capped), so it only rises.
+ * - Workout: week progress. Each of the week's training days is an equal share, filled by how much of the workout
+ *   was done; workouts done on rest days count too (capped at 100%).
  * - Cardio: sessions ticked out of 5 a week (or out of the days so far, early in the week).
  */
 export function reportScores(days: ReportDay[], today: string, waterGoalMl: number, sleep: string[], cardio: string[]): ReportScores {
-  const past = days.filter((d) => d.date < today)
-  const now = days.find((d) => d.date === today)
   const sofar = days.filter((d) => d.date <= today).length
 
-  const logged = days.filter((d) => d.date <= today && d.eaten.kcal > 0 && !isCheatDay(d.date))
-  const diet = mean(logged.map((d) => dietDay(d.eaten, d.target)))
+  const scored = days.filter((d) => !isCheatDay(d.date))
+  const sum = (list: ReportDay[], f: (d: ReportDay) => Macros): Macros =>
+    list.reduce((a, d) => { const m = f(d); return { kcal: a.kcal + m.kcal, protein: a.protein + m.protein, carbs: a.carbs + m.carbs, fat: a.fat + m.fat } },
+      { kcal: 0, protein: 0, carbs: 0, fat: 0 })
+  const eatenSoFar = sum(scored.filter((d) => d.date <= today), (d) => d.eaten)
+  const diet = eatenSoFar.kcal > 0 ? dietDay(eatenSoFar, sum(scored, (d) => d.target)) : null
 
-  const waterDays = [...past, ...(now && now.waterMl > 0 ? [now] : [])]
-  const water = waterGoalMl > 0 ? mean(waterDays.map((d) => Math.min(1, d.waterMl / waterGoalMl))) : null
+  const upTo = days.filter((d) => d.date <= today)
+  const water = waterGoalMl > 0 && days.length ? upTo.reduce((a, d) => a + Math.min(1, d.waterMl / waterGoalMl), 0) / days.length : null
 
-  const trainDays = days.filter((d) => d.training && (d.date < today || (d.date === today && d.workout > 0))).length
-  const done = days.filter((d) => d.date <= today).reduce((a, d) => a + d.workout, 0)
+  const trainDays = days.filter((d) => d.training).length
+  const done = upTo.reduce((a, d) => a + d.workout, 0)
   const workout = trainDays ? done / trainDays : done > 0 ? 1 : null
 
   const inWeek = (list: string[]) => list.filter((x) => x <= today && days.some((d) => d.date === x)).length

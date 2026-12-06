@@ -132,13 +132,13 @@ export function Report({ today, onClose }: Props) {
       <Section n={3} title="Scores" aside="0 – 100%">
         <ul className="rp-scores">
           <Score n={0} c="var(--kcal)" label="Diet" value={scores.diet}
-            detail={scores.diet === null ? 'Log food to get a score' : 'How close each logged day was to your targets · Fri is cheat day, not scored'} />
+            detail={scores.diet === null ? 'Log food to get a score' : 'This week\'s food against the week\'s target · Fri is cheat day, not counted'} />
           <Score n={1} c="var(--ai)" label="Sleep" value={scores.sleep} detail={`7–8 hours · ${report.sleep.filter((d) => d <= today && days.includes(d)).length} of ${sofar} nights`}>
             <DayChips days={days} today={today} on={report.sleep} onToggle={(d) => toggleDay('sleep', d)} what="slept 7 to 8 hours" />
           </Score>
-          <Score n={2} c="var(--water)" label="Water" value={scores.water} detail={`As logged · goal ${(goal / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} L a day`} />
+          <Score n={2} c="var(--water)" label="Water" value={scores.water} detail={`Toward the whole week · goal ${(goal / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} L a day`} />
           <Score n={3} c="var(--fb-done)" label="Workout" value={scores.workout}
-            detail={scores.workout === null ? 'From Train, once a training day is done' : 'From Train · each training day so far'} />
+            detail={scores.workout === null ? 'From Train, once a training day is done' : `From Train · toward this week's ${rdays.filter((d) => d.training).length} training days`} />
           <Score n={4} c="var(--fat)" label="Cardio" value={scores.cardio}
             detail={`Stair master 10 min, level 8 · ${report.cardio.filter((d) => d <= today && days.includes(d)).length} of ${CARDIO_DAYS}`}>
             <DayChips days={days} today={today} on={report.cardio} onToggle={(d) => toggleDay('cardio', d)} what="cardio done" />

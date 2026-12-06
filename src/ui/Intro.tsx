@@ -102,7 +102,8 @@ function settlePage() {
   const tabs = document.querySelector<HTMLElement>('.app > .tabs')
   const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
   blocks.forEach((el, i) => el.animate([{ opacity: 0.16, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 640, delay: 60 + i * 70, easing: ease, fill: 'backwards' }))
-  tabs?.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 120, easing: ease, fill: 'backwards' })
+  // `translate`, not `transform`: the bar is centred with transform: translateX(-50%), which this must not replace.
+  tabs?.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: 560, delay: 120, easing: ease, fill: 'backwards' })
 }
 
 /** Where `el` will be once the page's entrance motion around it has finished (that motion starts as the flight does and
@@ -130,18 +131,24 @@ function handDumbbell(tile: HTMLElement | null, layer: HTMLElement | null, dest:
   ghost.querySelectorAll<SVGElement>('*').forEach((el) => { el.style.animation = 'none' })
   // Pivot on the dumbbell's centre: x 512, y 770 on the logo's 1024 grid (it spans x 192-832, y 670-870).
   const gu = a.width / 1024, ox = 512 * gu, oy = 770 * gu
-  Object.assign(ghost.style, { position: 'fixed', left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`,
-    margin: '0', overflow: 'visible', pointerEvents: 'none', transformOrigin: `${ox}px ${oy}px`, willChange: 'transform' })
-  layer.appendChild(ghost)
-  const parts = [...src.querySelectorAll<SVGElement>('.lg-plates, .lg-cell, .lg-charge')]
-  parts.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: FLY_MS, fill: 'forwards' }))
   // The bar's 640 x 220 grid takes the logo dumbbell's 640 x 200.
   const tu = b.width / 640, sx = tu / gu, sy = (220 * tu) / (200 * gu)
   const dx = b.left + b.width / 2 - (a.left + ox), dy = b.top + b.height / 2 - (a.top + oy)
+  // Drawn at its landing size and shrunk to the logo's at the start, not grown from the logo's: a layer that moves is
+  // kept as a picture of its first frame, so growing a small one ~5x blurs it, while shrinking a big one stays sharp.
+  // Same motion as scaling the small copy up (position and apparent size move identically).
+  ghost.setAttribute('preserveAspectRatio', 'none')
+  Object.assign(ghost.style, { position: 'fixed', left: `${a.left + ox + dx - ox * sx}px`, top: `${a.top + oy + dy - oy * sy}px`,
+    width: `${a.width * sx}px`, height: `${a.height * sy}px`,
+    margin: '0', overflow: 'visible', pointerEvents: 'none', transformOrigin: `${ox * sx}px ${oy * sy}px`, willChange: 'transform' })
+  layer.appendChild(ghost)
+  const parts = [...src.querySelectorAll<SVGElement>('.lg-plates, .lg-cell, .lg-charge')]
+  parts.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: FLY_MS, fill: 'forwards' }))
+  const mx = 1 + (sx - 1) * 0.3, my = 1 + (sy - 1) * 0.3
   const move = ghost.animate([
+    { transform: `translate(${(-dx).toFixed(1)}px, ${(-dy).toFixed(1)}px) scale(${(1 / sx).toFixed(4)}, ${(1 / sy).toFixed(4)})` },
+    { transform: `translate(${(dx * 0.12 - dx).toFixed(1)}px, ${(dy * 0.42 - dy).toFixed(1)}px) scale(${(mx / sx).toFixed(4)}, ${(my / sy).toFixed(4)})`, offset: 0.4 },
     { transform: 'none' },
-    { transform: `translate(${(dx * 0.12).toFixed(1)}px, ${(dy * 0.42).toFixed(1)}px) scale(${(1 + (sx - 1) * 0.3).toFixed(3)}, ${(1 + (sy - 1) * 0.3).toFixed(3)})`, offset: 0.4 },
-    { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})` },
   ], { duration: FLY_MS, easing: 'cubic-bezier(0.5, 0, 0.1, 1)', fill: 'forwards' })
   return { move, ghost, cancel: () => { move.cancel(); ghost.remove() } }
 }

@@ -278,6 +278,21 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
   mask-image: linear-gradient(to top, #000 var(--edge-solid), transparent calc(var(--edge-solid) + 40px));
 }
 :root[data-intro] .app > .tabs-edge { opacity: 0; }
+/* Keyboard open (html[data-kb], set in main.tsx): no tab bar while typing (like iOS apps; iOS also jiggles fixed
+   layers while scrolling with the keyboard up), and the glow fades into --bg at the bottom so it meets the black
+   round the keyboard's toolbar without a hard edge. */
+:root[data-kb] .app > .tabs, :root[data-kb] .app > .tabs-edge { visibility: hidden; }
+/* Bottom sheets with a text field: sit in the space above the keyboard, not behind it. */
+:root[data-kb] .wd-backdrop { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100%); }
+:root[data-kb] .wd-sheet { padding-bottom: 12px; }
+/* The sheet ends where the visible area does; the keyboard's floating toolbar and rounded corners leave the page showing
+   below it. Fill everything under the backdrop with the sheet's colour, so the sheet reads as running on behind the keyboard. */
+:root[data-kb] .wd-backdrop::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: var(--solid); }
+:root[data-kb] .st-sheet > .wd-actions.one { bottom: -12px; margin-bottom: -12px; padding-bottom: 12px; }
+:root[data-kb] .aurora:not(.aurora-cover):not(.tabs-edge) {
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 120px);
+  mask-image: linear-gradient(to top, transparent, #000 120px);
+}
 
 /* Add button in the middle of the tab bar */
 .tabs .tab-add { display: grid; place-items: center; padding: 0; }
@@ -1456,12 +1471,35 @@ button.meal-unit { color: var(--kcal); }
 .st-dsaved.on { opacity: 1; transform: none; }
 
 .st-dbar { display: flex; align-items: center; justify-content: space-between; }
-.st-dlink { margin-top: 12px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--card2); color: var(--text2); transition: background 0.25s, color 0.25s; }
-.st-dlink.on { background: var(--dc); color: #fff; }
 .st-dlist { list-style: none; margin: 0; padding: 0 12px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); }
-.st-dlist li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 0.5px solid var(--line); animation: rise 0.3s var(--ease) both; }
+.st-dlist li { border-bottom: 0.5px solid var(--line); animation: rise 0.3s var(--ease) both; }
 .st-dlist li:last-child { border-bottom: 0; }
-.st-dlist li.open { display: block; }
+/* One exercise row. The front layer (.st-drow-in) slides left over a red Remove button behind it. */
+.st-dlist li.st-drow { position: relative; overflow: hidden; }
+.st-drow-in {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 0;
+  touch-action: pan-y; transition: transform 0.28s var(--ease);
+}
+.st-drow-in.moving { transition: none; }
+.st-dswipe {
+  position: absolute; top: 0; bottom: 0; right: 0; padding: 0; border-radius: 0; overflow: hidden; white-space: nowrap;
+  font-size: 15px; font-weight: 700; color: #fff; background: #ff453a; transition: width 0.28s var(--ease);
+}
+.st-dswipe.moving { transition: none; }
+.st-dswipe:active { transform: none; filter: brightness(0.9); }
+/* Grip: press and drag the row up or down. touch-action none so the finger moves the row, not the page. */
+.st-dgrip {
+  flex: none; width: 44px; height: 44px; margin-right: -8px; padding: 0; display: grid; place-items: center; border-radius: 12px;
+  background: none; color: var(--text2); touch-action: none; cursor: grab;
+}
+.st-dgrip:active { transform: none; color: var(--dc); }
+.st-dgrip path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+/* While dragging: the lifted row floats above the list, the others slide out of its way. */
+.st-dlist.dragging li { animation: none; transition: transform 0.22s var(--ease); }
+.st-dlist.dragging li.lifted { z-index: 3; transition: none; overflow: visible; }
+.st-dlist li.lifted .st-drow-in { border-radius: 14px; margin: 0 -8px; padding: 10px 8px; background: var(--card2); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35); scale: 1.02; }
+.st-dlist li.lifted .st-dgrip { color: var(--dc); }
+.st-dhint { margin: 22px 2px 10px; font-size: 11px; font-weight: 600; color: var(--text2); opacity: 0.8; white-space: nowrap; }
 .st-dnum { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: var(--dc); background: color-mix(in srgb, var(--dc) 14%, transparent); }
 .st-dname { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; background: none; text-align: left; }
 .st-dname:active { transform: none; opacity: 0.6; }
@@ -1469,35 +1507,59 @@ button.meal-unit { color: var(--kcal); }
 .st-dname small { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text2); }
 .st-dname i { font-style: normal; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--card2); }
 .st-dlist .tr-wpill { flex-direction: column; align-items: flex-end; gap: 0; padding: 6px 10px; }
-.st-dmove { flex: none; display: flex; gap: 4px; animation: pop 0.25s var(--ease) both; }
-.st-dmove button { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 10px; color: var(--dc); background: color-mix(in srgb, var(--dc) 14%, var(--card2)); }
-.st-dlist.reorder li { animation: none; }
 .st-dempty { padding: 18px; border-radius: 18px; text-align: center; font-size: 14px; color: var(--text2); background: var(--card); }
 
-.st-dedit { display: flex; flex-direction: column; gap: 10px; padding: 2px 0 4px; animation: rise 0.25s var(--ease) both; }
-.st-dedit > input { font-size: 17px; font-weight: 600; }
-.st-dedit-row { display: flex; gap: 8px; }
+/* Add exercise: a full-width button under the list. */
+.st-dadd {
+  width: 100%; margin-top: 12px; padding: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 16px;
+  font-size: 16px; font-weight: 700; color: var(--dc); background: color-mix(in srgb, var(--dc) 14%, var(--card));
+}
+.st-dadd path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+
+/* Exercise sheets (edit / add): a bottom sheet over the Training panel with thumb-sized controls. */
+.st-sheet { max-height: calc(100% - var(--top) - 12px); overflow-y: auto; overscroll-behavior: contain; }
+.st-sheet .primary { background: var(--dc); }
+.st-sheet-form { display: flex; flex-direction: column; gap: 14px; }
+.st-sheet-name { height: 54px; font-size: 18px; font-weight: 600; }
+.st-big-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.st-big { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.st-big > span { padding-left: 2px; font-size: 13px; font-weight: 600; color: var(--text2); }
+.st-big > div { display: flex; align-items: center; justify-content: space-between; height: 58px; padding: 5px; border-radius: 16px; background: var(--card2); }
+.st-big button { flex: none; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border-radius: 12px; color: var(--dc); background: var(--card); }
+.st-big b { flex: 1; min-width: 0; text-align: center; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: qtyIn 0.25s var(--ease) both; }
+.st-big-w { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: 4px; }
+.st-big-w input { min-width: 2ch; max-width: 7ch; height: 44px; padding: 0; border: 0; background: none; box-shadow: none; text-align: center; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.st-big-w small { font-size: 14px; font-weight: 600; color: var(--text2); }
+.st-sheet .wd-actions { margin-top: 4px; }
+/* Add sheet: Done stays pinned at the bottom while the list scrolls. */
+.st-sheet > .wd-actions.one { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 16px)); margin: 12px -16px calc(-1 * (env(safe-area-inset-bottom) + 16px)); padding: 12px 16px calc(env(safe-area-inset-bottom) + 16px); background: var(--solid); }
+.st-sheet-remove { margin-top: 10px; padding: 14px; border-radius: 14px; font-size: 16px; font-weight: 600; color: #ff453a; background: color-mix(in srgb, #ff453a 10%, transparent); }
+.st-sheet-search { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 6px 0 14px; border-radius: 16px; background: var(--card2); }
+.st-sheet-search svg { flex: none; fill: none; stroke: var(--text2); stroke-width: 2.2; stroke-linecap: round; }
+.st-sheet-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; font-size: 17px; }
+.st-sheet-search button { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 20px; color: var(--text2); background: none; }
+.st-added { min-height: 18px; margin: 8px 2px 0; font-size: 13px; font-weight: 600; color: var(--kcal); opacity: 0; }
+.st-added.on { animation: fadeIn 0.25s var(--ease) both; opacity: 1; }
+.st-sheet-label { margin: 12px 2px 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text2); }
+.st-sheet-new { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+.st-sheet-new .st-sheet-label { margin: 4px 2px -4px; }
+.st-sheet-go { width: 100%; padding: 15px; border-radius: 14px; font-size: 16px; }
+.st-sheet-list { display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: var(--card2); }
+.st-sheet-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 10px 12px 10px 14px; border-radius: 0; text-align: left; background: none; border-bottom: 0.5px solid var(--line); }
+.st-sheet-list button:last-child { border-bottom: 0; }
+.st-sheet-list button:active { transform: none; background: var(--card); }
+.st-sheet-list span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.st-sheet-list b { font-size: 15px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-sheet-list small { font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-sheet-list i { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: var(--dc); background: color-mix(in srgb, var(--dc) 16%, transparent); }
+.st-sheet-list i path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+
 .st-step { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .st-step > span { font-size: 12px; font-weight: 600; color: var(--text2); }
 .st-step > div { display: flex; align-items: center; justify-content: space-between; padding: 3px; border-radius: 12px; background: var(--card2); }
 .st-step button { width: 32px; height: 32px; padding: 0; border-radius: 9px; font-size: 18px; color: var(--dc); background: var(--card); }
 .st-step b { min-width: 30px; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; animation: qtyIn 0.25s var(--ease) both; }
-.st-dnew-w input { height: 38px; padding: 0 10px; text-align: center; }
-.st-dedit-actions { display: flex; align-items: center; gap: 6px; }
-.st-dedit-actions span { flex: 1; }
-.st-dedit .primary, .st-dadd-card .primary { background: var(--dc); }
-.st-dedit .st-note { margin: 0; }
 
-.st-dadd { width: 100%; margin-top: 10px; padding: 13px; border-radius: 16px; font-size: 15px; font-weight: 600; color: var(--dc); background: none; border: 1.5px dashed color-mix(in srgb, var(--dc) 45%, transparent); }
-.st-dadd-card { margin-top: 10px; padding: 12px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); animation: rise 0.3s var(--ease) both; }
-.st-dadd-head { display: flex; gap: 8px; }
-.st-dadd-head input { flex: 1; min-width: 0; }
-.st-dadd-label { margin: 12px 2px 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text2); }
-.st-dadd-hits { display: flex; flex-direction: column; gap: 6px; }
-.st-dadd-hits button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 12px; text-align: left; background: var(--card2); animation: rise 0.25s var(--ease) both; }
-.st-dadd-hits b { font-size: 14px; font-weight: 600; color: var(--text); }
-.st-dadd-hits small { flex: none; font-size: 12px; color: var(--text2); }
-.st-dnew-go { width: 100%; margin-top: 10px; }
 
 /* AI */
 .st-status { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 16px; font-weight: 600; font-size: 14px; background: var(--card); box-shadow: var(--shadow); margin-bottom: 12px; }
@@ -2252,3 +2314,6 @@ textarea.rp-diet { min-height: 120px; padding: 14px 16px; border-radius: 16px; b
 .rp-include small { font-size: 12.5px; font-weight: 400; color: var(--text2); }
 .rp-include input[type='checkbox'] { flex: none; width: auto; height: auto; margin: 0; accent-color: var(--kcal); }
 .rp-include input[type='checkbox']:not([switch]) { width: 22px; height: 22px; }
+
+/* Undo pill sits at the top while a sheet is open, so it doesn't cover the sheet's buttons. */
+body:has(.st-sheet) .ud-pill { top: calc(var(--top) + 10px); bottom: auto; }

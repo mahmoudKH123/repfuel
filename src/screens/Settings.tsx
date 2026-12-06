@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
@@ -20,6 +20,7 @@ import { PlateBar } from '../ui/PlateBar'
 import { Avatar, AvatarSheet } from '../ui/Avatar'
 import type { ThemeMode } from '../ui/theme'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
+import { haptic } from '../ui/haptic'
 
 type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'look' | 'backup'
 type Origin = { top: number; left: number; right: number; bottom: number }
@@ -549,17 +550,20 @@ const DAY_TONES = ['var(--protein)', 'var(--kcal)', 'var(--carbs)', 'var(--fat)'
 /** One workout day, opened from its card: rename it, then edit, reorder, add or remove its exercises. */
 function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; tone: string; plan: PlanDay[]; exercises: Exercise[]; on: string[]; onBack: () => void }) {
   const byId = new Map(exercises.map((e) => [e.id, e]))
-  const list = day.exerciseIds.map((id) => byId.get(id)).filter((e): e is Exercise => !!e)
+  // Right after a drop the new order shows at once, before the database catches up.
+  const [order, setOrder] = useState<string[] | null>(null)
+  useEffect(() => setOrder(null), [day.exerciseIds])
+  const list = (order ?? day.exerciseIds).map((id) => byId.get(id)).filter((e): e is Exercise => !!e)
   const [name, setName] = useState(day.name)
   const [short, setShort] = useState(day.short)
   // The saved name changed (rename, or an undo): show it.
   useEffect(() => { setName(day.name); setShort(day.short) }, [day.name, day.short])
   const [saved, setSaved] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
-  const [reorder, setReorder] = useState(false)
   const [adding, setAdding] = useState(false)
   const [dial, setDial] = useState<Exercise | null>(null)
   const alsoOn = (id: string) => plan.filter((p) => p.id !== day.id && p.exerciseIds.includes(id)).map((p) => p.short)
+  const remove = (e: Exercise) => undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id))
 
   useEffect(() => { document.querySelector('.st-panel-body')?.scrollTo({ top: 0 }) }, [])
   useEffect(() => {
@@ -577,13 +581,128 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
     setSaved(true)
   }
   const blurOnEnter = (ev: { key: string; currentTarget: HTMLInputElement }) => { if (ev.key === 'Enter') ev.currentTarget.blur() }
-  const move = (i: number, d: number) => {
-    const ids = list.map((e) => e.id)
-    const j = i + d
-    if (j < 0 || j >= ids.length) return
-    ;[ids[i], ids[j]] = [ids[j], ids[i]]
-    undoable(`Moved ${list[i].name} ${d < 0 ? 'up' : 'down'}`, () => reorderDay(day.id, ids))
+
+  /* Drag to reorder: press the grip and move. The row follows the finger, the others slide out of its way,
+     and the panel scrolls when the finger nears its top or bottom edge. */
+  const listRef = useRef<HTMLUListElement>(null)
+  const [drag, setDrag] = useState<{ from: number; to: number; dy: number } | null>(null)
+  const dragRef = useRef<{ from: number; to: number; y0: number; y: number; s0: number; tops: number[]; hs: number[]; scroller: HTMLElement | null; raf: number } | null>(null)
+  // iOS starts scrolling the panel (and cancels the drag) despite touch-action: none on the grip, so while a grip is
+  // held its touchmove is cancelled here. React's touch handlers are passive and can't do this.
+  useEffect(() => {
+    const ul = listRef.current
+    if (!ul) return
+    const stop = (e: globalThis.TouchEvent) => { if ((e.target as Element).closest?.('.st-dgrip') || dragRef.current) e.preventDefault() }
+    ul.addEventListener('touchmove', stop, { passive: false })
+    return () => ul.removeEventListener('touchmove', stop)
+  }, [list.length > 0])
+  const dragMove = () => {
+    const c = dragRef.current
+    if (!c) return
+    const dy = c.y - c.y0 + ((c.scroller?.scrollTop ?? 0) - c.s0)
+    const last = c.tops.length - 1
+    const cdy = Math.max(c.tops[0] - c.tops[c.from], Math.min(c.tops[last] + c.hs[last] - c.hs[c.from] - c.tops[c.from], dy))
+    const centre = c.tops[c.from] + c.hs[c.from] / 2 + cdy
+    let to = 0
+    c.tops.forEach((t, j) => { if (j !== c.from && t + c.hs[j] / 2 < centre) to++ })
+    if (to !== c.to) { c.to = to; haptic() }
+    setDrag({ from: c.from, to, dy: cdy })
   }
+  const grip = (i: number) => ({
+    onPointerDown: (ev: PointerEvent<HTMLButtonElement>) => {
+      if (dial) { setDial(null); return }
+      setSwiped(null)
+      const rows = [...(listRef.current?.querySelectorAll<HTMLElement>(':scope > li.st-drow') ?? [])]
+      const scroller = listRef.current?.closest<HTMLElement>('.st-panel-body') ?? null
+      ev.currentTarget.setPointerCapture(ev.pointerId)
+      const c = { from: i, to: i, y0: ev.clientY, y: ev.clientY, s0: scroller?.scrollTop ?? 0, tops: rows.map((r) => r.offsetTop), hs: rows.map((r) => r.offsetHeight), scroller, raf: 0 }
+      dragRef.current = c
+      setDrag({ from: i, to: i, dy: 0 })
+      haptic()
+      const tick = () => {
+        const d = dragRef.current
+        if (!d) return
+        if (d.scroller) {
+          const r = d.scroller.getBoundingClientRect(), edge = 90
+          const v = d.y < r.top + edge ? -(r.top + edge - d.y) / 5 : d.y > r.bottom - edge ? (d.y - (r.bottom - edge)) / 5 : 0
+          if (v) d.scroller.scrollTop += v
+        }
+        dragMove()
+        d.raf = requestAnimationFrame(tick)
+      }
+      c.raf = requestAnimationFrame(tick)
+    },
+    onPointerMove: (ev: PointerEvent<HTMLButtonElement>) => { if (dragRef.current) dragRef.current.y = ev.clientY },
+    onPointerUp: () => dragEnd(),
+    onPointerCancel: () => dragEnd(),
+  })
+  const dragEnd = () => {
+    const c = dragRef.current
+    if (!c) return
+    cancelAnimationFrame(c.raf)
+    dragRef.current = null
+    setDrag(null)
+    if (c.to === c.from) return
+    const ids = list.map((e) => e.id)
+    const [moved] = ids.splice(c.from, 1)
+    ids.splice(c.to, 0, moved)
+    setOrder(ids)
+    undoable(`Moved ${byId.get(moved)?.name ?? 'exercise'}`, () => reorderDay(day.id, ids))
+  }
+  const shift = (j: number) => {
+    if (!drag) return undefined
+    const c = dragRef.current
+    const h = c ? c.hs[drag.from] : 0
+    if (j === drag.from) return `translateY(${drag.dy}px)`
+    if (drag.from < drag.to && j > drag.from && j <= drag.to) return `translateY(${-h}px)`
+    if (drag.to < drag.from && j >= drag.to && j < drag.from) return `translateY(${h}px)`
+    return undefined
+  }
+
+  /* Swipe a row left to show Remove; a long swipe removes straight away. Vertical moves stay a normal scroll. */
+  const OPEN = 96
+  const [swiped, setSwiped] = useState<string | null>(null)
+  const [swipe, setSwipe] = useState<{ id: string; dx: number } | null>(null)
+  const sw = useRef<{ id: string; x0: number; y0: number; base: number; mode: 'h' | 'v' | null; dx: number } | null>(null)
+  const swipedAt = useRef(0)
+  const swipeRow = (e: Exercise) => ({
+    onPointerDown: (ev: PointerEvent<HTMLDivElement>) => {
+      if (drag || ev.button > 0) return
+      if (swiped && swiped !== e.id) setSwiped(null)
+      sw.current = { id: e.id, x0: ev.clientX, y0: ev.clientY, base: swiped === e.id ? -OPEN : 0, mode: null, dx: 0 }
+    },
+    onPointerMove: (ev: PointerEvent<HTMLDivElement>) => {
+      const s = sw.current
+      if (!s || s.id !== e.id) return
+      const dx = ev.clientX - s.x0, dy = ev.clientY - s.y0
+      if (!s.mode) {
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { s.mode = 'h'; ev.currentTarget.setPointerCapture(ev.pointerId) }
+        else if (Math.abs(dy) > 8) s.mode = 'v'
+      }
+      if (s.mode !== 'h') return
+      s.dx = Math.min(0, s.base + dx)
+      setSwipe({ id: e.id, dx: s.dx })
+    },
+    onPointerUp: () => swipeEnd(e),
+    onPointerCancel: () => { sw.current = null; setSwipe(null) },
+  })
+  const swipeEnd = (e: Exercise) => {
+    const s = sw.current
+    sw.current = null
+    if (!s || s.mode !== 'h') return
+    swipedAt.current = Date.now()
+    setSwipe(null)
+    if (s.dx < -200) { setSwiped(null); remove(e); return }
+    setSwiped(s.dx < -OPEN / 2 ? e.id : null)
+  }
+  // A tap right after a swipe, or on a row that's swiped open, only closes it.
+  const tapGuard = (id: string, act: () => void) => () => {
+    if (Date.now() - swipedAt.current < 350) return
+    if (swiped) { setSwiped(null); if (swiped === id) return }
+    act()
+  }
+
+  const open = editing ? byId.get(editing) : undefined
 
   return (
     <div className="st-dpage" style={{ '--dc': tone } as CSSProperties}>
@@ -608,46 +727,41 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
 
       <div className="st-dbar">
         <h3 className="st-h">Exercises</h3>
-        {list.length > 1 && <button className={`st-dlink${reorder ? ' on' : ''}`} onClick={() => { setReorder((v) => !v); setEditing(null) }}>{reorder ? 'Done' : 'Reorder'}</button>}
+        {list.length > 1 && <small className="st-dhint">Drag ≡ to move · swipe left to remove</small>}
       </div>
       {list.length ? (
-        <ul className={`st-dlist${reorder ? ' reorder' : ''}`}>
+        <ul ref={listRef} className={`st-dlist${drag ? ' dragging' : ''}`}>
           {list.map((e, i) => {
             const shared = alsoOn(e.id)
+            const dx = swipe?.id === e.id ? swipe.dx : swiped === e.id ? -OPEN : 0
             return (
               <Fragment key={e.id}>
-              <li className={editing === e.id ? 'open' : ''} style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
-                {editing === e.id ? (
-                  <ExerciseEditor e={e} dayShort={day.short} shared={shared} onClose={() => setEditing(null)}
-                    onRemove={async () => { await undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)); setEditing(null) }} />
-                ) : (
-                  <>
+                <li className={`st-drow${drag?.from === i ? ' lifted' : ''}`} style={{ transform: shift(i), animationDelay: `${Math.min(i, 10) * 30}ms` }}>
+                  {dx < 0 && <button className={`st-dswipe${swipe?.id === e.id ? ' moving' : ''}`} style={{ width: -dx }} onClick={() => { setSwiped(null); remove(e) }}>Remove</button>}
+                  <div className={`st-drow-in${swipe?.id === e.id ? ' moving' : ''}`} style={{ transform: dx ? `translateX(${dx}px)` : undefined }} {...swipeRow(e)}>
                     <span className="st-dnum">{i + 1}</span>
-                    <button className="st-dname" onClick={() => !reorder && setEditing(e.id)} aria-label={`Edit ${e.name}`}>
+                    <button className="st-dname" onClick={tapGuard(e.id, () => { setDial(null); setEditing(e.id) })} aria-label={`Edit ${e.name}`}>
                       <b>{e.name}</b>
                       <small>{e.sets} × {e.reps || 'failure'}{shared.length > 0 && <i>also {shared.join(', ')}</i>}</small>
                     </button>
-                    {reorder ? (
-                      <span className="st-dmove">
-                        <button onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${e.name} up`}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>
-                        <button onClick={() => move(i, 1)} disabled={i === list.length - 1} aria-label={`Move ${e.name} down`}><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
-                      </span>
-                    ) : (
-                      <button className="tr-wpill" onClick={() => setDial(dial?.id === e.id ? null : e)} aria-label={`${e.name} weight, tap to change`} aria-expanded={dial?.id === e.id}>
-                        <span key={e.weight} className="tr-w">{fmtWeight(e.weight)} {e.unit}</span>
-                        {e.next && <small className="st-goal">→ {fmtWeight(e.next.weight)}</small>}
+                    <button className="tr-wpill" onClick={tapGuard(e.id, () => setDial(dial?.id === e.id ? null : e))} aria-label={`${e.name} weight, tap to change`} aria-expanded={dial?.id === e.id}>
+                      <span key={e.weight} className="tr-w">{fmtWeight(e.weight)} {e.unit}</span>
+                      {e.next && <small className="st-goal">→ {fmtWeight(e.next.weight)}</small>}
+                    </button>
+                    {list.length > 1 && (
+                      <button className="st-dgrip" {...grip(i)} aria-label={`Drag to move ${e.name}`}>
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14" /></svg>
                       </button>
                     )}
-                  </>
-                )}
-              </li>
-              {/* The weight, loaded right under the row: − / +, plates, Save or ×. */}
-              {dial?.id === e.id && (
-                <li className="st-dplate">
-                  <PlateBar weight={e.weight} unit={e.unit} label={`${e.name} weight`} autoEdit onClose={() => setDial(null)}
-                    onCommit={async (w) => { const next = applyWeights(e, w, undefined); await undoable(describeChange(e, next), () => saveExercise(next)) }} />
+                  </div>
                 </li>
-              )}
+                {/* The weight, loaded right under the row: − / +, plates, Save or ×. */}
+                {dial?.id === e.id && (
+                  <li className="st-dplate">
+                    <PlateBar weight={e.weight} unit={e.unit} label={`${e.name} weight`} autoEdit onClose={() => setDial(null)}
+                      onCommit={async (w) => { const next = applyWeights(e, w, undefined); await undoable(describeChange(e, next), () => saveExercise(next)) }} />
+                  </li>
+                )}
               </Fragment>
             )
           })}
@@ -656,9 +770,16 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
         <p className="st-dempty">No exercises yet. Add the first one below.</p>
       )}
 
-      {adding ? <AddToDay day={day} exercises={exercises} plan={plan} onDone={() => setAdding(false)} />
-        : <button className="st-dadd" onClick={() => { setAdding(true); setReorder(false) }}>+ Add exercise</button>}
+      <button className="st-dadd" onClick={() => { setDial(null); setSwiped(null); setAdding(true) }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        Add exercise
+      </button>
 
+      {open && (
+        <ExerciseSheet key={open.id} e={open} tone={tone} dayShort={day.short} shared={alsoOn(open.id)} onClose={() => setEditing(null)}
+          onRemove={async () => { setEditing(null); await remove(open) }} />
+      )}
+      {adding && <AddSheet day={day} tone={tone} exercises={exercises} plan={plan} onClose={() => setAdding(false)} />}
     </div>
   )
 }
@@ -676,89 +797,159 @@ function Mini({ label, value, min, step = 1, onChange, show }: { label: string; 
   )
 }
 
-/** Inline editor for one exercise: rename and sets/reps. A shared lift changes on every day it's on. */
-function ExerciseEditor({ e, dayShort, shared, onClose, onRemove }: { e: Exercise; dayShort: string; shared: string[]; onClose: () => void; onRemove: () => void }) {
+/** Big − value + control for the exercise sheets: thumb-sized buttons. */
+function BigStep({ label, value, min, step = 1, onChange, show }: { label: string; value: number; min: number; step?: number; onChange: (n: number) => void; show?: (n: number) => string }) {
+  return (
+    <div className="st-big">
+      <span>{label}</span>
+      <div>
+        <button type="button" onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label={`Less ${label}`}><GlyphMinus /></button>
+        <b key={value}>{show ? show(value) : value}</b>
+        <button type="button" onClick={() => onChange(value + step)} aria-label={`More ${label}`}><GlyphPlus /></button>
+      </div>
+    </div>
+  )
+}
+
+/** Weight: type it, or − / + by one plate step. */
+function BigWeight({ value, unit, onChange }: { value: string; unit: string; onChange: (v: string) => void }) {
+  const step = unit === 'lb' ? 5 : 2.5
+  const n = Number(value.replace(',', '.')) || 0
+  const set = (v: number) => onChange(fmtWeight(Math.max(0, Math.round(v / step) * step)))
+  return (
+    <div className="st-big">
+      <span>Weight</span>
+      <div>
+        <button type="button" onClick={() => set(n - step)} disabled={n <= 0} aria-label="Less weight"><GlyphMinus /></button>
+        <label className="st-big-w">
+          <input inputMode="decimal" value={value} placeholder="0" style={{ width: `${Math.max(1, value.length) + 0.6}ch` }} onChange={(ev) => onChange(ev.target.value)} onFocus={(ev) => ev.currentTarget.select()} aria-label={`Weight in ${unit}`} autoComplete="off" />
+          <small>{unit}</small>
+        </label>
+        <button type="button" onClick={() => set(n + step)} aria-label="More weight"><GlyphPlus /></button>
+      </div>
+    </div>
+  )
+}
+
+/** Bottom sheet over the Training panel: backdrop tap, Escape or Cancel closes it. */
+function Sheet({ title, tone, onClose, children }: { title: string; tone: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return createPortal(
+    <div className="wd-backdrop" onClick={onClose}>
+      <div className="wd-sheet st-sheet" style={{ '--dc': tone } as CSSProperties} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <span className="wd-grab" aria-hidden />
+        <h2 className="wd-title">{title}</h2>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** Edit one exercise: name, sets, reps, weight (and rest when set tracking is on). A shared lift changes on every day it's on. */
+function ExerciseSheet({ e, tone, dayShort, shared, onClose, onRemove }: { e: Exercise; tone: string; dayShort: string; shared: string[]; onClose: () => void; onRemove: () => void }) {
   const [name, setName] = useState(e.name)
   const [sets, setSets] = useState(e.sets)
   const [reps, setReps] = useState(e.reps)
+  const [weight, setWeight] = useState(fmtWeight(e.weight))
   const settings = useSettings()
   const [rest, setRest] = useState<number>(e.restSec ?? 0) // 0 = use the default
+  const w = Number(weight.replace(',', '.'))
+  const ok = !!name.trim() && weight.trim() !== '' && Number.isFinite(w) && w >= 0
   const save = async () => {
-    if (!name.trim()) return
-    const next = { ...e, name: name.trim(), sets, reps, restSec: rest > 0 ? rest : undefined }
+    if (!ok) return
+    let next: Exercise = { ...e, name: name.trim(), sets, reps, restSec: rest > 0 ? rest : undefined }
+    if (w !== e.weight) next = applyWeights(next, w, undefined)
     await undoable(describeChange(e, next), () => saveExercise(next))
     onClose()
   }
   return (
-    <form className="st-dedit" onSubmit={(ev) => { ev.preventDefault(); save() }}>
-      <input value={name} onChange={(ev) => setName(ev.target.value)} aria-label="Exercise name" enterKeyHint="done" autoComplete="off" />
-      <div className="st-dedit-row">
-        <Mini label="Sets" value={sets} min={1} onChange={setSets} />
-        <Mini label="Reps" value={reps} min={0} onChange={setReps} show={(n) => (n ? String(n) : 'fail')} />
-      </div>
-      {settings?.setTracking && (
-        <div className="st-dedit-row">
-          <Mini label="Rest" value={rest} min={0} step={15} onChange={setRest}
-            show={(n) => (n ? fmtClock(n) : `Default ${fmtClock(settings.restSec ?? DEFAULT_REST)}`)} />
+    <Sheet title="Edit exercise" tone={tone} onClose={onClose}>
+      <form className="st-sheet-form" onSubmit={(ev) => { ev.preventDefault(); save() }}>
+        <input className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} aria-label="Exercise name" enterKeyHint="done" autoComplete="off" />
+        <div className="st-big-row">
+          <BigStep label="Sets" value={sets} min={1} onChange={setSets} />
+          <BigStep label="Reps" value={reps} min={0} onChange={setReps} show={(n) => (n ? String(n) : 'fail')} />
         </div>
-      )}
-      {shared.length > 0 && <p className="st-note">Also on {shared.join(', ')}, so it changes there too.</p>}
-      <div className="st-dedit-actions">
-        <button type="button" className="small danger" onClick={onRemove}>Remove from {dayShort}</button>
-        <span />
-        <button type="button" className="small" onClick={onClose}>Cancel</button>
-        <button type="submit" className="primary small" disabled={!name.trim()}>Save</button>
-      </div>
-    </form>
+        <BigWeight value={weight} unit={e.unit} onChange={setWeight} />
+        {settings?.setTracking && (
+          <BigStep label="Rest between sets" value={rest} min={0} step={15} onChange={setRest}
+            show={(n) => (n ? fmtClock(n) : `Default ${fmtClock(settings.restSec ?? DEFAULT_REST)}`)} />
+        )}
+        {shared.length > 0 && <p className="st-note">Also on {shared.join(', ')}, so it changes there too.</p>}
+        <div className="wd-actions">
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button type="submit" className="primary" disabled={!ok}>Save</button>
+        </div>
+        <button type="button" className="st-sheet-remove" onClick={onRemove}>Remove from {dayShort}</button>
+      </form>
+    </Sheet>
   )
 }
 
-/** Add an exercise: reuse one from another day (keeps its weight), or create a new one. */
-function AddToDay({ day, exercises, plan, onDone }: { day: PlanDay; exercises: Exercise[]; plan: PlanDay[]; onDone: () => void }) {
+/** Add exercises: pick one from your other days (keeps its weight), or type a new name and create it. Stays open to add several. */
+function AddSheet({ day, tone, exercises, plan, onClose }: { day: PlanDay; tone: string; exercises: Exercise[]; plan: PlanDay[]; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [sets, setSets] = useState(3)
   const [reps, setReps] = useState(10)
   const [weight, setWeight] = useState('')
+  const [added, setAdded] = useState<{ name: string; at: number } | null>(null)
   const pool = exercises.filter((e) => !day.exerciseIds.includes(e.id))
-  const hits = q.trim() ? searchByName(pool, q, 6) : []
-  const exact = pool.some((e) => e.name.toLowerCase() === q.trim().toLowerCase())
+  const shown = q.trim() ? searchByName(pool, q, 30) : [...pool].sort((a, b) => a.name.localeCompare(b.name))
+  const exact = exercises.some((e) => e.name.toLowerCase() === q.trim().toLowerCase())
   const where = (id: string) => plan.filter((p) => p.exerciseIds.includes(id)).map((p) => p.short).join(', ')
+  const done = (n: string) => { setAdded({ name: n, at: Date.now() }); setQ(''); haptic() }
+  const pick = async (e: Exercise) => { await undoable(`Added ${e.name} to ${day.short}`, () => addExerciseToDay(day.id, e)); done(e.name) }
   const create = async () => {
     const n = q.trim()
     if (!n) return
-    await undoable(`Added ${n} to ${day.short}`, () => addExerciseToDay(day.id, { id: `custom-${Date.now().toString(36)}`, name: n, sets, reps, weight: Number(weight) || 0, unit: 'kg', updatedAt: Date.now() }))
-    onDone()
+    await undoable(`Added ${n} to ${day.short}`, () => addExerciseToDay(day.id, { id: `custom-${Date.now().toString(36)}`, name: n, sets, reps, weight: Number(weight.replace(',', '.')) || 0, unit: 'kg', updatedAt: Date.now() }))
+    setSets(3); setReps(10); setWeight('')
+    done(n)
   }
   return (
-    <div className="st-dadd-card">
-      <div className="st-dadd-head">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Exercise name, e.g. Cable Crossover" aria-label="Exercise name" autoFocus enterKeyHint="search" autoComplete="off" />
-        <button className="small" onClick={onDone}>Cancel</button>
-      </div>
-      {hits.length > 0 && (
-        <>
-          <p className="st-dadd-label">From your other days</p>
-          <div className="st-dadd-hits">
-            {hits.map((e, i) => (
-              <button key={e.id} style={{ animationDelay: `${i * 30}ms` }} onClick={async () => { await undoable(`Added ${e.name} to ${day.short}`, () => addExerciseToDay(day.id, e)); onDone() }}>
-                <b>{e.name}</b><small>{fmtWeight(e.weight)} {e.unit}{where(e.id) ? ` · ${where(e.id)}` : ''}</small>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+    <Sheet title={`Add to ${day.name}`} tone={tone} onClose={onClose}>
+      <label className="st-sheet-search">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim() && !exact) { e.currentTarget.blur(); create() } }} placeholder="Search or type a new exercise" aria-label="Exercise name" enterKeyHint={q.trim() && !exact ? 'done' : 'search'} autoComplete="off" />
+        {q && <button type="button" onClick={() => setQ('')} aria-label="Clear">×</button>}
+      </label>
+      <p key={added?.at} className={`st-added${added ? ' on' : ''}`} aria-live="polite">{added ? `Added ${added.name} ✓` : ''}</p>
+
       {q.trim() && !exact && (
-        <div className="st-dnew">
-          <p className="st-dadd-label">New exercise</p>
-          <div className="st-dedit-row">
-            <Mini label="Sets" value={sets} min={1} onChange={setSets} />
-            <Mini label="Reps" value={reps} min={0} onChange={setReps} show={(n) => (n ? String(n) : 'fail')} />
-            <label className="st-step st-dnew-w"><span>Weight</span><input inputMode="decimal" value={weight} placeholder="kg" onChange={(e) => setWeight(e.target.value)} aria-label="Weight in kg" /></label>
+        <div className="st-sheet-new">
+          <p className="st-sheet-label">New exercise</p>
+          <div className="st-big-row">
+            <BigStep label="Sets" value={sets} min={1} onChange={setSets} />
+            <BigStep label="Reps" value={reps} min={0} onChange={setReps} show={(n) => (n ? String(n) : 'fail')} />
           </div>
-          <button className="primary st-dnew-go" onClick={create}>Add “{q.trim()}” to {day.short}</button>
+          <BigWeight value={weight} unit="kg" onChange={setWeight} />
+          <button type="button" className="primary st-sheet-go" onClick={create}>Add “{q.trim()}”</button>
         </div>
       )}
-    </div>
+
+      {shown.length > 0 && <p className="st-sheet-label">{q.trim() ? 'From your other days' : 'Your other exercises'}</p>}
+      <div className="st-sheet-list">
+        {shown.map((e) => (
+          <button key={e.id} type="button" onClick={() => pick(e)}>
+            <span><b>{e.name}</b><small>{e.sets} × {e.reps || 'fail'} · {fmtWeight(e.weight)} {e.unit}{where(e.id) ? ` · ${where(e.id)}` : ''}</small></span>
+            <i aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></i>
+          </button>
+        ))}
+      </div>
+      {!q.trim() && !pool.length && <p className="st-note">Type a name above to create a new exercise.</p>}
+
+      {/* While a new exercise is being typed, its Add button is the action; Done would cover it. */}
+      {!(q.trim() && !exact) && (
+        <div className="wd-actions one">
+          <button type="button" className="primary" onClick={onClose}>Done</button>
+        </div>
+      )}
+    </Sheet>
   )
 }
 

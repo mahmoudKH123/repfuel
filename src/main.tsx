@@ -31,6 +31,35 @@ mountIntro()
   addEventListener('touchend', () => root.classList.remove('scrolling'), { passive: true })
 }
 
+// On-screen keyboard open (touch devices): html[data-kb] hides the floating tab bar and fades the bottom of the
+// background into the page colour (index.css). iOS shifts fixed layers while scrolling with the keyboard up, and the
+// gaps around its floating toolbar show the plain page colour, so the background would end in a hard line.
+{
+  const root = document.documentElement
+  const touch = window.matchMedia('(pointer: coarse)')
+  const noKeyboard = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color', 'image', 'hidden'])
+  const typing = (el: Element | null) =>
+    el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable) ||
+    (el instanceof HTMLInputElement && !noKeyboard.has(el.type) && !el.hasAttribute('switch'))
+  const sync = () => {
+    if (touch.matches && typing(document.activeElement)) root.dataset.kb = ''
+    else delete root.dataset.kb
+  }
+  // The part of the screen the keyboard leaves visible, so bottom sheets can sit right above it (index.css, --vvh/--vvt).
+  const vv = window.visualViewport
+  const fit = () => {
+    if (!vv) return
+    root.style.setProperty('--vvh', `${vv.height}px`)
+    root.style.setProperty('--vvt', `${vv.offsetTop}px`)
+  }
+  vv?.addEventListener('resize', fit)
+  vv?.addEventListener('scroll', fit)
+  fit()
+  addEventListener('focusin', sync)
+  // focusout fires before focus moves to the next field, so check once focus has settled.
+  addEventListener('focusout', () => setTimeout(sync, 0))
+}
+
 // It's an app, not a web page: no pinch zoom and no double-tap zoom anywhere.
 // iOS ignores user-scalable=no, so its pinch gesture events are cancelled here; the photo cropper uses
 // pointer events for its own pinch, which this doesn't touch.
