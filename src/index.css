@@ -1739,6 +1739,7 @@ button.meal-unit { color: var(--kcal); }
 .tr-row-w { flex: none; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
 .tr-row-w small { margin-left: 2px; font-size: 12px; font-weight: 600; color: var(--text2); }
 .tr-row.done .tr-row-main strong, .tr-row.done .tr-row-w { color: var(--text2); }
+.tr-row.done .tr-row-main strong { text-decoration: line-through; text-decoration-thickness: 1.5px; text-decoration-color: color-mix(in srgb, var(--text2) 70%, transparent); }
 .tr-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 14px 4px 0; font-size: 13px; font-weight: 500; color: var(--text2); }
 .tr-foot .tr-skip { margin-top: 0; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .tr-ex.tr-now, .tr-now-done, .tr-row { animation: none; } }
@@ -1900,7 +1901,16 @@ body:has(.pb.editing) .gd { opacity: 0; translate: 0 12px; pointer-events: none;
 .tr-hero .wk-head.td-tag { margin-top: 4px; }
 .tr-hero .tr-edit { margin-bottom: 0; }
 /* A little smaller than Today's, so the exercise you're on is in view without scrolling. */
-.tr-hero .fb { width: 84%; justify-self: center; margin-top: 16px; }
+/* The summary row under the word: lifts left (left) and the next lift (right). Plain text, no dumbbell. */
+.tr-sum { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 14px; }
+.tr-sum-left { display: flex; align-items: baseline; gap: 8px; flex: none; }
+.tr-sum-left b { font-size: 40px; line-height: 0.9; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; color: var(--kcal); }
+.tr-sum-left span { font-size: 15px; font-weight: 600; color: var(--text2); }
+.tr-sum-next { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; text-align: right; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.tr-sum-next small { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
+.tr-sum-next strong { max-width: 100%; margin-top: 2px; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-sum-next span { font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
+button.tr-sum-next:active { opacity: 0.6; }
 .tr-restday .td-tag { justify-self: start; }
 .tr-restday .td-tag:active { transform: none; }
 .tr-rest-sub { margin: 14px 0 0; font-size: 15px; line-height: 1.4; color: var(--text2); }

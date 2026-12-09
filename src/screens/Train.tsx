@@ -13,7 +13,6 @@ import { Stepper } from '../ui/Stepper'
 import { PlateBar } from '../ui/PlateBar'
 import { GymDock } from '../ui/GymDock'
 import { loadRest, storeRest, type Rest } from '../ui/rest'
-import { FuelBar } from '../ui/FuelBar'
 import { useSettings } from '../ui/hooks'
 import { haptic } from '../ui/haptic'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
@@ -181,6 +180,20 @@ export function Train({ today }: { today: string }) {
     if (to) { haptic(); setDir(d === 1 ? 'next' : 'prev'); setPicked(to.id) }
   }
   const finished = !!session?.finishedAt
+  /** Up next, like a to-do list: lifts still to do first, starting with the one after this one (so the top row is
+   *  "Next"), then the ones you've crossed off at the bottom, in workout order. */
+  const upOrder = (() => {
+    if (!current) return list
+    const i = list.indexOf(current), n = list.length
+    const ring = Array.from({ length: n - 1 }, (_, k) => list[(i + k + 1) % n])
+    return [...ring.filter((e) => !done.has(e.id)), ...list.filter((e) => e.id !== current.id && done.has(e.id))]
+  })()
+  /** The lift after the one you're on: the next still to do going forward (what the › arrow would pick). */
+  const nextEx = (() => {
+    if (!current) return undefined
+    const i = list.indexOf(current), n = list.length
+    return Array.from({ length: n - 1 }, (_, k) => list[(i + k + 1) % n]).find((e) => !done.has(e.id))
+  })()
 
   return (
     <section className={`td tr${day && !editing ? ' docked' : ''}`}>
@@ -199,7 +212,8 @@ export function Train({ today }: { today: string }) {
       ) : (
         <div key={dayId} className="tr-body">
           <Hero
-            day={day} list={list} done={done} finished={finished} editing={editing} barKey={`train-${today}-${dayId}`}
+            day={day} list={list} done={done} finished={finished} editing={editing}
+            next={editing ? undefined : nextEx} onNext={(id) => { haptic(); setDir('next'); setPicked(id) }}
             onEdit={() => setEditing((v) => !v)}
           />
           {editing ? (
@@ -230,7 +244,7 @@ export function Train({ today }: { today: string }) {
                 <div className="td-loghead tr-head2"><h2>{current ? 'Up next' : 'Workout'}</h2></div>
               )}
               <ul className="tr-rows">
-                {list.filter((e) => e.id !== current?.id).map((e, i) => (
+                {upOrder.map((e, i) => (
                   <Row
                     key={e.id} e={e} index={i} done={done.has(e.id)} setsDone={tracking ? setsOf(e) : null}
                     onTick={() => (tracking ? checkAll(e) : toggle(e.id))} onPick={() => pick(e.id)}
@@ -390,8 +404,9 @@ function OverflowSheet({ names, onSkip, onSelf }: { names: string[]; onSkip: () 
 
 /* ---------- Summary: straight on the page, like Today ---------- */
 
-function Hero({ day, list, done, finished, editing, barKey, onEdit }: {
-  day: PlanDay; list: Exercise[]; done: Set<string>; finished: boolean; editing: boolean; barKey: string; onEdit: () => void
+function Hero({ day, list, done, finished, editing, next, onNext, onEdit }: {
+  day: PlanDay; list: Exercise[]; done: Set<string>; finished: boolean; editing: boolean
+  next?: Exercise; onNext: (id: string) => void; onEdit: () => void
 }) {
   const total = list.length
   const n = list.filter((e) => done.has(e.id)).length
@@ -408,11 +423,24 @@ function Hero({ day, list, done, finished, editing, barKey, onEdit }: {
           <button className={`td-back tr-edit${editing ? ' on' : ''}`} onClick={onEdit}>{editing ? 'Done' : 'Edit'}</button>
         </div>
       </div>
-      {/* The bar is the workout: the cell fills as you go, one plate per exercise, amber once it's done. */}
-      <FuelBar
-        scope="train" word="lifts" unit="lifts" plateMode="lifts" day={barKey}
-        eaten={n} target={total} rest={false} lifts={list.map((e) => ({ id: e.id, done: done.has(e.id) }))}
-      />
+      {/* One slim row: lifts left on the left, the lift after this one on the right (tap it to go there). */}
+      {!editing && (
+        <div className="tr-sum">
+          <div className="tr-sum-left">
+            <b>{total - n === 0 ? total : total - n}</b>
+            <span>{total - n === 0 ? 'lifts done' : `lift${total - n === 1 ? '' : 's'} left`}</span>
+          </div>
+          {next ? (
+            <button className="tr-sum-next" onClick={() => onNext(next.id)}>
+              <small>Next</small>
+              <strong>{next.name}</strong>
+              <span>{fmtWeight(next.weight)} {next.unit} × {next.reps || 'fail'}</span>
+            </button>
+          ) : total - n > 0 ? (
+            <div className="tr-sum-next last"><small>Next</small><strong>Last lift</strong></div>
+          ) : null}
+        </div>
+      )}
     </div>
   )
 }
