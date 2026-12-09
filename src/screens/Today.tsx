@@ -8,12 +8,14 @@ import { addDays, formatDay, weekStart } from '../logic/dates'
 import { reportDue } from '../logic/report'
 import { defaultDayType, type WeekSummary } from '../logic/budget'
 import { dayIndex, mondayOf } from '../logic/schedule'
-import { useSettings, useWeek } from '../ui/hooks'
+import { useNow, useSettings, useWeek } from '../ui/hooks'
 import { fmtAmount } from '../ui/format'
 import { useSwipe } from '../ui/motion'
 import { Budget } from '../ui/Budget'
 import { FuelBar, type Lift } from '../ui/FuelBar'
 import { Water } from '../ui/Water'
+import { PageTitle } from '../ui/PageTitle'
+import { greetingFor, skyAt } from '../logic/sun'
 import { waterGoalMl } from '../logic/water'
 
 interface Props {
@@ -37,6 +39,8 @@ const TIMES = [
 
 export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props) {
   const settings = useSettings()
+  const now = useNow()
+  const name = settings.name || 'Mahmoud'
   const week = useWeek(date, today)
   const entries = useLiveQuery(() => db.entries.where('date').equals(date).sortBy('createdAt'), [date]) ?? []
   const water = useLiveQuery(() => db.water.get(date), [date])
@@ -128,13 +132,20 @@ export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props)
       <div key={`b-${date}`} className={`dayview ${shown.dir}`} {...swipe}>
         {/* The hero: the workout word, the Fuel Bar (calories in the cell, lifts as plates), then the macros. */}
         <div className="td-hero">
-          {/* Tap to switch Training / Rest. Training = solid word, Rest = outlined; letters drop in when it changes. */}
-          <button key={word} className={`td-tag${training ? '' : ' rest'}`} onClick={toggleType} aria-label={`${training ? `Training day${workout ? `, ${workout.name}` : ''}` : 'Rest day'}. Tap to switch to ${training ? 'rest' : 'training'}`}>
-            <small aria-hidden="true">{training ? (session?.finishedAt ? 'Done' : 'Training') : 'Rest day'}
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
-            </small>
-            <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
-          </button>
+          {/* The masthead: the hello on the small line, the day's word, and the Training / Rest switch on the right. */}
+          <PageTitle
+            key={word}
+            label={`${greetingFor(now.getHours())}, ${name}. ${training ? `Training day${workout ? `, ${workout.name}` : ''}` : 'Rest day'}`}
+            kicker={<><span className="pt-hello" data-phase={skyAt(now).phase}>{greetingFor(now.getHours())}</span>, {name}</>}
+            word={word}
+            outlined={!training}
+            action={
+              <button className={`pt-pill${training ? '' : ' rest'}`} onClick={toggleType} aria-label={`Switch to ${training ? 'rest' : 'training'} day`}>
+                {training ? (session?.finishedAt ? 'Done' : 'Training') : 'Rest'}
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
+              </button>
+            }
+          />
           <FuelBar day={date} eaten={day.eaten.kcal} target={day.target.kcal} lifts={lifts} rest={!training} />
           <Budget compact eaten={day.eaten} target={day.target} />
         </div>

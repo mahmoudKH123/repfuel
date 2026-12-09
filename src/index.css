@@ -150,42 +150,25 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 
 /* App bar */
 .appbar { padding: calc(var(--top) + 12px) 16px 4px; }
-/* Greeting, one lockup: "Good evening, Mahmoud" on one line (same size, hello lighter and tinted by the light outside,
-   name bold), then the motivation line behind a small bar in the same tint. Everything rises out of an invisible
-   baseline in reading order, then a light passes over the line once. */
-.gr { width: 100%; max-width: 608px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
-.gr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.gr { --sky: #e8a400; --sky-text: #b07a00; }
-.gr[data-phase='dawn'] { --sky: #ff8f5e; --sky-text: #d2602d; }
-.gr[data-phase='golden'] { --sky: #ff8a3d; --sky-text: #cf6418; }
-.gr[data-phase='dusk'] { --sky: #a78bfa; --sky-text: #7a5bd9; }
-.gr[data-phase='night'] { --sky: #a9bde6; --sky-text: #5670a8; }
-:root[data-theme='dark'] .gr { --sky-text: var(--sky); }
-:root[data-theme='dark'] .gr[data-phase='day'] { --sky: #ffc53d; }
-
-.gr-top { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.26em; min-width: 0; font-size: clamp(22px, 6.9vw, 32px); line-height: 1.2; letter-spacing: -0.025em; }
-.gr-hello { font-weight: 500; color: var(--sky-text); white-space: nowrap; }
-.gr-hello .gr-m + .gr-m { margin-left: 0.26em; }
-.gr-name { font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.1em; margin-bottom: -0.1em; }
-
-.gr-line { display: flex; gap: 10px; margin: 0; font-size: 16px; line-height: 21px; font-weight: 600; letter-spacing: -0.005em; }
-.gr-line > span { text-wrap: balance; }
-.gr-bar { flex: none; width: 3px; border-radius: 2px; background: var(--sky); transform-origin: 50% 100%; animation: grBar 0.5s var(--ease-out-quint) both; }
-
-/* The mask each word rises out of, and the rise itself. */
-.gr-m { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.12em; margin-bottom: -0.12em; white-space: pre; }
-.gr-r { display: inline-block; animation: grRise 0.7s var(--ease-out-quint) both; }
-.gr-w {
-  --base: color-mix(in srgb, var(--text) 80%, transparent);
-  background: linear-gradient(100deg, var(--base) 38%, var(--sky) 50%, var(--base) 62%) 100% 0 / 300% 100% no-repeat;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: grRise 0.7s var(--ease-out-quint) both, grShine 1s ease-in-out both;
-}
-.gr { --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1); }
-@keyframes grRise { from { transform: translateY(110%); } }
-@keyframes grBar { from { transform: scaleY(0); } }
-@keyframes grShine { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) { .gr-r, .gr-w, .gr-bar { animation: none; } }
+/* The masthead (ui/PageTitle.tsx) on every tab: kicker, big word, the page's button. Today's hello on the kicker line
+   is tinted by the light outside. Right-side buttons share one height, so the word sits the same on every page. */
+.pt-hello { --sky: #b07a00; color: var(--sky); }
+.pt-hello[data-phase='dawn'] { --sky: #d2602d; }
+.pt-hello[data-phase='golden'] { --sky: #cf6418; }
+.pt-hello[data-phase='dusk'] { --sky: #7a5bd9; }
+.pt-hello[data-phase='night'] { --sky: #5670a8; }
+:root[data-theme='dark'] .pt-hello { --sky: #ffc53d; }
+:root[data-theme='dark'] .pt-hello[data-phase='dawn'] { --sky: #ff8f5e; }
+:root[data-theme='dark'] .pt-hello[data-phase='golden'] { --sky: #ff8a3d; }
+:root[data-theme='dark'] .pt-hello[data-phase='dusk'] { --sky: #a78bfa; }
+:root[data-theme='dark'] .pt-hello[data-phase='night'] { --sky: #a9bde6; }
+.pt .wk-nav { margin-bottom: 4px; }
+.pt .wk-nav button:not(.st-avatar) { width: 38px; height: 38px; }
+.pt .wk-nav button.pt-pill { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 15px; border-radius: 999px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.pt .wk-nav button.pt-pill:active { transform: scale(0.96); }
+.pt .wk-nav button.pt-pill.rest { color: var(--text2); }
+.pt .wk-nav .st-avatar { width: 40px; height: 40px; }
+.pt .wf { margin: 4px 0 6px; }
 main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max-width: 640px; width: 100%; margin: 0 auto; }
 .screen { animation: fadeIn 0.28s var(--ease) both; }
 
@@ -520,7 +503,7 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 /* Training / Rest, top left of the hero: the label over the big word. */
 .td-tag { display: flex; flex-direction: column; align-items: flex-start; justify-self: start; align-self: start; gap: 4px; margin: 0; padding: 0; background: none; border-radius: 0; color: var(--text); text-align: left; }
 .td-tag small { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
-.td-tag b { display: flex; font-size: 44px; font-weight: 900; line-height: 1; letter-spacing: -0.035em; text-transform: uppercase; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
+.td-tag b { display: flex; font-size: clamp(40px, 13.4vw, 52px); font-weight: 900; line-height: 1; letter-spacing: -0.035em; text-transform: uppercase; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
 .td-tag b span { display: inline-block; animation: wordDrop 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) both; animation-delay: calc(0.3s + var(--i) * 0.05s); }
 .td-tag.rest b span { color: transparent; -webkit-text-stroke: 1.4px var(--text2); }
 .td-tag:active { transform: scale(0.96); opacity: 1; }
@@ -1225,10 +1208,8 @@ button.meal-unit { color: var(--kcal); }
 
 /* Profile card */
 /* Hero, as on Today, Week and Train but without a kicker: SETTINGS as the big word (the greeting above already says your name), the avatar where they keep their buttons. */
-.st-hero .wk-head.td-tag { align-items: center; grid-template-areas: 'word nav'; }
-.st-hero .wk-nav { margin-bottom: 0; }
-.st-hero .wk-nav .st-avatar { width: 44px; height: 44px; display: block; border-radius: 50%; background: none; }
-.st-avatar { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; animation: pop 0.4s var(--ease) 0.1s both; }
+.st-hero .wk-nav .st-avatar { display: block; border-radius: 50%; background: none; }
+.st-avatar { position: relative; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: none; animation: pop 0.4s var(--ease) 0.1s both; }
 .st-avatar:active .av { transform: scale(0.94); }
 .st-avatar-edit {
   position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
@@ -1898,19 +1879,26 @@ body:has(.pb.editing) .gd { opacity: 0; translate: 0 12px; pointer-events: none;
    button you press at the gym is the dock above the tabs (ui/GymDock.tsx). ===== */
 .tr { --logo-plate: #6b4316; --logo-cell: #fdf0e1; --logo-ch2: #e08a00; --logo-ch1: #f2683f; --fb-ink: #2a1300; }
 :root[data-theme='dark'] .tr { --logo-plate: #f3dcc4; --logo-cell: #231304; --logo-ch2: #f59e0b; --logo-ch1: #f97357; --fb-ink: #2a1300; }
-.tr-hero .wk-head.td-tag { margin-top: 4px; }
-.tr-hero .tr-edit { margin-bottom: 0; }
 /* A little smaller than Today's, so the exercise you're on is in view without scrolling. */
-/* The summary row under the word: lifts left (left) and the next lift (right). Plain text, no dumbbell. */
-.tr-sum { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 14px; }
-.tr-sum-left { display: flex; align-items: baseline; gap: 8px; flex: none; }
-.tr-sum-left b { font-size: 40px; line-height: 0.9; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; color: var(--kcal); }
-.tr-sum-left span { font-size: 15px; font-weight: 600; color: var(--text2); }
-.tr-sum-next { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; text-align: right; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
-.tr-sum-next small { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text2); }
-.tr-sum-next strong { max-width: 100%; margin-top: 2px; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-sum-next span { font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
-button.tr-sum-next:active { opacity: 0.6; }
+/* Word fills: the day's word, outlined, filling with amber from the bottom as lifts get done (Train.tsx Hero). */
+.wf { display: block; flex: none; overflow: visible; }
+.wf-glyphs { font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-weight: 900; letter-spacing: -3.5px; }
+.wf-tank { fill: color-mix(in srgb, var(--text) 5%, transparent); }
+.wf-line { fill: none; stroke: color-mix(in srgb, var(--text) 26%, transparent); stroke-width: 1.6; stroke-linejoin: round; transition: stroke 0.6s ease; }
+.wf.full .wf-line { stroke: var(--logo-ch2); }
+.wf-sheen { opacity: 0; }
+.wf.ready .wf-sheen { animation: wfSheen 1.1s cubic-bezier(0.45, 0, 0.25, 1) 1.2s; }
+@keyframes wfSheen { 0% { opacity: 0; transform: translateX(0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--run)); } }
+@media (prefers-reduced-motion: reduce) { .wf.ready .wf-sheen { animation: none; } }
+.tr-wf-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 22px; }
+.tr-wf-done { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.tr-wf-done b { font-size: 24px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
+.tr-wf-done b small { font-size: 16px; font-weight: 600; color: var(--text2); }
+.tr-wf-done span, .tr-wf-next span { font-size: 13px; font-weight: 500; color: var(--text2); font-variant-numeric: tabular-nums; }
+.tr-wf-next { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; text-align: right; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.tr-wf-next small { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text2); }
+.tr-wf-next strong { max-width: 100%; margin: 5px 0 2px; font-size: 17px; line-height: 1.1; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.tr-wf-next:active { opacity: 0.6; }
 .tr-restday .td-tag { justify-self: start; }
 .tr-restday .td-tag:active { transform: none; }
 .tr-rest-sub { margin: 14px 0 0; font-size: 15px; line-height: 1.4; color: var(--text2); }

@@ -9,6 +9,7 @@ import { defaultDayType, type DaySummary } from '../logic/budget'
 import { useSettings, useWeek } from '../ui/hooks'
 import { Budget } from '../ui/Budget'
 import { useFill, useSwipe } from '../ui/motion'
+import { PageTitle } from '../ui/PageTitle'
 import { FuelBar, type Lift } from '../ui/FuelBar'
 
 interface Props {
@@ -44,23 +45,23 @@ export function Week({ date, today, onDateChange, onOpenDay, onOpenReport }: Pro
       <div key={first} className="wk-body" {...swipe}>
         {/* The hero, as on Today: the week's word, the Fuel Bar (the week's calories, training days as plates), the macros. */}
         <div className="td-hero">
-          {/* Kicker (dates, and a way back when on another week), then the big word with the week arrows beside it. */}
-          <div className="td-tag wk-head">
-            <h1 className="visually-hidden">{word.toLowerCase().replace(/^./, (c) => c.toUpperCase())}</h1>
-            <small className="wk-kick">
-              <span>{formatDay(first, { day: 'numeric', month: 'short' })} – {formatDay(last, { day: 'numeric', month: 'short' })} · {training.length} training, {7 - training.length} rest</span>
-              {!isThisWeek && <button className="td-back" onClick={() => onDateChange(today)}>This week</button>}
-            </small>
-            <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}</b>
-            <div className="wk-nav">
-              <button onClick={() => onDateChange(addDays(first, -7))} aria-label="Previous week">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-              </button>
-              <button onClick={() => onDateChange(addDays(first, 7))} aria-label="Next week">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-              </button>
-            </div>
-          </div>
+          {/* The masthead: dates on the small line (and a way back when on another week), the week's word, the arrows. */}
+          <PageTitle
+            label={word.toLowerCase().replace(/^./, (c) => c.toUpperCase())}
+            kicker={`${formatDay(first, { day: 'numeric', month: 'short' })} – ${formatDay(last, { day: 'numeric', month: 'short' })} · ${training.length} training, ${7 - training.length} rest`}
+            kickerExtra={!isThisWeek && <button className="td-back" onClick={() => onDateChange(today)}>This week</button>}
+            word={word}
+            action={
+              <>
+                <button onClick={() => onDateChange(addDays(first, -7))} aria-label="Previous week">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+                </button>
+                <button onClick={() => onDateChange(addDays(first, 7))} aria-label="Next week">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+                </button>
+              </>
+            }
+          />
           <FuelBar scope="week" unit="training days" day={`week-${first}`} eaten={week.eaten.kcal} target={week.pool.kcal} lifts={lifts} rest={training.length === 0} />
           <Budget compact scope="week" eaten={week.eaten} target={week.pool} />
         </div>

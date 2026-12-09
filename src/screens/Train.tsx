@@ -12,6 +12,9 @@ import { useCountUp, useSwipe } from '../ui/motion'
 import { Stepper } from '../ui/Stepper'
 import { PlateBar } from '../ui/PlateBar'
 import { GymDock } from '../ui/GymDock'
+import { WordFill } from '../ui/WordFill'
+import { PageTitle, titleSize } from '../ui/PageTitle'
+import { LAUNCH_SLOGAN } from '../logic/slogans'
 import { loadRest, storeRest, type Rest } from '../ui/rest'
 import { useSettings } from '../ui/hooks'
 import { haptic } from '../ui/haptic'
@@ -197,7 +200,21 @@ export function Train({ today }: { today: string }) {
 
   return (
     <section className={`td tr${day && !editing ? ' docked' : ''}`}>
-      {/* The week on top, as before: tap a day to change it. */}
+      {/* The masthead, as on every tab: the day's line on the small line, the day's word filling as lifts get done,
+          Edit on the right. Rest days: the word outlined. Then the week strip under it. */}
+      <div className="td-hero tr-title">
+        {day ? (
+          <PageTitle
+            key={dayId}
+            label={`${day.name}: ${list.filter((e) => done.has(e.id)).length} of ${list.length} lifts done`}
+            kicker={LAUNCH_SLOGAN}
+            wordEl={<WordFill word={day.short.toUpperCase()} ratio={list.length ? list.filter((e) => done.has(e.id)).length / list.length : 0} size={Math.min(titleSize(), Math.floor(250 / Math.max(day.short.length, 3) / 0.66))} id={day.id} full={finished || (list.length > 0 && list.every((e) => done.has(e.id)))} />}
+            action={<button className={`pt-pill tr-edit${editing ? ' on' : ''}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Done' : 'Edit'}</button>}
+          />
+        ) : (
+          <PageTitle key="rest" label="Rest day" kicker={LAUNCH_SLOGAN} word="REST" outlined />
+        )}
+      </div>
       <WeekStrip
         wp={wp} ti={ti} trained={trained} todayId={dayId} shuffleKey={shuffleKey} days={days}
         onOpen={(i) => setSheet(i)}
@@ -211,11 +228,9 @@ export function Train({ today }: { today: string }) {
         />
       ) : (
         <div key={dayId} className="tr-body">
-          <Hero
-            day={day} list={list} done={done} finished={finished} editing={editing}
-            next={editing ? undefined : nextEx} onNext={(id) => { haptic(); setDir('next'); setPicked(id) }}
-            onEdit={() => setEditing((v) => !v)}
-          />
+          {!editing && (
+            <Summary list={list} done={done} next={nextEx} onNext={(id) => { haptic(); setDir('next'); setPicked(id) }} />
+          )}
           {editing ? (
             <>
               <ul className="tr-list">
@@ -404,43 +419,25 @@ function OverflowSheet({ names, onSkip, onSelf }: { names: string[]; onSkip: () 
 
 /* ---------- Summary: straight on the page, like Today ---------- */
 
-function Hero({ day, list, done, finished, editing, next, onNext, onEdit }: {
-  day: PlanDay; list: Exercise[]; done: Set<string>; finished: boolean; editing: boolean
-  next?: Exercise; onNext: (id: string) => void; onEdit: () => void
-}) {
+/** Under the week strip: lifts done on the left, the lift after this one on the right (tap it to go there). */
+function Summary({ list, done, next, onNext }: { list: Exercise[]; done: Set<string>; next?: Exercise; onNext: (id: string) => void }) {
   const total = list.length
   const n = list.filter((e) => done.has(e.id)).length
-  const sets = list.reduce((t, e) => t + e.sets, 0)
-  const word = day.short.toUpperCase()
   return (
-    <div className={`td-hero tr-hero${finished ? ' finished' : ''}`}>
-      {/* As on Today and Week: the kicker, the big word (today's workout) with Edit beside it, then the dumbbell. */}
-      <div className="td-tag wk-head">
-        <h1 className="visually-hidden">{day.name}</h1>
-        <small className="wk-kick"><span>{finished ? 'Done' : day.name} · {n} of {total} · {sets} sets</span></small>
-        <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}</b>
-        <div className="wk-nav">
-          <button className={`td-back tr-edit${editing ? ' on' : ''}`} onClick={onEdit}>{editing ? 'Done' : 'Edit'}</button>
-        </div>
+    <div className="tr-wf-row">
+      <div className="tr-wf-done">
+        <b>{n}<small> / {total}</small></b>
+        <span>lifts done</span>
       </div>
-      {/* One slim row: lifts left on the left, the lift after this one on the right (tap it to go there). */}
-      {!editing && (
-        <div className="tr-sum">
-          <div className="tr-sum-left">
-            <b>{total - n === 0 ? total : total - n}</b>
-            <span>{total - n === 0 ? 'lifts done' : `lift${total - n === 1 ? '' : 's'} left`}</span>
-          </div>
-          {next ? (
-            <button className="tr-sum-next" onClick={() => onNext(next.id)}>
-              <small>Next</small>
-              <strong>{next.name}</strong>
-              <span>{fmtWeight(next.weight)} {next.unit} × {next.reps || 'fail'}</span>
-            </button>
-          ) : total - n > 0 ? (
-            <div className="tr-sum-next last"><small>Next</small><strong>Last lift</strong></div>
-          ) : null}
-        </div>
-      )}
+      {next ? (
+        <button className="tr-wf-next" onClick={() => onNext(next.id)}>
+          <small>Next</small>
+          <strong>{next.name}</strong>
+          <span>{fmtWeight(next.weight)} {next.unit} × {next.reps || 'fail'}</span>
+        </button>
+      ) : n < total ? (
+        <div className="tr-wf-next"><small>Next</small><strong>Last lift</strong></div>
+      ) : null}
     </div>
   )
 }
@@ -497,14 +494,6 @@ function DoneCard({ today, dayName, list, finishedAt, weekDone, weekTotal, next 
 function RestCard({ nextName, onTrain }: { nextName?: string; onTrain?: () => void }) {
   return (
     <div className="td-hero tr-hero tr-restday">
-      <div className="td-tag rest">
-        <small>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
-          Rest day
-        </small>
-        <b aria-hidden="true">{[...'REST'].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
-        <h1 className="visually-hidden">Rest day</h1>
-      </div>
       <p className="tr-rest-sub">Recover today. Muscles grow on the days off.</p>
       {nextName && <p className="tr-upnext">Next workout · {nextName}</p>}
       {onTrain && (

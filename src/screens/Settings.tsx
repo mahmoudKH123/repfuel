@@ -20,6 +20,7 @@ import { PlateBar } from '../ui/PlateBar'
 import { Avatar, AvatarSheet } from '../ui/Avatar'
 import type { ThemeMode } from '../ui/theme'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
+import { PageTitle } from '../ui/PageTitle'
 import { haptic } from '../ui/haptic'
 
 type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'look' | 'backup'
@@ -64,7 +65,6 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
 
   return (
     <section className="td st">
-      <h1 className="visually-hidden">Settings</h1>
       <ProfileCard
         name={settings.name || 'Mahmoud'} avatar={settings.avatar} onAvatar={() => setPicking(true)}
       />
@@ -137,21 +137,22 @@ const TITLES: Record<PanelId, string> = { targets: 'Targets', training: 'Trainin
 /* ---------- Profile card ---------- */
 
 function ProfileCard({ name, avatar, onAvatar }: { name: string; avatar?: string; onAvatar: () => void }) {
-  // The big word, and the avatar where Today, Week and Train keep their buttons. No kicker: the greeting sits right above.
-  const word = 'SETTINGS'
+  // The masthead, as on every tab: the name on the small line, the word, and the avatar where the others keep their button.
   return (
     <div className="td-hero st-hero">
-      <div className="td-tag wk-head">
-        <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
-        <div className="wk-nav">
+      <PageTitle
+        label="Settings"
+        kicker={`${name} · Plan, food and app`}
+        word="SETTINGS"
+        action={
           <button className="st-avatar" onClick={onAvatar} aria-label="Edit name and picture">
-            <Avatar value={avatar} name={name} size={44} />
+            <Avatar value={avatar} name={name} size={40} />
             <span className="st-avatar-edit" aria-hidden>
               <svg width="10" height="10" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
             </span>
           </button>
-        </div>
-      </div>
+        }
+      />
     </div>
   )
 }

@@ -6,12 +6,10 @@ import { Report } from './screens/Report'
 import { Settings } from './screens/Settings'
 import { AddFood } from './screens/AddFood'
 import { Train } from './screens/Train'
-import { Greeting } from './ui/Greeting'
 import { useTheme, type ThemeMode } from './ui/theme'
 import { UndoPill } from './ui/UndoPill'
 import { recordUndo } from './db/undo'
 import { IconPlus, IconSettings, IconToday, IconTrain, IconWeek } from './ui/icons'
-import { useSettings } from './ui/hooks'
 import { useTabDrag } from './ui/tabDrag'
 
 type Tab = 'today' | 'week' | 'train' | 'settings'
@@ -43,7 +41,6 @@ export default function App() {
   // Week's report page: opened from the card on Week; any tab change closes it.
   const [report, setReport] = useState(false)
   const [themeMode, setThemeMode] = useTheme()
-  const settings = useSettings()
   const [seenToday, setSeenToday] = useState(today)
   if (seenToday !== today) {
     // Day rolled over while the app was open: jump to the new day.
@@ -104,9 +101,8 @@ export default function App() {
   return (
     <><div className="app">
       <div className="aurora" aria-hidden="true" />
-      <header className="appbar">
-        <Greeting name={settings.name || 'Mahmoud'} />
-      </header>
+      {/* Keeps the pages clear of the status bar; each page's own masthead (ui/PageTitle.tsx) is its title. */}
+      <header className="appbar" />
       <main key={report && tab === 'week' ? 'report' : tab} className="screen">
         {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); window.scrollTo(0, 0) }} />}
         {tab === 'week' && (report
