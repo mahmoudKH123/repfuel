@@ -105,12 +105,6 @@ export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props)
 
   return (
     <section className="td">
-      {date !== today && (
-        <div className="td-other">
-          <span><b>{formatDay(date, { weekday: 'long' })}</b> · {formatDay(date, { day: 'numeric', month: 'long' })}</span>
-          <button className="td-back" onClick={() => onDateChange(today)}>Back to today</button>
-        </div>
-      )}
 
       {remind && (
         <div className="td-report">
@@ -129,31 +123,35 @@ export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props)
         </div>
       )}
 
+      {/* The top, as on Train: the masthead, then the week under it (the day picker stays put while the day
+          changes, so its date bubble can glide to the new day). */}
+      <div className="dayview td-top" {...swipe}>
+        {/* The masthead: the hello on the small line, the day's word, and the Training / Rest switch on the right. */}
+        <PageTitle
+          key={word}
+          label={`${date === today ? `${greetingFor(now.getHours())}, ${name}` : formatDay(date, { weekday: 'long', day: 'numeric', month: 'long' })}. ${training ? `Training day${workout ? `, ${workout.name}` : ''}` : 'Rest day'}`}
+          kicker={date === today
+            ? <><span className="pt-hello" data-phase={skyAt(now).phase}>{greetingFor(now.getHours())}</span>, {name}</>
+            : `${formatDay(date, { weekday: 'long' })} · ${formatDay(date, { day: 'numeric', month: 'long' })}`}
+          kickerExtra={date !== today && <button className="td-back" onClick={() => onDateChange(today)}>Today</button>}
+          word={word}
+          outlined={!training}
+          action={
+            <button className={`pt-pill${training ? '' : ' rest'}`} onClick={toggleType} aria-label={`Switch to ${training ? 'rest' : 'training'} day`}>
+              {training ? (session?.finishedAt ? 'Done' : 'Training') : 'Rest'}
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
+            </button>
+          }
+        />
+        <WeekLine week={week} date={date} today={today} onPick={onDateChange} />
+      </div>
       <div key={`b-${date}`} className={`dayview ${shown.dir}`} {...swipe}>
-        {/* The hero: the workout word, the Fuel Bar (calories in the cell, lifts as plates), then the macros. */}
+        {/* The hero: the Fuel Bar (calories in the cell, lifts as plates), then the macros. */}
         <div className="td-hero">
-          {/* The masthead: the hello on the small line, the day's word, and the Training / Rest switch on the right. */}
-          <PageTitle
-            key={word}
-            label={`${greetingFor(now.getHours())}, ${name}. ${training ? `Training day${workout ? `, ${workout.name}` : ''}` : 'Rest day'}`}
-            kicker={<><span className="pt-hello" data-phase={skyAt(now).phase}>{greetingFor(now.getHours())}</span>, {name}</>}
-            word={word}
-            outlined={!training}
-            action={
-              <button className={`pt-pill${training ? '' : ' rest'}`} onClick={toggleType} aria-label={`Switch to ${training ? 'rest' : 'training'} day`}>
-                {training ? (session?.finishedAt ? 'Done' : 'Training') : 'Rest'}
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
-              </button>
-            }
-          />
           <FuelBar day={date} eaten={day.eaten.kcal} target={day.target.kcal} lifts={lifts} rest={!training} />
           <Budget compact eaten={day.eaten} target={day.target} />
         </div>
         <Water date={date} ml={water?.ml ?? 0} sips={water?.sips.length ?? 0} goal={waterGoalMl(settings, latestKg)} />
-      </div>
-      {/* The day picker stays put while the day changes, so its date bubble can glide to the new day. */}
-      <div className="dayview" {...swipe}>
-        <WeekLine week={week} date={date} today={today} onPick={onDateChange} />
       </div>
       <div key={`l-${date}`} className={`dayview ${shown.dir}`} {...swipe}>
         <div className="td-loghead">

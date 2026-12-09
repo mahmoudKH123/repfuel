@@ -13,7 +13,6 @@ import { DEFAULT_REST, applyWeights, describeChange, fmtClock, fmtWeight } from 
 import { recordUndo, undoable } from '../db/undo'
 import { getPass, setPass } from '../logic/ai'
 import { ACTIVITY, suggestedWaterMl, waterGoalMl } from '../logic/water'
-import { searchByName } from '../logic/search'
 import { useSettings } from '../ui/hooks'
 import { useCountUp } from '../ui/motion'
 import { PlateBar } from '../ui/PlateBar'
@@ -780,7 +779,7 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
         <ExerciseSheet key={open.id} e={open} tone={tone} dayShort={day.short} shared={alsoOn(open.id)} onClose={() => setEditing(null)}
           onRemove={async () => { setEditing(null); await remove(open) }} />
       )}
-      {adding && <AddSheet day={day} tone={tone} exercises={exercises} plan={plan} onClose={() => setAdding(false)} />}
+      {adding && <AddSheet day={day} tone={tone} exercises={exercises} onClose={() => setAdding(false)} />}
     </div>
   )
 }
@@ -892,64 +891,44 @@ function ExerciseSheet({ e, tone, dayShort, shared, onClose, onRemove }: { e: Ex
   )
 }
 
-/** Add exercises: pick one from your other days (keeps its weight), or type a new name and create it. Stays open to add several. */
-function AddSheet({ day, tone, exercises, plan, onClose }: { day: PlanDay; tone: string; exercises: Exercise[]; plan: PlanDay[]; onClose: () => void }) {
-  const [q, setQ] = useState('')
+/** Add an exercise: type the name, set sets, reps and weight, Add. Stays open to add several.
+ *  A name you already have elsewhere reuses that exercise (so it isn't duplicated); one already on this day can't be added twice. */
+function AddSheet({ day, tone, exercises, onClose }: { day: PlanDay; tone: string; exercises: Exercise[]; onClose: () => void }) {
+  const [name, setName] = useState('')
   const [sets, setSets] = useState(3)
   const [reps, setReps] = useState(10)
   const [weight, setWeight] = useState('')
   const [added, setAdded] = useState<{ name: string; at: number } | null>(null)
-  const pool = exercises.filter((e) => !day.exerciseIds.includes(e.id))
-  const shown = q.trim() ? searchByName(pool, q, 30) : [...pool].sort((a, b) => a.name.localeCompare(b.name))
-  const exact = exercises.some((e) => e.name.toLowerCase() === q.trim().toLowerCase())
-  const where = (id: string) => plan.filter((p) => p.exerciseIds.includes(id)).map((p) => p.short).join(', ')
-  const done = (n: string) => { setAdded({ name: n, at: Date.now() }); setQ(''); haptic() }
-  const pick = async (e: Exercise) => { await undoable(`Added ${e.name} to ${day.short}`, () => addExerciseToDay(day.id, e)); done(e.name) }
-  const create = async () => {
-    const n = q.trim()
-    if (!n) return
-    await undoable(`Added ${n} to ${day.short}`, () => addExerciseToDay(day.id, { id: `custom-${Date.now().toString(36)}`, name: n, sets, reps, weight: Number(weight.replace(',', '.')) || 0, unit: 'kg', updatedAt: Date.now() }))
-    setSets(3); setReps(10); setWeight('')
-    done(n)
+  const n = name.trim()
+  const same = exercises.find((e) => e.name.toLowerCase() === n.toLowerCase())
+  const onDay = !!same && day.exerciseIds.includes(same.id)
+  const ok = !!n && !onDay
+  const add = async () => {
+    if (!ok) return
+    const ex: Exercise = same
+      ? { ...same, sets, reps, weight: Number(weight.replace(',', '.')) || same.weight, updatedAt: Date.now() }
+      : { id: `custom-${Date.now().toString(36)}`, name: n, sets, reps, weight: Number(weight.replace(',', '.')) || 0, unit: 'kg', updatedAt: Date.now() }
+    await undoable(`Added ${ex.name} to ${day.short}`, () => addExerciseToDay(day.id, ex))
+    setAdded({ name: ex.name, at: Date.now() }); haptic()
+    setName(''); setSets(3); setReps(10); setWeight('')
   }
   return (
     <Sheet title={`Add to ${day.name}`} tone={tone} onClose={onClose}>
-      <label className="st-sheet-search">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim() && !exact) { e.currentTarget.blur(); create() } }} placeholder="Search or type a new exercise" aria-label="Exercise name" enterKeyHint={q.trim() && !exact ? 'done' : 'search'} autoComplete="off" />
-        {q && <button type="button" onClick={() => setQ('')} aria-label="Clear">×</button>}
-      </label>
-      <p key={added?.at} className={`st-added${added ? ' on' : ''}`} aria-live="polite">{added ? `Added ${added.name} ✓` : ''}</p>
-
-      {q.trim() && !exact && (
-        <div className="st-sheet-new">
-          <p className="st-sheet-label">New exercise</p>
-          <div className="st-big-row">
-            <BigStep label="Sets" value={sets} min={1} onChange={setSets} />
-            <BigStep label="Reps" value={reps} min={0} onChange={setReps} show={(n) => (n ? String(n) : 'fail')} />
-          </div>
-          <BigWeight value={weight} unit="kg" onChange={setWeight} />
-          <button type="button" className="primary st-sheet-go" onClick={create}>Add “{q.trim()}”</button>
+      <form className="st-sheet-form" onSubmit={(ev) => { ev.preventDefault(); void add() }}>
+        <input className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="New exercise" aria-label="New exercise" enterKeyHint="done" autoComplete="off" autoCorrect="off" autoFocus />
+        <p key={onDay ? 'dup' : added?.at} className={`st-added${onDay ? ' on warn' : added ? ' on' : ''}`} aria-live="polite">
+          {onDay ? `${same!.name} is already on ${day.short}` : added ? `Added ${added.name} ✓` : ''}
+        </p>
+        <div className="st-big-row">
+          <BigStep label="Sets" value={sets} min={1} onChange={setSets} />
+          <BigStep label="Reps" value={reps} min={0} onChange={setReps} show={(r) => (r ? String(r) : 'fail')} />
         </div>
-      )}
-
-      {shown.length > 0 && <p className="st-sheet-label">{q.trim() ? 'From your other days' : 'Your other exercises'}</p>}
-      <div className="st-sheet-list">
-        {shown.map((e) => (
-          <button key={e.id} type="button" onClick={() => pick(e)}>
-            <span><b>{e.name}</b><small>{e.sets} × {e.reps || 'fail'} · {fmtWeight(e.weight)} {e.unit}{where(e.id) ? ` · ${where(e.id)}` : ''}</small></span>
-            <i aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></i>
-          </button>
-        ))}
-      </div>
-      {!q.trim() && !pool.length && <p className="st-note">Type a name above to create a new exercise.</p>}
-
-      {/* While a new exercise is being typed, its Add button is the action; Done would cover it. */}
-      {!(q.trim() && !exact) && (
-        <div className="wd-actions one">
-          <button type="button" className="primary" onClick={onClose}>Done</button>
+        <BigWeight value={weight} unit={same?.unit ?? 'kg'} onChange={setWeight} />
+        <div className="wd-actions">
+          <button type="button" onClick={onClose}>Done</button>
+          <button type="submit" className="primary" disabled={!ok}>Add</button>
         </div>
-      )}
+      </form>
     </Sheet>
   )
 }
