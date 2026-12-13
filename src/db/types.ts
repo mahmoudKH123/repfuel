@@ -113,6 +113,8 @@ export interface Exercise {
   next?: Attempt
   /** Rest between sets for this lift, in seconds; unset = the default from Settings. */
   restSec?: number
+  /** No weight known yet (a new lift): shown empty until you set one at the gym. Cleared on the first weight saved. */
+  noWeight?: boolean
   updatedAt: number
 }
 
@@ -122,6 +124,10 @@ export interface PlanDay {
   short: string
   order: number
   exerciseIds: string[]
+  /** Sets x reps for each lift on this day (a lift shared by two days can differ per day). Unset = the lift's own. */
+  targets?: Record<string, { sets: number; reps: number }>
+  /** Pairs done as a superset on this day: A then B with no rest, rest after B. */
+  supersets?: [string, string][]
 }
 
 /** One row per calendar day you opened a workout on. */

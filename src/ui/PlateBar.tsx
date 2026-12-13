@@ -26,7 +26,7 @@ const HINT = 'rf-plate-hint'
  * − and + step the weight (hold to run), the plate chips add a plate, tapping the bar takes the nearest one off, and the
  * plates slide on and off as the number rolls. Nothing is saved until you tap Save; × puts it back.
  */
-export function PlateBar({ weight, unit, label, onCommit, autoEdit = false, onClose }: {
+export function PlateBar({ weight, unit, label, onCommit, autoEdit = false, onClose, empty = false }: {
   weight: number
   unit: WeightUnit
   label: string
@@ -35,6 +35,8 @@ export function PlateBar({ weight, unit, label, onCommit, autoEdit = false, onCl
   autoEdit?: boolean
   /** Called after Save or ×. */
   onClose?: () => void
+  /** No weight set yet: shows a dash and "Tap to set the weight" instead of 0. */
+  empty?: boolean
 }) {
   const values = PLATES[unit]
   const looks = LOOK[unit]
@@ -187,7 +189,7 @@ export function PlateBar({ weight, unit, label, onCommit, autoEdit = false, onCl
             onClick={(e) => { if (e.detail === 0) nudge(-STEP[unit]) }} aria-label={`${fmtWeight(STEP[unit])} ${unit} less`}>{minus}</button>
         )}
         <button type="button" className="pb-num" onClick={open} aria-label={editing ? `${label}: ${fmtWeight(sum)} ${unit}` : `${label}: ${fmtWeight(sum)} ${unit}. Change`}>
-          <span key={sum} className={`pb-n ${dir}`}>{fmtWeight(sum)}</span>
+          {empty && !editing ? <span className="pb-n pb-empty">—</span> : <span key={sum} className={`pb-n ${dir}`}>{fmtWeight(sum)}</span>}
           <small>{unit}</small>
         </button>
         {editing && (
@@ -227,7 +229,7 @@ export function PlateBar({ weight, unit, label, onCommit, autoEdit = false, onCl
             </button>
           </div>
         </div>
-      ) : hint ? <p className="pb-hint">Tap the weight to change it</p> : null}
+      ) : empty ? <p className="pb-hint">No weight yet · tap to set it</p> : hint ? <p className="pb-hint">Tap the weight to change it</p> : null}
     </div>
   )
 }

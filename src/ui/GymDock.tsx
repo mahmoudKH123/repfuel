@@ -10,7 +10,7 @@ import type { Rest } from './rest'
  * Resting: the same button shows the countdown, draining as it goes, with +15 beside it; tap it when your next set is
  * done (that ends the rest and starts the next one). When the rest runs out the button pulses "Go" with a buzz.
  */
-export function GymDock({ label, sub, rest, onLog, onRest, onRestEnd }: {
+export function GymDock({ label, sub, rest, onLog, onRest, onRestEnd, flash = null, onFlashEnd }: {
   /** What a tap logs, e.g. "Set 2 of 3" or "Bench press". */
   label: string
   /** Small line under it when ready, e.g. "25 kg × 10". */
@@ -19,6 +19,9 @@ export function GymDock({ label, sub, rest, onLog, onRest, onRestEnd }: {
   onLog: () => void
   onRest: (r: Rest) => void
   onRestEnd: () => void
+  /** Superset: the other lift to go straight to, no rest. Shown in green for a moment, then the normal button. */
+  flash?: string | null
+  onFlashEnd?: () => void
 }) {
   const [now, setNow] = useState(() => Date.now())
   const [go, setGo] = useState(false)
@@ -47,6 +50,13 @@ export function GymDock({ label, sub, rest, onLog, onRest, onRestEnd }: {
     return () => window.clearTimeout(t)
   }, [go])
 
+  useEffect(() => {
+    if (!flash) return
+    const t = window.setTimeout(() => onFlashEnd?.(), 2200)
+    return () => window.clearTimeout(t)
+  }, [flash]) // eslint-disable-line react-hooks/exhaustive-deps
+  const norest = !!flash && !resting
+
   const add = () => {
     if (!rest) return
     haptic()
@@ -56,13 +66,18 @@ export function GymDock({ label, sub, rest, onLog, onRest, onRestEnd }: {
   const share = resting && rest!.total > 0 ? left / rest!.total : 0
 
   return createPortal(
-    <div className={`gd${resting ? ' resting' : ''}${go ? ' go' : ''}`}>
+    <div className={`gd${resting ? ' resting' : ''}${go ? ' go' : ''}${norest ? ' norest' : ''}`}>
       <button className="gd-main" onClick={() => { haptic(); setGo(false); onLog() }} aria-label={resting ? `Resting, ${fmtClock(left)} left. Tap when ${label} is done` : `${label} done`}>
         <i className="gd-fill" style={{ transform: `scaleX(${share})` }} aria-hidden="true" />
         {resting ? (
           <span className="gd-text">
             <b className="gd-clock" key={left <= 5 ? left : 'n'}>{fmtClock(left)}</b>
             <small>Rest · then {label}</small>
+          </span>
+        ) : norest ? (
+          <span className="gd-text" key="norest">
+            <b>No rest · go</b>
+            <small>{flash}</small>
           </span>
         ) : (
           <span className="gd-text">

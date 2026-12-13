@@ -60,3 +60,42 @@ describe('database', () => {
     expect(() => parseBackup('nope')).toThrow(/isn't a RepFuel backup/)
   })
 })
+
+describe('final split', () => {
+  it('keeps weights of lifts already in the app, renames, and starts new lifts with no weight', async () => {
+    await ensureSeeded(database)
+    const arms = await database.plan.get('arms')
+    expect(arms?.name).toBe('Shoulders & Arms')
+    expect(arms?.supersets).toEqual([['ez-overhead', 'ez-curl']])
+    expect(arms?.targets?.['lateral-raise']).toEqual({ sets: 4, reps: 12 })
+    expect((await database.plan.get('pull'))?.targets?.['lateral-raise']).toEqual({ sets: 3, reps: 12 })
+    const legs = await database.plan.get('legs')
+    expect(legs?.supersets).toEqual([['adductor', 'abductor']])
+    // Same exercise, new name: weight kept.
+    const add = await database.exercises.get('adductor')
+    expect([add?.name, add?.weight, add?.noWeight]).toEqual(['Hip Adduction Machine', 44, undefined])
+    expect((await database.exercises.get('bicep-curl'))?.name).toBe('Machine Bicep Curl')
+    // New lift: empty weight.
+    const curl = await database.exercises.get('ez-curl')
+    expect([curl?.weight, curl?.noWeight]).toEqual([0, true])
+    // Old lift no longer on a day is still saved.
+    expect(await database.exercises.get('incline-smith')).toBeTruthy()
+    expect((await database.plan.get('push'))?.exerciseIds).not.toContain('incline-smith')
+  })
+
+  it('runs once: later edits stay', async () => {
+    await ensureSeeded(database)
+    await database.plan.update('arms', { supersets: [] })
+    await ensureSeeded(database)
+    expect((await database.plan.get('arms'))?.supersets).toEqual([])
+  })
+
+  it('reuses a lift you added yourself with the same name', async () => {
+    await database.exercises.put({ id: 'custom-x', name: 'ez bar curl', sets: 3, reps: 10, weight: 22.5, unit: 'kg', updatedAt: 0 })
+    await ensureSeeded(database)
+    const arms = await database.plan.get('arms')
+    expect(arms?.exerciseIds).toContain('custom-x')
+    expect(arms?.supersets).toEqual([['ez-overhead', 'custom-x']])
+    expect((await database.exercises.get('custom-x'))?.weight).toBe(22.5)
+  })
+})

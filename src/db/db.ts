@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { DayOverride, Entry, Exercise, Food, PlanDay, SettingRow, TrainSession, WaterLog, WeekPlan, WeeklyReport, WeightLog } from './types'
-import { SEED_EXERCISES, SEED_PLAN } from './workoutSeed'
+import { FINAL_DAYS, FINAL_LIFTS, SEED_EXERCISES, SEED_PLAN, sameName } from './workoutSeed'
 import { REMOVED_SEED_KEYS, SEED_FOODS, SEED_VERSION } from './seedFoods'
 import { DEFAULT_SETTINGS } from './defaults'
 import { undoMiddleware } from './undo'
@@ -54,6 +54,7 @@ export const db = new RepFuelDB()
  */
 export async function ensureSeeded(database: RepFuelDB = db): Promise<void> {
   await ensureWorkoutSeeded(database)
+  await applyFinalSplit(database)
   await database.transaction('rw', database.foods, database.settings, database.meta, async () => {
     const seeded = (await database.meta.get('seedVersion'))?.value ?? 0
     if (!(await database.settings.get('settings'))) {
@@ -94,5 +95,51 @@ export async function ensureWorkoutSeeded(database: RepFuelDB = db): Promise<voi
       await database.plan.bulkPut(SEED_PLAN)
     }
     await database.meta.put({ key: 'workoutSeed', value: 1 })
+  })
+}
+
+/**
+ * Moves the plan to the final split once (13/12/2026). Lifts that are already in the app keep their id, weight and
+ * progress (renamed where the name changed); new lifts start with no weight. Each day gets its sets x reps and its
+ * supersets. Lifts no longer on any day stay saved. Runs again only on a plan without per-day targets (e.g. reseeded).
+ */
+export async function applyFinalSplit(database: RepFuelDB = db): Promise<void> {
+  await database.transaction('rw', database.exercises, database.plan, async () => {
+    const days = await database.plan.toArray()
+    if (days.some((d) => d.targets)) return
+    const all = await database.exercises.toArray()
+    try {
+      // A copy of the plan as it was, in case anything needs to be put back by hand.
+      localStorage.setItem('rf-plan-before-final', JSON.stringify({ at: new Date().toISOString(), days, exercises: all }))
+    } catch { /* no storage (tests): fine */ }
+    const now = Date.now()
+    const first = new Map<string, { sets: number; reps: number }>()
+    for (const d of FINAL_DAYS) for (const [id, sets, reps] of d.lifts) if (!first.has(id)) first.set(id, { sets, reps })
+    const real = new Map<string, string>()
+    const taken = new Set<string>()
+    for (const l of FINAL_LIFTS) {
+      const found = all.find((e) => e.id === l.id && !taken.has(e.id))
+        ?? all.find((e) => !taken.has(e.id) && [l.name, ...(l.from ?? [])].some((n) => sameName(e.name, n)))
+      const t = first.get(l.id)!
+      if (found) {
+        taken.add(found.id)
+        real.set(l.id, found.id)
+        const row = { ...found, name: l.name, sets: t.sets, reps: t.reps, updatedAt: now }
+        if (!(row.weight > 0)) row.noWeight = true
+        await database.exercises.put(row)
+      } else {
+        real.set(l.id, l.id)
+        await database.exercises.put({ id: l.id, name: l.name, sets: t.sets, reps: t.reps, weight: 0, unit: 'kg', noWeight: true, updatedAt: now })
+      }
+    }
+    for (const d of FINAL_DAYS) {
+      const was = days.find((x) => x.id === d.id)
+      const ids = d.lifts.map(([id]) => real.get(id)!)
+      await database.plan.put({
+        id: d.id, name: d.name, short: was?.short ?? d.short, order: was?.order ?? d.order, exerciseIds: ids,
+        targets: Object.fromEntries(d.lifts.map(([id, sets, reps]) => [real.get(id)!, { sets, reps }])),
+        supersets: (d.supersets ?? []).map(([a, b]) => [real.get(a)!, real.get(b)!] as [string, string]),
+      })
+    }
   })
 }

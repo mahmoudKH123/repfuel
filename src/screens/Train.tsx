@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { Exercise, PlanDay, WeekPlan, WeightUnit } from '../db/types'
-import { addExerciseToDay, ensureWeek, getSettings, removeExerciseFromDay, saveExercise, saveWeek, setSetsDone, toggleExerciseDone } from '../db/repo'
+import { addExerciseToDay, ensureWeek, getSettings, removeExerciseFromDay, saveExercise, saveWeek, setSetsDone, setSuperset, toggleExerciseDone } from '../db/repo'
+import { dayList, groupsOf, nextStep, supersetSteps, type DayExercise } from '../logic/plan'
 import { addDays } from '../logic/dates'
 import { applyWeights, cancelAttempt, describeChange, fmtWeight, recordAttempt, restFor, startAttempt, tapSet, volumeKg } from '../logic/train'
 import { undoable } from '../db/undo'
@@ -47,6 +48,8 @@ export function Train({ today }: { today: string }) {
   const [rest, setRestState] = useState<Rest | null>(loadRest)
   const setRest = useCallback((r: Rest | null) => { storeRest(r); setRestState(r) }, [])
   const endRest = useCallback(() => setRest(null), [setRest])
+  // Superset: A just done, straight on to B (the dock says so for a moment instead of starting a rest).
+  const [flash, setFlash] = useState<string | null>(null)
 
   useEffect(() => { ensureWeek(week, today) }, [week, today])
   useEffect(() => {
@@ -98,7 +101,11 @@ export function Train({ today }: { today: string }) {
   const day = days.get(dayId)
   const session = todaySession?.dayId === dayId ? todaySession : undefined
   const done = new Set(session?.done ?? [])
-  const list = (day?.exerciseIds ?? []).map((id) => byId.get(id)).filter((e): e is Exercise => !!e)
+  const list = dayList(day, byId)
+  // The day in workout order: single lifts and superset pairs [A, B].
+  const groups = groupsOf(day, list)
+  const groupOf = (id: string) => groups.find((g) => g.some((e) => e.id === id))
+  const groupDone = (g: DayExercise[]) => g.every((e) => done.has(e.id))
   const nextIdx = wp.days.findIndex((d, i) => i > ti && d !== 'rest')
   const upNext = nextIdx >= 0 ? `${WEEKDAYS[nextIdx]} · ${nameOf(wp.days[nextIdx])}` : undefined
 
@@ -119,12 +126,29 @@ export function Train({ today }: { today: string }) {
     const label = n > was ? `${e.name} set ${n} of ${e.sets} done` : `${e.name} back to ${n} of ${e.sets} sets`
     const justFinished = await undoable(label, () => setSetsDone(today, dayId, e.id, n, e.sets, list.map((x) => x.id)),
       { onUndo: backTo(e.id, rest) })
-    if (justFinished) { setRest(null); setCelebrate(true); return }
+    if (justFinished) { setRest(null); setFlash(null); setCelebrate(true); return }
     if (n <= was) return
-    if (n >= e.sets) moveOn(e.id)
-    const i = list.indexOf(e)
-    const after = list.slice(i + 1).concat(list.slice(0, i)).find((x) => !done.has(x.id) && x.id !== e.id)
-    const next = n < e.sets ? `${e.name} · set ${n + 1} of ${e.sets}` : after ? after.name : 'Last sets'
+    const g = groupOf(e.id) ?? [e]
+    const after = () => {
+      const i = groups.indexOf(g)
+      return groups.slice(i + 1).concat(groups.slice(0, i)).find((x) => x !== g && !groupDone(x))?.[0]
+    }
+    let next: string
+    if (g.length > 1) {
+      // Superset: straight on to the other lift in the same round (no rest); rest once the round is done.
+      const nx = nextStep(g, (x) => (x.id === e.id ? n : setsOf(x)))
+      if (nx && nx.e.id !== e.id && nx.round === n - 1) {
+        setRest(null)
+        setFlash(nx.e.name)
+        return
+      }
+      if (!nx) moveOn(g.map((x) => x.id))
+      next = nx ? `${'AB'[g.indexOf(nx.e)]}${nx.round + 1} · ${nx.e.name}` : after()?.name ?? 'Last sets'
+    } else {
+      if (n >= e.sets) moveOn([e.id])
+      next = n < e.sets ? `${e.name} · set ${n + 1} of ${e.sets}` : after()?.name ?? 'Last sets'
+    }
+    setFlash(null)
     const total = restFor(e, settings?.restSec)
     setRest({ endsAt: Date.now() + total * 1000, total, next })
   }
@@ -133,11 +157,11 @@ export function Train({ today }: { today: string }) {
     const was = done.has(e.id)
     const justFinished = await undoable(`${was ? 'Unticked' : 'Ticked'} ${e.name}`,
       () => setSetsDone(today, dayId, e.id, was ? 0 : e.sets, e.sets, list.map((x) => x.id)), { onUndo: backTo(e.id, rest) })
-    if (justFinished) { setRest(null); setCelebrate(true) } else if (!was) moveOn(e.id)
+    if (justFinished) { setRest(null); setCelebrate(true) } else if (!was && groupOf(e.id)?.every((x) => x.id === e.id || done.has(x.id))) moveOn(groupOf(e.id)!.map((x) => x.id))
   }
-  const tick = (e: Exercise) => (tracking ? checkAll(e) : toggle(e.id).then(() => { if (!done.has(e.id)) moveOn(e.id) }))
+  const tick = (e: Exercise) => (tracking ? checkAll(e) : toggle(e.id).then(() => { if (!done.has(e.id) && groupOf(e.id)?.every((x) => x.id === e.id || done.has(x.id))) moveOn(groupOf(e.id)!.map((x) => x.id)) }))
   /** The finished exercise leaves the Now card after its check has played; the next open one slides in. */
-  const moveOn = (id: string) => window.setTimeout(() => { setDir('next'); setPicked((p) => (p === id || p === null ? null : p)) }, 650)
+  const moveOn = (ids: string[]) => window.setTimeout(() => { setDir('next'); setPicked((p) => (p === null || ids.includes(p) ? null : p)) }, 650)
   const pick = (id: string) => {
     setDir('next')
     setPicked(id)
@@ -173,30 +197,39 @@ export function Train({ today }: { today: string }) {
     setShuffleKey((k) => k + 1)
   }
 
-  const current = (picked ? list.find((e) => e.id === picked) : undefined) ?? list.find((e) => !done.has(e.id))
+  // The Now card shows one group: a single lift, or a superset pair.
+  const currentGroup = (picked ? groupOf(picked) : undefined) ?? groups.find((g) => !groupDone(g))
+  const current = currentGroup?.[0]
+  const ringFrom = (d: 1 | -1) => {
+    if (!currentGroup) return []
+    const i = groups.indexOf(currentGroup), n = groups.length
+    return Array.from({ length: n - 1 }, (_, k) => groups[(i + d * (k + 1) + n * 2) % n])
+  }
   /** Swipe the exercise (or tap its arrows): the next one still to do that way round, else simply the neighbour. */
   const step = (d: 1 | -1) => {
-    if (!current) return
-    const i = list.indexOf(current), n = list.length
-    const ring = Array.from({ length: n - 1 }, (_, k) => list[(i + d * (k + 1) + n * 2) % n])
-    const to = ring.find((e) => !done.has(e.id)) ?? ring[0]
-    if (to) { haptic(); setDir(d === 1 ? 'next' : 'prev'); setPicked(to.id) }
+    const ring = ringFrom(d)
+    const to = ring.find((g) => !groupDone(g)) ?? ring[0]
+    if (to) { haptic(); setDir(d === 1 ? 'next' : 'prev'); setPicked(to[0].id) }
   }
   const finished = !!session?.finishedAt
   /** Up next, like a to-do list: lifts still to do first, starting with the one after this one (so the top row is
    *  "Next"), then the ones you've crossed off at the bottom, in workout order. */
-  const upOrder = (() => {
-    if (!current) return list
-    const i = list.indexOf(current), n = list.length
-    const ring = Array.from({ length: n - 1 }, (_, k) => list[(i + k + 1) % n])
-    return [...ring.filter((e) => !done.has(e.id)), ...list.filter((e) => e.id !== current.id && done.has(e.id))]
+  const upGroups = (() => {
+    if (!currentGroup) return groups
+    const ring = ringFrom(1)
+    return [...ring.filter((g) => !groupDone(g)), ...groups.filter((g) => g !== currentGroup && groupDone(g))]
   })()
   /** The lift after the one you're on: the next still to do going forward (what the › arrow would pick). */
-  const nextEx = (() => {
-    if (!current) return undefined
-    const i = list.indexOf(current), n = list.length
-    return Array.from({ length: n - 1 }, (_, k) => list[(i + k + 1) % n]).find((e) => !done.has(e.id))
-  })()
+  const nextEx = ringFrom(1).find((g) => !groupDone(g))?.[0]
+  /** Superset on the Now card: the set the dock logs next. */
+  const ssNext = currentGroup && currentGroup.length > 1 ? nextStep(currentGroup, setsOf) : null
+  /** Hold a lift in Up next and drop it on another: the two become a superset (the one dropped on goes first). */
+  const pair = (target: string, dragged: string) => {
+    const a = byId.get(target), b = byId.get(dragged)
+    if (!day || !a || !b) return
+    haptic()
+    undoable(`Superset · ${a.name} + ${b.name}`, () => setSuperset(day.id, target, dragged))
+  }
 
   return (
     <section className={`td tr${day && !editing ? ' docked' : ''}`}>
@@ -242,12 +275,19 @@ export function Train({ today }: { today: string }) {
             </>
           ) : (
             <>
-              {current ? (
+              {currentGroup && currentGroup.length > 1 ? (
+                <SupersetCard
+                  key={currentGroup.map((e) => e.id).join('+')} group={currentGroup} pos={groups.indexOf(currentGroup) + 1} total={groups.length}
+                  done={groupDone(currentGroup)} dir={dir} setsOf={tracking ? setsOf : null}
+                  onDot={(e, k) => tapDot(e, k)}
+                  onPrev={groups.length > 1 ? () => step(-1) : undefined} onNext={groups.length > 1 ? () => step(1) : undefined}
+                />
+              ) : current ? (
                 <NowCard
-                  key={current.id} e={current} pos={list.indexOf(current) + 1} total={list.length} done={done.has(current.id)} dir={dir}
+                  key={current.id} e={current} pos={groups.indexOf(currentGroup!) + 1} total={groups.length} done={done.has(current.id)} dir={dir}
                   setsDone={tracking ? setsOf(current) : null}
                   onDot={(k) => tapDot(current, k)}
-                  onPrev={list.length > 1 ? () => step(-1) : undefined} onNext={list.length > 1 ? () => step(1) : undefined}
+                  onPrev={groups.length > 1 ? () => step(-1) : undefined} onNext={groups.length > 1 ? () => step(1) : undefined}
                 />
               ) : (
                 <DoneCard
@@ -258,14 +298,12 @@ export function Train({ today }: { today: string }) {
               {list.length > 1 && (
                 <div className="td-loghead tr-head2"><h2>{current ? 'Up next' : 'Workout'}</h2></div>
               )}
-              <ul className="tr-rows">
-                {upOrder.map((e, i) => (
-                  <Row
-                    key={e.id} e={e} index={i} done={done.has(e.id)} setsDone={tracking ? setsOf(e) : null}
-                    onTick={() => (tracking ? checkAll(e) : toggle(e.id))} onPick={() => pick(e.id)}
-                  />
-                ))}
-              </ul>
+              <UpNext groups={upGroups} onPair={pair} render={(e, i, ss) => (
+                <Row
+                  key={e.id} e={e} index={i} done={done.has(e.id)} setsDone={tracking ? setsOf(e) : null} ss={ss}
+                  onTick={() => (tracking ? checkAll(e) : toggle(e.id))} onPick={() => pick(e.id)}
+                />
+              )} />
               <div className="tr-foot">
                 {upNext && <span>Next workout · {upNext}</span>}
                 {!trainedToday && (
@@ -275,15 +313,20 @@ export function Train({ today }: { today: string }) {
                   </button>
                 )}
               </div>
-              {current && !celebrate && (
-                <GymDock
-                  label={tracking ? `Set ${Math.min(setsOf(current) + 1, current.sets)} of ${current.sets}` : current.name}
-                  sub={`${current.name} · ${fmtWeight(current.weight)} ${current.unit} × ${current.reps || 'fail'}`}
-                  rest={tracking ? rest : null}
-                  onLog={() => (tracking ? tapDot(current, setsOf(current)) : tick(current))}
-                  onRest={setRest} onRestEnd={endRest}
-                />
-              )}
+              {current && !celebrate && (() => {
+                // A superset logs its sets in order (A1 B1 A2 ...); a single lift just its next set.
+                const e = ssNext?.e ?? (currentGroup!.length > 1 && !tracking ? currentGroup!.find((x) => !done.has(x.id)) ?? current : current)
+                const tag = currentGroup!.length > 1 ? `${'AB'[currentGroup!.indexOf(e)]} · ` : ''
+                return (
+                  <GymDock
+                    label={tracking ? `Set ${ssNext ? ssNext.round + 1 : Math.min(setsOf(e) + 1, e.sets)} of ${e.sets}` : e.name}
+                    sub={`${tag}${e.name} · ${liftLine(e)}`}
+                    rest={tracking ? rest : null} flash={tracking ? flash : null}
+                    onLog={() => (tracking ? tapDot(e, setsOf(e)) : tick(e))}
+                    onRest={setRest} onRestEnd={endRest} onFlashEnd={() => setFlash(null)}
+                  />
+                )
+              })()}
             </>
           )}
         </div>
@@ -433,7 +476,7 @@ function Summary({ list, done, next, onNext }: { list: Exercise[]; done: Set<str
         <button className="tr-wf-next" onClick={() => onNext(next.id)}>
           <small>Next</small>
           <strong>{next.name}</strong>
-          <span>{fmtWeight(next.weight)} {next.unit} × {next.reps || 'fail'}</span>
+          <span>{liftLine(next)}</span>
         </button>
       ) : n < total ? (
         <div className="tr-wf-next"><small>Next</small><strong>Last lift</strong></div>
@@ -511,8 +554,14 @@ function RestCard({ nextName, onTrain }: { nextName?: string; onTrain?: () => vo
 /* ---------- One exercise ---------- */
 
 function weightText(e: Exercise) {
+  if (e.noWeight) return 'No weight yet'
   const w = e.dropWeight ? `${fmtWeight(e.weight)} → ${fmtWeight(e.dropWeight)}` : fmtWeight(e.weight)
   return `${w} ${e.unit}`
+}
+
+/** "25 kg × 12", or "No weight yet × 12" for a new lift. */
+function liftLine(e: Exercise) {
+  return `${e.noWeight ? 'No weight yet' : `${fmtWeight(e.weight)} ${e.unit}`} × ${e.reps || 'fail'}`
 }
 
 /** Edit mode: remove from the day, or open the full form. */
@@ -567,7 +616,7 @@ function NowCard({ e, pos, total, done, dir, setsDone, onDot, onPrev, onNext }: 
         {onNext && <button className="tr-step" onClick={onNext} aria-label="Next exercise"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>}
       </div>
       <h2 className="tr-now-name">{e.name}</h2>
-      <PlateBar key={e.unit} weight={e.weight} unit={e.unit} label={`${e.name} weight`} onCommit={quickWeight} />
+      <PlateBar key={e.unit} weight={e.weight} unit={e.unit} label={`${e.name} weight`} onCommit={quickWeight} empty={e.noWeight} />
       {e.dropWeight ? <p className="tr-now-drop">then drop to {fmtWeight(e.dropWeight)} {e.unit}</p> : null}
       <div className="tr-now-sr">
         <Stepper value={e.sets} step={1} min={1} max={12} label={`${e.name} sets`} unit="sets" onCommit={(n) => quick({ sets: n })} />
@@ -596,21 +645,202 @@ function NowCard({ e, pos, total, done, dir, setsDone, onDot, onPrev, onNext }: 
 }
 
 /** One line per other exercise: tick it, or tap it to make it the Now card. */
-function Row({ e, index, done, setsDone, onTick, onPick }: {
-  e: Exercise; index: number; done: boolean; setsDone: number | null; onTick: () => void; onPick: () => void
+function Row({ e, index, done, setsDone, ss, onTick, onPick }: {
+  e: Exercise; index: number; done: boolean; setsDone: number | null
+  /** In a superset: 'A' (done first) or 'B'. */
+  ss?: 'A' | 'B'
+  onTick: () => void; onPick: () => void
 }) {
   const part = setsDone !== null && !done && setsDone > 0
   return (
-    <li className={`tr-row${done ? ' done' : ''}`} style={{ animationDelay: `${120 + index * 35}ms` }}>
+    <li className={`tr-row${done ? ' done' : ''}${ss ? ` ss ss-${ss.toLowerCase()}` : ''}`} data-id={e.id} style={{ animationDelay: `${120 + index * 35}ms` }}>
       <button className={`tr-check${done ? ' on' : ''}`} onClick={() => { haptic(); onTick() }} aria-pressed={done} aria-label={`${e.name} ${done ? 'done' : 'not done'}`}>
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       </button>
       <button className="tr-row-main" onClick={onPick}>
-        <strong>{e.name}</strong>
+        <strong>{ss && <em className="tr-ss-l">{ss}</em>}{e.name}</strong>
         <span>{part ? `${setsDone} of ${e.sets} sets` : `${e.sets} × ${e.reps || 'fail'}`}</span>
       </button>
-      <span className="tr-row-w">{fmtWeight(e.weight)}<small>{e.unit}</small></span>
+      {e.noWeight ? <span className="tr-row-w empty">—</span> : <span className="tr-row-w">{fmtWeight(e.weight)}<small>{e.unit}</small></span>}
     </li>
+  )
+}
+
+/* ---------- Superset: two lifts on one card ---------- */
+
+/**
+ * A superset on the Now card: the two lifts joined by a line (A then B), the lift you're on as a card that flips to
+ * the other one after each set (once, only when the lift changes), and the sets as rounds: A1 B1 · A2 B2 · A3 B3.
+ */
+function SupersetCard({ group, pos, total, done, dir, setsOf, onDot, onPrev, onNext }: {
+  group: DayExercise[]; pos: number; total: number; done: boolean; dir: 'next' | 'prev'
+  /** Sets ticked per lift (set tracking on), or null when it's off. */
+  setsOf: ((e: Exercise) => number) | null
+  onDot: (e: Exercise, k: number) => void; onPrev?: () => void; onNext?: () => void
+}) {
+  const swipe = useSwipe(() => onNext?.(), () => onPrev?.())
+  const steps = supersetSteps(group)
+  const nx = setsOf ? nextStep(group, setsOf) : null
+  const rounds = Math.max(...group.map((e) => e.sets))
+  const on = nx?.e ?? group[0]
+  const side = done ? 0 : group.indexOf(on)
+  const round = nx ? nx.round + 1 : rounds
+  const then = (e: Exercise) => {
+    if (done) return 'Superset done'
+    if (!nx || e.id !== nx.e.id) return null
+    const after = steps[nx.index + 1]
+    if (!after) return 'Last set of the superset'
+    const other = group.find((x) => x.id === after.id)!
+    return after.round === nx.round ? <>Then <strong>{other.name}</strong>, no rest</> : <>Then rest, round {after.round + 1} next</>
+  }
+  const face = (e: DayExercise, k: number) => <SupersetFace key={e.id} e={e} letter={'AB'[k]} back={k === 1} round={round} then={then(e)} />
+
+  return (
+    <div className={`tr-ex tr-now tr-ss from-${dir}${done ? ' done' : ''}`} {...swipe}>
+      <div className="tr-now-head">
+        {onPrev && <button className="tr-step" onClick={onPrev} aria-label="Previous exercise"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
+        <span className="tr-now-tag">{done ? 'Done' : 'Superset'} · <span className="tr-ss-round">{done ? `${pos} of ${total}` : `round ${round} of ${rounds}`}</span></span>
+        {onNext && <button className="tr-step" onClick={onNext} aria-label="Next exercise"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>}
+      </div>
+      <div className="tr-ss-pair">
+        {group.map((e, k) => (
+          <div key={e.id} className={`tr-ss-pl${!done && k === side ? ' on' : ''}`}>
+            <span className="tr-ss-lt">{'AB'[k]}</span>
+            <span className="tr-ss-nm">{e.name}</span>
+            <span className="tr-ss-mt">{e.noWeight ? '—' : `${fmtWeight(e.weight)} ${e.unit}`}</span>
+          </div>
+        ))}
+      </div>
+      <div className="tr-ss-stage">
+        <div className={`tr-ss-flip${side === 1 ? ' b' : ''}`}>{group.map(face)}</div>
+      </div>
+      {setsOf && (
+        <div className="tr-ss-rounds" role="group" aria-label="Superset sets">
+          {Array.from({ length: rounds }, (_, r) => {
+            const inR = steps.filter((x) => x.round === r)
+            const full = inR.every((x) => setsOf(group.find((e) => e.id === x.id)!) > r)
+            return (
+              <span key={r} className={`tr-ss-rnd${full ? ' full' : ''}`}>
+                {inR.map((x) => {
+                  const e = group.find((g) => g.id === x.id)!, k = group.indexOf(e)
+                  const isOn = setsOf(e) > r, isNext = nx?.e.id === e.id && nx.round === r
+                  return (
+                    <button
+                      key={x.id} className={`tr-set${isOn ? ' on' : ''}${isNext ? ' next' : ''}`} onClick={() => onDot(e, r)}
+                      aria-pressed={isOn} aria-label={`${e.name} set ${r + 1} ${isOn ? 'done' : 'not done'}`}
+                    >
+                      {isOn ? <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : `${'AB'[k]}${r + 1}`}
+                    </button>
+                  )
+                })}
+              </span>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One side of the flip card: the lift's name, its loaded bar (set the weight here) and what comes after it. */
+function SupersetFace({ e, letter, back, round, then }: { e: DayExercise; letter: string; back: boolean; round: number; then: ReactNode }) {
+  const quickWeight = async (w: number) => {
+    const next = applyWeights(e, w, undefined)
+    await undoable(describeChange(e, next), () => saveExercise(next))
+  }
+  return (
+    <div className={`tr-ss-face${back ? ' back' : ''}`}>
+      <div className="tr-ss-fl">{letter} · set {Math.min(round, e.sets)} of {e.sets} · {e.sets} × {e.reps || 'fail'}</div>
+      <div className="tr-ss-fn">{e.name}</div>
+      <PlateBar key={e.unit} weight={e.weight} unit={e.unit} label={`${e.name} weight`} onCommit={quickWeight} empty={e.noWeight} />
+      {e.dropWeight ? <p className="tr-now-drop">then drop to {fmtWeight(e.dropWeight)} {e.unit}</p> : null}
+      {then && <p className="tr-ss-then">{then}</p>}
+    </div>
+  )
+}
+
+/* ---------- Up next: rows, superset pairs joined, hold and drop to pair ---------- */
+
+function UpNext({ groups, onPair, render }: {
+  groups: DayExercise[][]
+  onPair: (target: string, dragged: string) => void
+  render: (e: DayExercise, index: number, ss?: 'A' | 'B') => ReactNode
+}) {
+  const ref = useRef<HTMLUListElement>(null)
+  const pairRef = useRef(onPair)
+  const single = useRef(new Set<string>())
+  // Only lone lifts can be dragged or dropped on (a pair is split in Settings first).
+  useEffect(() => {
+    pairRef.current = onPair
+    single.current = new Set(groups.filter((g) => g.length === 1).map((g) => g[0].id))
+  })
+
+  // Hold a single lift ~0.4 s: it lifts. Move it over another single lift and let go: they pair. A move before the
+  // lift (or on a pair) is a normal scroll. Plain DOM listeners: React's touch handlers can't stop the page scrolling.
+  useEffect(() => {
+    const ul = ref.current
+    if (!ul) return
+    let row: HTMLElement | null = null, target: HTMLElement | null = null, timer = 0, lifted = false, x0 = 0, y0 = 0, endedAt = 0
+    const clear = () => {
+      window.clearTimeout(timer)
+      if (row) { row.classList.remove('lift'); row.style.transform = '' }
+      target?.classList.remove('target')
+      row = null; target = null; lifted = false
+    }
+    const start = (ev: TouchEvent) => {
+      const r = (ev.target as Element).closest<HTMLElement>('.tr-row')
+      if (!r || !single.current.has(r.dataset.id ?? '') || (ev.target as Element).closest('.tr-check')) return
+      row = r; x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY
+      timer = window.setTimeout(() => { lifted = true; haptic(); r.classList.add('lift') }, 420)
+    }
+    const move = (ev: TouchEvent) => {
+      if (!row) return
+      const t = ev.touches[0]
+      if (!lifted) { if (Math.hypot(t.clientX - x0, t.clientY - y0) > 8) clear(); return }
+      ev.preventDefault()
+      row.style.transform = `translate3d(${(t.clientX - x0) * 0.2}px, ${t.clientY - y0}px, 0) scale(1.03)`
+      row.style.pointerEvents = 'none'
+      const under = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('.tr-row') ?? null
+      row.style.pointerEvents = ''
+      const ok = under && under !== row && single.current.has(under.dataset.id ?? '') ? under : null
+      if (ok !== target) { target?.classList.remove('target'); ok?.classList.add('target'); if (ok) haptic() }
+      target = ok
+    }
+    const end = () => {
+      if (lifted) endedAt = Date.now()
+      const a = target?.dataset.id, b = row?.dataset.id
+      const go = lifted && a && b
+      clear()
+      if (go) pairRef.current(a!, b!)
+    }
+    // The tap that ends a drag must not also open the row.
+    const click = (ev: MouseEvent) => { if (Date.now() - endedAt < 450) { ev.stopPropagation(); ev.preventDefault() } }
+    const menu = (ev: Event) => { if (row) ev.preventDefault() }
+    ul.addEventListener('touchstart', start, { passive: true })
+    ul.addEventListener('touchmove', move, { passive: false })
+    ul.addEventListener('touchend', end)
+    ul.addEventListener('touchcancel', clear)
+    ul.addEventListener('click', click, true)
+    ul.addEventListener('contextmenu', menu)
+    return () => {
+      clear()
+      ul.removeEventListener('touchstart', start)
+      ul.removeEventListener('touchmove', move)
+      ul.removeEventListener('touchend', end)
+      ul.removeEventListener('touchcancel', clear)
+      ul.removeEventListener('click', click, true)
+      ul.removeEventListener('contextmenu', menu)
+    }
+  }, [])
+
+  const starts = groups.map((_, j) => groups.slice(0, j).reduce((n, g) => n + g.length, 0))
+  return (
+    <ul ref={ref} className="tr-rows">
+      {groups.map((g, j) => g.length > 1 ? [
+        <li key={`ss-${g[0].id}`} className="tr-ss-chip" aria-hidden="true">Superset · {Math.max(...g.map((e) => e.sets))} rounds</li>,
+        ...g.map((e, k) => render(e, starts[j] + k, k ? 'B' : 'A')),
+      ] : render(g[0], starts[j]))}
+    </ul>
   )
 }
 
@@ -624,7 +854,7 @@ function Overload({ e, onLevelUp }: { e: Exercise; onLevelUp: (from: number) => 
   const change = (next: Exercise, label = describeChange(e, next)) => undoable(label, () => saveExercise(next))
 
   if (!e.next) {
-    if (!e.reps) return null
+    if (!e.reps || e.noWeight) return null
     return <button className="tr-try" onClick={() => change(startAttempt(e))}>+ Try heavier</button>
   }
   const cancel = () => {
@@ -694,17 +924,20 @@ function Overload({ e, onLevelUp }: { e: Exercise; onLevelUp: (from: number) => 
 
 type Draft = { name: string; sets: string; reps: string; weight: string; unit: WeightUnit; drop: string; nextW: string; nextR: string }
 const toDraft = (e?: Exercise): Draft => ({
-  name: e?.name ?? '', sets: String(e?.sets ?? 3), reps: String(e?.reps ?? 10), weight: e ? String(e.weight) : '',
+  name: e?.name ?? '', sets: String(e?.sets ?? 3), reps: String(e?.reps ?? 10), weight: e && !e.noWeight ? String(e.weight) : '',
   unit: e?.unit ?? 'kg', drop: e?.dropWeight ? String(e.dropWeight) : '',
   nextW: e?.next ? String(e.next.weight) : '', nextR: e?.next ? String(e.next.reps) : '',
 })
 const num = (s: string) => (s.trim() === '' ? NaN : Number(s))
 
-function fromDraft(d: Draft, base: Pick<Exercise, 'id'>): Exercise | null {
-  const sets = num(d.sets), reps = num(d.reps), weight = num(d.weight), drop = num(d.drop), nw = num(d.nextW), nr = num(d.nextR)
+function fromDraft(d: Draft, base: Pick<DayExercise, 'id' | 'dayId'>): DayExercise | null {
+  // An empty weight is allowed: the lift is saved with no weight yet, to set at the gym.
+  const empty = d.weight.trim() === ''
+  const sets = num(d.sets), reps = num(d.reps), weight = empty ? 0 : num(d.weight), drop = num(d.drop), nw = num(d.nextW), nr = num(d.nextR)
   if (!d.name.trim() || !(sets > 0) || !(reps >= 0) || !(weight >= 0)) return null
   return {
-    id: base.id, name: d.name.trim(), sets, reps, weight, unit: d.unit,
+    id: base.id, ...(base.dayId ? { dayId: base.dayId } : null), name: d.name.trim(), sets, reps, weight, unit: d.unit,
+    ...(empty ? { noWeight: true } : null),
     dropWeight: drop > 0 ? drop : undefined,
     next: nw > 0 ? { weight: nw, reps: nr >= 0 ? nr : 0 } : undefined,
     updatedAt: Date.now(),
@@ -715,7 +948,7 @@ function ExerciseForm({ e, onDone, onSave }: { e?: Exercise; onDone: () => void;
   const [d, setD] = useState(() => toDraft(e))
   const set = (k: keyof Draft) => (ev: { target: { value: string } }) => setD({ ...d, [k]: ev.target.value })
   const [id] = useState(() => e?.id ?? `custom-${Date.now().toString(36)}`)
-  const x = fromDraft(d, { id })
+  const x = fromDraft(d, { id, dayId: (e as DayExercise | undefined)?.dayId })
   const save = async () => {
     if (!x) return
     await (onSave ? onSave(x) : e ? undoable(describeChange(e, x), () => saveExercise(x)) : saveExercise(x))

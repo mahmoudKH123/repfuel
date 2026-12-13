@@ -2324,3 +2324,98 @@ textarea.rp-diet { min-height: 120px; padding: 14px 16px; border-radius: 16px; b
 
 /* Undo pill sits at the top while a sheet is open, so it doesn't cover the sheet's buttons. */
 body:has(.st-sheet) .ud-pill { top: calc(var(--top) + 10px); bottom: auto; }
+
+/* ---------- Supersets (Train) ---------- */
+/* The Now card for a pair: A and B joined by a line, the lift you're on as a card that flips once to the other lift
+   after each set, and the sets as rounds (A1 B1 · A2 B2 ...). Up next: a chip over the pair and a line joining ticks. */
+.tr-ss-round { color: var(--text2); }
+.tr-ss-pair { position: relative; margin: 12px 0 0; padding-left: 36px; text-align: left; }
+.tr-ss-pair::before { content: ''; position: absolute; left: 11px; top: 16px; bottom: 16px; width: 2.5px; border-radius: 2px; background: var(--accent); }
+.tr-ss.done .tr-ss-pair::before { background: var(--kcal); }
+.tr-ss-pl { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.tr-ss-lt {
+  position: relative; z-index: 1; flex: none; width: 24px; height: 24px; margin-left: -36px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 800; color: var(--text2); background: var(--solid); box-shadow: inset 0 0 0 2px var(--track);
+  transition: background 0.35s var(--ease), color 0.35s, box-shadow 0.35s;
+}
+.tr-ss-pl.on .tr-ss-lt { background: var(--accent); color: #fff; box-shadow: none; }
+.tr-ss.done .tr-ss-lt { background: var(--kcal); color: #fff; box-shadow: none; }
+.tr-ss-nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
+.tr-ss-mt { flex: none; font-size: 13px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.tr-ss-pl:not(.on) .tr-ss-nm, .tr-ss-pl:not(.on) .tr-ss-mt { opacity: 0.55; transition: opacity 0.35s var(--ease); }
+.tr-ss.done .tr-ss-pl .tr-ss-nm, .tr-ss.done .tr-ss-pl .tr-ss-mt { opacity: 1; }
+.tr-ss-stage { margin: 12px 0 0; perspective: 1000px; }
+.tr-ss-flip { display: grid; transform-style: preserve-3d; transition: transform 0.62s var(--ease); }
+.tr-ss-flip.b { transform: rotateY(180deg); }
+.tr-ss-face {
+  grid-area: 1 / 1; min-width: 0; padding: 12px 14px 10px; border-radius: 18px; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: color-mix(in srgb, var(--solid) 72%, transparent); box-shadow: inset 0 0 0 1px var(--line); transform: rotateY(0deg);
+}
+.tr-ss-face.back { transform: rotateY(180deg); }
+.tr-ss-fl { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2); }
+.tr-ss-fn { margin: 4px 0 0; font-size: 22px; line-height: 1.15; font-weight: 750; letter-spacing: -0.02em; }
+.tr-ss-face .pb { margin-top: 4px; }
+.tr-ss-then { margin: 8px 0 0; font-size: 13px; color: var(--text2); }
+.tr-ss-then strong { color: var(--accent); font-weight: 700; }
+.tr-ss-rounds { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.tr-ss-rnd { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--card2); transition: background 0.35s var(--ease); }
+.tr-ss-rnd.full { background: color-mix(in srgb, var(--kcal) 16%, transparent); }
+.tr-ss-rounds .tr-set { width: 44px; height: 44px; font-size: 14px; box-shadow: inset 0 0 0 2px var(--track); }
+.tr-ss-rounds .tr-set.next { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.tr-ss-rounds .tr-set.on { box-shadow: none; }
+
+/* Up next: the pair's chip, the A/B letter and the line joining the two ticks. */
+.tr-ss-chip {
+  display: flex; width: max-content; margin: 10px 0 0 44px; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); animation: rise 0.35s var(--ease) both;
+}
+.tr-ss-l { margin-right: 6px; font-style: normal; font-weight: 800; color: var(--accent); }
+.tr-row.ss-a::after {
+  content: ''; position: absolute; z-index: 0; left: 16.75px; top: 50%; height: 100%; width: 2.5px; border-radius: 2px;
+  background: var(--accent); transform-origin: top; animation: ssGrow 0.5s var(--ease) both;
+}
+.tr-row.ss .tr-check { position: relative; z-index: 1; background: var(--bg); }
+.tr-row.ss .tr-check.on { background: var(--kcal); }
+.tr-row.ss-b + .tr-row::before, .tr-row.ss-a + .tr-row.ss-b::before { left: 44px; }
+@keyframes ssGrow { from { transform: scaleY(0); } }
+.tr-row-w.empty { color: var(--text2); }
+
+/* Hold a row: it lifts; drag it onto another row to pair them. */
+.tr-rows .tr-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tr-row.lift { z-index: 20; border-radius: 14px; background: var(--solid); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28); transition: box-shadow 0.25s, background 0.25s; }
+.tr-row.target { border-radius: 14px; background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.tr-row.target::before { display: none; }
+.tr-row.target .tr-row-main::after {
+  content: 'Drop to superset'; position: absolute; right: 8px; top: -10px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); animation: rise 0.25s var(--ease) both;
+}
+
+/* Weight bar with no weight yet. */
+.pb-n.pb-empty { font-size: 44px; color: var(--text2); animation: none; }
+
+/* Dock: superset, straight on to the other lift. */
+.gd.norest .gd-main { background: linear-gradient(135deg, var(--kcal), color-mix(in srgb, var(--kcal) 70%, #0a9ee0)); animation: gdNo 0.45s var(--ease); }
+@keyframes gdNo { 50% { transform: scale(1.03); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-ss-flip { transition: none; }
+  .tr-row.ss-a::after, .gd.norest .gd-main, .tr-ss-chip { animation: none; }
+}
+
+/* Settings › a day: the superset note on a row, and "Superset with" in the Edit exercise sheet. */
+.st-dname small { flex-wrap: wrap; }
+.st-dname i.st-ss { color: var(--dc, var(--accent)); background: color-mix(in srgb, var(--dc, var(--accent)) 14%, transparent); }
+.st-ssw { margin: 14px 0 0; }
+.st-ssw-h { display: block; margin: 0 2px 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2); }
+.st-ssw-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; background: var(--card2); padding: 4px; }
+.st-ssw-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px;
+  background: none; color: var(--text); text-align: left; font-size: 15px; font-weight: 500;
+}
+.st-ssw-opt small { margin-left: auto; font-size: 13px; color: var(--text2); }
+.st-ssw-opt.on { background: color-mix(in srgb, var(--dc, var(--accent)) 16%, var(--solid)); font-weight: 650; }
+.st-ssw-opt:disabled { opacity: 0.4; }
+.st-ssw-rd { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--track); transition: box-shadow 0.2s var(--ease); }
+.st-ssw-opt.on .st-ssw-rd { box-shadow: inset 0 0 0 6px var(--dc, var(--accent)); }
+:root[data-kb] .st-ssw-list { max-height: 120px; }

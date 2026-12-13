@@ -1,6 +1,7 @@
 import { db } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { DayType, Entry, Exercise, Food, Settings, WeekPlan, WeeklyReport } from './types'
+import { linkPair, unlink, type DayExercise } from '../logic/plan'
 import { defaultDayType } from '../logic/budget'
 import { addDays, weekStart } from '../logic/dates'
 import { DEFAULT_WEEK, dayIndex, mondayOf, newWeek, restWeekdays } from '../logic/schedule'
@@ -119,8 +120,26 @@ export async function deleteWeight(date: string): Promise<void> {
 
 /* ---------- Training ---------- */
 
-export async function saveExercise(e: Exercise): Promise<void> {
-  await db.exercises.put({ ...e, updatedAt: Date.now() })
+/**
+ * Saves a lift. One taken from a day (it carries `dayId`) also saves its sets x reps as that day's target, so a lift
+ * shared by two days keeps each day's numbers. The first real weight clears "no weight yet".
+ */
+export async function saveExercise(e: DayExercise): Promise<void> {
+  const { dayId, ...ex } = e
+  const row: Exercise = { ...ex, updatedAt: Date.now() }
+  if (row.noWeight && row.weight > 0) delete row.noWeight
+  await db.transaction('rw', db.exercises, db.plan, async () => {
+    await db.exercises.put(row)
+    const day = dayId ? await db.plan.get(dayId) : undefined
+    if (day) await db.plan.update(day.id, { targets: { ...day.targets, [row.id]: { sets: row.sets, reps: row.reps } } })
+  })
+}
+
+/** Superset on one day: pair `a` (done first) with `b`, or with `b` null take `a` out of its superset. */
+export async function setSuperset(dayId: string, a: string, b: string | null): Promise<void> {
+  const day = await db.plan.get(dayId)
+  if (!day) return
+  await db.plan.update(dayId, b ? linkPair(day, a, b) : unlink(day, a))
 }
 
 /** Ticks or unticks an exercise for today; marks the day finished when every exercise is done. */
@@ -189,16 +208,23 @@ export async function saveWeek(plan: WeekPlan, today: string): Promise<void> {
 
 export async function addExerciseToDay(dayId: string, e: Exercise): Promise<void> {
   await db.transaction('rw', db.exercises, db.plan, async () => {
-    await db.exercises.put({ ...e, updatedAt: Date.now() })
+    const row: Exercise = { ...e, updatedAt: Date.now() }
+    if (row.noWeight && row.weight > 0) delete row.noWeight
+    await db.exercises.put(row)
     const day = await db.plan.get(dayId)
-    if (day && !day.exerciseIds.includes(e.id)) await db.plan.update(dayId, { exerciseIds: [...day.exerciseIds, e.id] })
+    if (day && !day.exerciseIds.includes(e.id)) {
+      await db.plan.update(dayId, { exerciseIds: [...day.exerciseIds, e.id], targets: { ...day.targets, [e.id]: { sets: e.sets, reps: e.reps } } })
+    }
   })
 }
 
 /** Removes an exercise from one day only; the lift and its progress stay for other days. */
 export async function removeExerciseFromDay(dayId: string, exerciseId: string): Promise<void> {
   const day = await db.plan.get(dayId)
-  if (day) await db.plan.update(dayId, { exerciseIds: day.exerciseIds.filter((id) => id !== exerciseId) })
+  if (!day) return
+  const targets = { ...day.targets }
+  delete targets[exerciseId]
+  await db.plan.update(dayId, { exerciseIds: day.exerciseIds.filter((id) => id !== exerciseId), targets, ...unlink(day, exerciseId) })
 }
 
 /**

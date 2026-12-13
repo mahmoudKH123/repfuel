@@ -2,7 +2,8 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type Pointer
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import { addExerciseToDay, deleteWeight, logWeight, removeExerciseFromDay, renamePlanDay, reorderDay, saveExercise, saveSettings, saveTrainingWeek } from '../db/repo'
+import { addExerciseToDay, deleteWeight, logWeight, removeExerciseFromDay, renamePlanDay, reorderDay, saveExercise, saveSettings, saveTrainingWeek, setSuperset } from '../db/repo'
+import { dayList, partnerOf, type DayExercise } from '../logic/plan'
 import { exportBackup, parseBackup, restoreBackup } from '../db/backup'
 import type { DayType, Exercise, Macros, PlanDay, Settings as SettingsT } from '../db/types'
 import { addDays, formatDay } from '../logic/dates'
@@ -524,7 +525,7 @@ function TrainingPanel({ today, settings, plan }: { today: string; settings: Set
       <h3 className="st-h">Workout days <span>{plan.length}</span></h3>
       <div className="st-days">
         {plan.map((p, i) => {
-          const list = p.exerciseIds.map((id) => byId.get(id)).filter((e): e is Exercise => !!e)
+          const list = dayList(p, byId)
           const on = days.flatMap((d, j) => (d === p.id ? [WEEKDAYS[j]] : []))
           return (
             <button key={p.id} className="st-day" style={{ '--dc': DAY_TONES[i % DAY_TONES.length], animationDelay: `${i * 45}ms` } as CSSProperties} onClick={() => setOpenDay(p.id)}>
@@ -553,7 +554,7 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
   // Right after a drop the new order shows at once, before the database catches up.
   const [order, setOrder] = useState<string[] | null>(null)
   useEffect(() => setOrder(null), [day.exerciseIds])
-  const list = (order ?? day.exerciseIds).map((id) => byId.get(id)).filter((e): e is Exercise => !!e)
+  const list = dayList({ ...day, exerciseIds: order ?? day.exerciseIds }, byId)
   const [name, setName] = useState(day.name)
   const [short, setShort] = useState(day.short)
   // The saved name changed (rename, or an undo): show it.
@@ -702,7 +703,7 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
     act()
   }
 
-  const open = editing ? byId.get(editing) : undefined
+  const open = editing ? list.find((e) => e.id === editing) : undefined
 
   return (
     <div className="st-dpage" style={{ '--dc': tone } as CSSProperties}>
@@ -742,10 +743,10 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
                     <span className="st-dnum">{i + 1}</span>
                     <button className="st-dname" onClick={tapGuard(e.id, () => { setDial(null); setEditing(e.id) })} aria-label={`Edit ${e.name}`}>
                       <b>{e.name}</b>
-                      <small>{e.sets} × {e.reps || 'failure'}{shared.length > 0 && <i>also {shared.join(', ')}</i>}</small>
+                      <small>{e.sets} × {e.reps || 'failure'}{partnerOf(day, e.id) && <i className="st-ss">superset with {byId.get(partnerOf(day, e.id)!.other)?.name}</i>}{shared.length > 0 && <i>also {shared.join(', ')}</i>}</small>
                     </button>
                     <button className="tr-wpill" onClick={tapGuard(e.id, () => setDial(dial?.id === e.id ? null : e))} aria-label={`${e.name} weight, tap to change`} aria-expanded={dial?.id === e.id}>
-                      <span key={e.weight} className="tr-w">{fmtWeight(e.weight)} {e.unit}</span>
+                      <span key={e.weight} className="tr-w">{e.noWeight ? 'Set weight' : `${fmtWeight(e.weight)} ${e.unit}`}</span>
                       {e.next && <small className="st-goal">→ {fmtWeight(e.next.weight)}</small>}
                     </button>
                     {list.length > 1 && (
@@ -758,7 +759,7 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
                 {/* The weight, loaded right under the row: − / +, plates, Save or ×. */}
                 {dial?.id === e.id && (
                   <li className="st-dplate">
-                    <PlateBar weight={e.weight} unit={e.unit} label={`${e.name} weight`} autoEdit onClose={() => setDial(null)}
+                    <PlateBar weight={e.weight} unit={e.unit} label={`${e.name} weight`} autoEdit empty={e.noWeight} onClose={() => setDial(null)}
                       onCommit={async (w) => { const next = applyWeights(e, w, undefined); await undoable(describeChange(e, next), () => saveExercise(next)) }} />
                   </li>
                 )}
@@ -776,7 +777,7 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
       </button>
 
       {open && (
-        <ExerciseSheet key={open.id} e={open} tone={tone} dayShort={day.short} shared={alsoOn(open.id)} onClose={() => setEditing(null)}
+        <ExerciseSheet key={open.id} e={open} day={day} list={list} tone={tone} dayShort={day.short} shared={alsoOn(open.id)} onClose={() => setEditing(null)}
           onRemove={async () => { setEditing(null); await remove(open) }} />
       )}
       {adding && <AddSheet day={day} tone={tone} exercises={exercises} onClose={() => setAdding(false)} />}
@@ -822,7 +823,7 @@ function BigWeight({ value, unit, onChange }: { value: string; unit: string; onC
       <div>
         <button type="button" onClick={() => set(n - step)} disabled={n <= 0} aria-label="Less weight"><GlyphMinus /></button>
         <label className="st-big-w">
-          <input inputMode="decimal" value={value} placeholder="0" style={{ width: `${Math.max(1, value.length) + 0.6}ch` }} onChange={(ev) => onChange(ev.target.value)} onFocus={(ev) => ev.currentTarget.select()} aria-label={`Weight in ${unit}`} autoComplete="off" />
+          <input inputMode="decimal" value={value} placeholder="—" style={{ width: `${Math.max(1, value.length) + 0.6}ch` }} onChange={(ev) => onChange(ev.target.value)} onFocus={(ev) => ev.currentTarget.select()} aria-label={`Weight in ${unit}`} autoComplete="off" />
           <small>{unit}</small>
         </label>
         <button type="button" onClick={() => set(n + step)} aria-label="More weight"><GlyphPlus /></button>
@@ -851,20 +852,31 @@ function Sheet({ title, tone, onClose, children }: { title: string; tone: string
 }
 
 /** Edit one exercise: name, sets, reps, weight (and rest when set tracking is on). A shared lift changes on every day it's on. */
-function ExerciseSheet({ e, tone, dayShort, shared, onClose, onRemove }: { e: Exercise; tone: string; dayShort: string; shared: string[]; onClose: () => void; onRemove: () => void }) {
+function ExerciseSheet({ e, day, list, tone, dayShort, shared, onClose, onRemove }: { e: DayExercise; day: PlanDay; list: DayExercise[]; tone: string; dayShort: string; shared: string[]; onClose: () => void; onRemove: () => void }) {
   const [name, setName] = useState(e.name)
   const [sets, setSets] = useState(e.sets)
   const [reps, setReps] = useState(e.reps)
-  const [weight, setWeight] = useState(fmtWeight(e.weight))
+  // No weight yet stays empty: it's set at the gym.
+  const [weight, setWeight] = useState(e.noWeight ? '' : fmtWeight(e.weight))
   const settings = useSettings()
   const [rest, setRest] = useState<number>(e.restSec ?? 0) // 0 = use the default
-  const w = Number(weight.replace(',', '.'))
-  const ok = !!name.trim() && weight.trim() !== '' && Number.isFinite(w) && w >= 0
+  const was = partnerOf(day, e.id)?.other ?? null
+  const [mate, setMate] = useState<string | null>(was)
+  const empty = weight.trim() === ''
+  const w = empty ? 0 : Number(weight.replace(',', '.'))
+  const ok = !!name.trim() && (empty || (Number.isFinite(w) && w >= 0))
   const save = async () => {
     if (!ok) return
-    let next: Exercise = { ...e, name: name.trim(), sets, reps, restSec: rest > 0 ? rest : undefined }
-    if (w !== e.weight) next = applyWeights(next, w, undefined)
-    await undoable(describeChange(e, next), () => saveExercise(next))
+    let next: DayExercise = { ...e, name: name.trim(), sets, reps, restSec: rest > 0 ? rest : undefined }
+    if (empty) next = { ...next, weight: 0, noWeight: true }
+    else if (w !== e.weight || e.noWeight) next = { ...applyWeights(next, w, undefined), noWeight: undefined }
+    const partner = mate ? list.find((x) => x.id === mate) : undefined
+    const label = mate !== was ? (partner ? `Superset · ${next.name} + ${partner.name}` : `${next.name} out of its superset`) : describeChange(e, next)
+    await undoable(label, async () => {
+      await saveExercise(next)
+      // The lift you edit goes first (A); picking None splits the pair.
+      if (mate !== was) await setSuperset(day.id, e.id, mate)
+    })
     onClose()
   }
   return (
@@ -880,7 +892,27 @@ function ExerciseSheet({ e, tone, dayShort, shared, onClose, onRemove }: { e: Ex
           <BigStep label="Rest between sets" value={rest} min={0} step={15} onChange={setRest}
             show={(n) => (n ? fmtClock(n) : `Default ${fmtClock(settings.restSec ?? DEFAULT_REST)}`)} />
         )}
-        {shared.length > 0 && <p className="st-note">Also on {shared.join(', ')}, so it changes there too.</p>}
+        {list.length > 1 && (
+          <div className="st-ssw">
+            <span className="st-ssw-h">Superset with</span>
+            <div className="st-ssw-list" role="radiogroup" aria-label="Superset with">
+              {[null, ...list.filter((x) => x.id !== e.id).map((x) => x.id)].map((id) => {
+                const x = id ? list.find((y) => y.id === id)! : null
+                // A lift already paired with a third one can't be picked here (split that pair first).
+                const busy = !!id && !!partnerOf(day, id) && partnerOf(day, id)!.other !== e.id
+                return (
+                  <button key={id ?? 'none'} type="button" role="radio" aria-checked={mate === id} disabled={busy}
+                    className={`st-ssw-opt${mate === id ? ' on' : ''}`} onClick={() => { haptic(); setMate(id) }}>
+                    <span className="st-ssw-rd" aria-hidden="true" />
+                    {x ? x.name : 'None'}
+                    {x && <small>{busy ? 'in a superset' : `${x.sets} × ${x.reps || 'fail'}`}</small>}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+        {shared.length > 0 && <p className="st-note">Also on {shared.join(', ')}: the name and weight change there too; sets and reps are for {dayShort} only.</p>}
         <div className="wd-actions">
           <button type="button" onClick={onClose}>Cancel</button>
           <button type="submit" className="primary" disabled={!ok}>Save</button>
@@ -907,7 +939,7 @@ function AddSheet({ day, tone, exercises, onClose }: { day: PlanDay; tone: strin
     if (!ok) return
     const ex: Exercise = same
       ? { ...same, sets, reps, weight: Number(weight.replace(',', '.')) || same.weight, updatedAt: Date.now() }
-      : { id: `custom-${Date.now().toString(36)}`, name: n, sets, reps, weight: Number(weight.replace(',', '.')) || 0, unit: 'kg', updatedAt: Date.now() }
+      : { id: `custom-${Date.now().toString(36)}`, name: n, sets, reps, weight: Number(weight.replace(',', '.')) || 0, unit: 'kg', ...(Number(weight.replace(',', '.')) > 0 ? null : { noWeight: true }), updatedAt: Date.now() }
     await undoable(`Added ${ex.name} to ${day.short}`, () => addExerciseToDay(day.id, ex))
     setAdded({ name: ex.name, at: Date.now() }); haptic()
     setName(''); setSets(3); setReps(10); setWeight('')
