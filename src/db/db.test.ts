@@ -67,8 +67,8 @@ describe('final split', () => {
     const arms = await database.plan.get('arms')
     expect(arms?.name).toBe('Shoulders & Arms')
     expect(arms?.supersets).toEqual([['ez-overhead', 'ez-curl']])
-    expect(arms?.targets?.['lateral-raise']).toEqual({ sets: 4, reps: 12 })
-    expect((await database.plan.get('pull'))?.targets?.['lateral-raise']).toEqual({ sets: 3, reps: 12 })
+    expect(arms?.targets?.['lateral-machine']).toEqual({ sets: 4, reps: 12 })
+    expect((await database.plan.get('pull'))?.targets?.['lateral-machine']).toEqual({ sets: 3, reps: 12 })
     const legs = await database.plan.get('legs')
     expect(legs?.supersets).toEqual([['adductor', 'abductor']])
     // Same exercise, new name: weight kept.
@@ -88,6 +88,27 @@ describe('final split', () => {
     await database.plan.update('arms', { supersets: [] })
     await ensureSeeded(database)
     expect((await database.plan.get('arms'))?.supersets).toEqual([])
+  })
+
+  it('puts the lateral raise machine in place of cable lateral raises on a plan that already had the final split', async () => {
+    await ensureSeeded(database)
+    // A phone that got the final split before the swap: cable raises on Pull (2nd of 2) and Arms.
+    await database.exercises.put({ id: 'lateral-raise', name: 'Cable Lateral Raises', sets: 3, reps: 12, weight: 15, unit: 'kg', updatedAt: 0 })
+    await database.plan.update('pull', { exerciseIds: ['lat-pulldown', 'lateral-raise', 'rear-delt'], targets: { 'lateral-raise': { sets: 3, reps: 12 } } })
+    await database.plan.update('arms', { exerciseIds: ['shoulder-press', 'lateral-raise'], supersets: [['shoulder-press', 'lateral-raise']] })
+    await database.meta.delete('lateralMachine')
+    await ensureSeeded(database)
+    const pull = await database.plan.get('pull')
+    expect(pull?.exerciseIds).toEqual(['lat-pulldown', 'lateral-machine', 'rear-delt'])
+    expect(pull?.targets).toEqual({ 'lateral-machine': { sets: 3, reps: 12 } })
+    expect((await database.plan.get('arms'))?.supersets).toEqual([['shoulder-press', 'lateral-machine']])
+    const m = await database.exercises.get('lateral-machine')
+    expect([m?.weight, m?.noWeight]).toEqual([0, true])
+    expect((await database.exercises.get('lateral-raise'))?.weight).toBe(15)
+    // Runs once: putting the cable raises back by hand stays.
+    await database.plan.update('pull', { exerciseIds: ['lateral-raise'] })
+    await ensureSeeded(database)
+    expect((await database.plan.get('pull'))?.exerciseIds).toEqual(['lateral-raise'])
   })
 
   it('reuses a lift you added yourself with the same name', async () => {

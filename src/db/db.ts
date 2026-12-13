@@ -55,6 +55,7 @@ export const db = new RepFuelDB()
 export async function ensureSeeded(database: RepFuelDB = db): Promise<void> {
   await ensureWorkoutSeeded(database)
   await applyFinalSplit(database)
+  await swapToLateralMachine(database)
   await database.transaction('rw', database.foods, database.settings, database.meta, async () => {
     const seeded = (await database.meta.get('seedVersion'))?.value ?? 0
     if (!(await database.settings.get('settings'))) {
@@ -141,5 +142,39 @@ export async function applyFinalSplit(database: RepFuelDB = db): Promise<void> {
         supersets: (d.supersets ?? []).map(([a, b]) => [real.get(a)!, real.get(b)!] as [string, string]),
       })
     }
+  })
+}
+
+/**
+ * Once (13/12/2026): every day that has Cable Lateral Raises gets Lateral Raises Machine in its place, with that day's
+ * sets x reps and superset. The machine keeps its own weight (empty until set at the gym). The cable lift stays saved.
+ */
+export async function swapToLateralMachine(database: RepFuelDB = db): Promise<void> {
+  await database.transaction('rw', database.exercises, database.plan, database.meta, async () => {
+    if ((await database.meta.get('lateralMachine'))?.value) return
+    const all = await database.exercises.toArray()
+    const cable = new Set(all.filter((e) => e.id === 'lateral-raise' || sameName(e.name, 'Cable Lateral Raises')).map((e) => e.id))
+    const machine = all.find((e) => e.id === 'lateral-machine') ?? all.find((e) => sameName(e.name, 'Lateral Raises Machine'))
+    const id = machine?.id ?? 'lateral-machine'
+    const days = (await database.plan.toArray()).filter((d) => d.exerciseIds.some((x) => cable.has(x)))
+    if (days.length && !machine) {
+      await database.exercises.put({ id, name: 'Lateral Raises Machine', sets: 3, reps: 12, weight: 0, unit: 'kg', noWeight: true, updatedAt: Date.now() })
+    }
+    for (const d of days) {
+      const had = d.exerciseIds.includes(id)
+      const exerciseIds = d.exerciseIds.flatMap((x) => (cable.has(x) ? (had ? [] : [id]) : [x])).filter((x, i, a) => a.indexOf(x) === i)
+      const targets = d.targets ? { ...d.targets } : undefined
+      if (targets) {
+        for (const c of cable) {
+          if (targets[c] && !targets[id]) targets[id] = targets[c]
+          delete targets[c]
+        }
+      }
+      const supersets = d.supersets
+        ?.map(([a, b]) => [cable.has(a) ? id : a, cable.has(b) ? id : b] as [string, string])
+        .filter(([a, b]) => a !== b)
+      await database.plan.put({ ...d, exerciseIds, ...(targets ? { targets } : null), ...(supersets ? { supersets } : null) })
+    }
+    await database.meta.put({ key: 'lateralMachine', value: 1 })
   })
 }

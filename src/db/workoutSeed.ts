@@ -64,7 +64,6 @@ export const FINAL_LIFTS: FinalLift[] = [
   { id: 'vbar-row', name: 'V-Bar Seated Rows' },
   { id: 'lat-pullover', name: 'Cable Lat Pullover' },
   { id: 'rear-delt', name: 'Rear Delt Cable Fly' },
-  { id: 'lateral-raise', name: 'Cable Lateral Raises' },
   { id: 'preacher-curl', name: 'Machine Preacher Curls' },
   { id: 'hammer-curl', name: 'Cable Rope Hammer Curls' },
   { id: 'leg-press', name: 'Leg Press' },
@@ -96,7 +95,7 @@ export const FINAL_DAYS: FinalDay[] = [
     ['ez-overhead', 3, 12], ['tricep-machine', 3, 10], ['abs-crunch', 3, 12], ['wrist-curl', 3, 12]] },
   { id: 'pull', name: 'Pull Day', short: 'Pull', order: 1, lifts: [
     ['lat-pulldown', 4, 10], ['vbar-row', 3, 10], ['lat-pullover', 3, 10], ['rear-delt', 4, 12],
-    ['lateral-raise', 3, 12], ['preacher-curl', 3, 10], ['hammer-curl', 3, 12], ['abs-crunch', 3, 12]] },
+    ['lateral-machine', 3, 12], ['preacher-curl', 3, 10], ['hammer-curl', 3, 12], ['abs-crunch', 3, 12]] },
   { id: 'legs', name: 'Leg Day', short: 'Legs', order: 2, lifts: [
     ['leg-press', 4, 10], ['leg-curl', 4, 10], ['hip-thrust', 3, 12], ['leg-ext', 3, 10], ['back-ext', 3, 10],
     ['adductor', 3, 10], ['abductor', 3, 10], ['calf-raise', 4, 12], ['incline-crunch', 3, 12]],
@@ -105,7 +104,7 @@ export const FINAL_DAYS: FinalDay[] = [
     ['converging-press', 3, 10], ['tbar-row', 3, 10], ['incline-chest-machine', 3, 10], ['vbar-pulldown', 3, 10],
     ['kelso-shrug', 3, 10], ['chest-fly', 2, 12], ['back-ext-machine', 3, 12], ['reverse-curl', 3, 12]] },
   { id: 'arms', name: 'Shoulders & Arms', short: 'Arms', order: 4, lifts: [
-    ['shoulder-press', 3, 10], ['lateral-raise', 4, 12], ['rear-delt', 4, 12], ['ez-overhead', 3, 12], ['ez-curl', 3, 12],
+    ['shoulder-press', 3, 10], ['lateral-machine', 4, 12], ['rear-delt', 4, 12], ['ez-overhead', 3, 12], ['ez-curl', 3, 12],
     ['bicep-curl', 3, 12], ['tricep-pushdown', 3, 12], ['wrist-curl', 3, 12]],
     supersets: [['ez-overhead', 'ez-curl']] },
 ]
