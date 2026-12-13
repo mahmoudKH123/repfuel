@@ -8,7 +8,7 @@ import { dayList, groupsOf, nextStep, supersetSteps, type DayExercise } from '..
 import { addDays } from '../logic/dates'
 import { applyWeights, cancelAttempt, describeChange, fmtWeight, recordAttempt, restFor, startAttempt, tapSet, volumeKg } from '../logic/train'
 import { undoable } from '../db/undo'
-import { DEFAULT_WEEK, WEEKDAYS, dayIndex, findFrom, missedDays, mondayOf, reshuffle, type Reshuffle } from '../logic/schedule'
+import { DEFAULT_WEEK, FULL_DAY, WEEKDAYS, dayIndex, findFrom, missedDays, weekOf, reshuffle, type Reshuffle } from '../logic/schedule'
 import { useCountUp, useSwipe } from '../ui/motion'
 import { Stepper } from '../ui/Stepper'
 import { PlateBar } from '../ui/PlateBar'
@@ -22,12 +22,11 @@ import { haptic } from '../ui/haptic'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
 
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US')
-const FULL_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 type Overflow = { plan: WeekPlan; r: Reshuffle }
 
 export function Train({ today }: { today: string }) {
-  const week = mondayOf(today)
+  const week = weekOf(today)
   const ti = dayIndex(week, today)
   const plan = useLiveQuery(() => db.plan.orderBy('order').toArray(), [])
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])

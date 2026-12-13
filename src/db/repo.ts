@@ -4,7 +4,7 @@ import type { DayType, Entry, Exercise, Food, Settings, WeekPlan, WeeklyReport }
 import { linkPair, unlink, type DayExercise } from '../logic/plan'
 import { defaultDayType } from '../logic/budget'
 import { addDays, weekStart } from '../logic/dates'
-import { DEFAULT_WEEK, dayIndex, mondayOf, newWeek, restWeekdays } from '../logic/schedule'
+import { DEFAULT_WEEK, dayIndex, weekOf, newWeek, restWeekdays } from '../logic/schedule'
 import { scaleFood } from '../logic/macros'
 
 /** All reads and writes the screens need. Screens never touch Dexie tables directly. */
@@ -37,7 +37,7 @@ export async function setRestDays(rest: number[], today: string): Promise<Settin
     }
     await db.settings.put({ key: 'settings', value: next })
   })
-  const plan = await db.weeks.get(mondayOf(today))
+  const plan = await db.weeks.get(weekOf(today))
   if (plan) await saveWeek(plan, today)
   return next
 }
@@ -228,14 +228,14 @@ export async function removeExerciseFromDay(dayId: string, exerciseId: string): 
 }
 
 /**
- * Saves your normal Mon–Sun week. Food rest days follow its rest days.
+ * Saves your normal Sat–Fri week. Food rest days follow its rest days.
  * With `thisWeek`, today and the rest of this week switch to it too (days already trained stay).
  */
 export async function saveTrainingWeek(days: string[], thisWeek: boolean, today: string): Promise<void> {
   const settings = await setRestDays(restWeekdays(days), today)
   await saveSettings({ ...settings, trainingWeek: days })
   if (!thisWeek) return
-  const week = mondayOf(today)
+  const week = weekOf(today)
   const plan = await ensureWeek(week, today)
   const ti = dayIndex(week, today)
   const trained = new Set((await db.sessions.where('date').between(week, today, true, true).toArray()).filter((x) => x.done.length).map((x) => dayIndex(week, x.date)))

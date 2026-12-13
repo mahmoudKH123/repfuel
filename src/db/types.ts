@@ -59,7 +59,7 @@ export interface Settings {
   referenceWeightKg: number
   /** Name shown in the greeting. */
   name?: string
-  /** Normal Mon..Sun training week (plan day ids or 'rest'); new weeks start from it. */
+  /** Normal Sat..Fri training week (plan day ids or 'rest'); new weeks start from it. */
   trainingWeek?: string[]
   /** Water to drink a day, in ml (4 L if never set). */
   waterGoalMl?: number
@@ -141,13 +141,13 @@ export interface TrainSession {
   finishedAt?: number
 }
 
-/** One Monday-to-Sunday week of the training schedule (created on first open, reshuffled on skips). */
+/** One Saturday-to-Friday week of the training schedule (created on first open, reshuffled on skips). */
 export interface WeekPlan {
-  /** Monday, YYYY-MM-DD */
+  /** Saturday, YYYY-MM-DD */
   week: string
   /** First day the app tracked this week; workouts before it are not owed. */
   startedOn: string
-  /** Mon..Sun: plan day id or 'rest'. */
+  /** Sat..Fri: plan day id or 'rest'. */
   days: string[]
   /** Workouts to fit into this week. */
   owed: string[]

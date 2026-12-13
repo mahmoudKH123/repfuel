@@ -1,10 +1,11 @@
 import type { WeekPlan } from '../db/types'
-import { addDays, fromKey } from './dates'
+import { addDays, fromKey, weekStart } from './dates'
 
-/** Monday-to-Sunday training week. */
-export const DEFAULT_WEEK = ['push', 'pull', 'legs', 'rest', 'chestback', 'arms', 'rest']
-export const WORKOUT_ORDER = ['push', 'pull', 'legs', 'chestback', 'arms']
-export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** Saturday-to-Friday training week (same week as the diet report). */
+export const DEFAULT_WEEK = ['arms', 'rest', 'push', 'pull', 'legs', 'rest', 'chestback']
+export const WORKOUT_ORDER = ['arms', 'push', 'pull', 'legs', 'chestback']
+export const WEEKDAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+export const FULL_DAY = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
 
 /** If the week can't fit everything, Legs is the one offered for skipping (user's rule). */
 const DROP_ORDER = ['legs', 'arms', 'chestback', 'pull', 'push']
@@ -21,9 +22,8 @@ const OVERLAP: Record<string, number> = {
 const overlap = (a: string, b: string) => OVERLAP[`${a}|${b}`] ?? OVERLAP[`${b}|${a}`] ?? 0
 const isWorkout = (d: string) => d !== 'rest'
 
-export function mondayOf(key: string): string {
-  return addDays(key, -((fromKey(key).getDay() + 6) % 7))
-}
+/** First day (Saturday) of the training week that holds this date. */
+export const weekOf = weekStart
 export const dayIndex = (week: string, date: string) => Math.round((fromKey(date).getTime() - fromKey(week).getTime()) / 86_400_000)
 
 export function newWeek(week: string, startedOn: string, base: string[] = DEFAULT_WEEK): WeekPlan {
@@ -71,7 +71,7 @@ function combinations(xs: number[], k: number): number[][] {
 
 export interface Reshuffle {
   days: string[]
-  /** Workouts that don't fit before Sunday; must be confirmed before applying. */
+  /** Workouts that don't fit before the week ends on Friday; must be confirmed before applying. */
   drop: string[]
   /** What moved, for the toast, e.g. [{ id: 'pull', to: 3 }]. */
   moved: { id: string; to: number }[]
@@ -79,10 +79,12 @@ export interface Reshuffle {
 
 /**
  * Fits every workout still owed this week into the open days from `from` (today, or tomorrow if today is trained)
- * to Sunday, never touching next week. Days before `from` keep what was trained there (or rest).
+ * to Friday, never touching next week. Days before `from` keep what was trained there (or rest).
  */
 export function reshuffle(plan: WeekPlan, from: number, trained: Map<number, string>): Reshuffle {
-  const done = new Set(trained.values())
+  // Only what was trained since this week's plan started counts (a switch-over week can hold an older week's days).
+  const start = Math.max(0, dayIndex(plan.week, plan.startedOn))
+  const done = new Set([...trained].filter(([i]) => i >= start).map(([, w]) => w))
   // Past days keep their label (shown faded / crossed out); for scoring, only what was trained counts.
   const past = plan.days.map((d, i) => (i < from ? (trained.get(i) ?? d) : null))
   const pastForScore = plan.days.map((_, i) => (i < from ? (trained.get(i) ?? 'rest') : 'rest'))
@@ -128,5 +130,33 @@ export function missedDays(plan: WeekPlan, todayIdx: number, trained: Map<number
 /** Where a workout sits from day `from` on (past days can still carry its old label). */
 export const findFrom = (days: string[], id: string, from: number) => days.findIndex((d, i) => i >= from && d === id)
 
-/** JS weekday numbers (0 = Sunday) of the rest days in a Mon..Sun week. */
-export const restWeekdays = (days: string[]) => days.flatMap((d, i) => (d === 'rest' ? [(i + 1) % 7] : []))
+/** JS weekday numbers (0 = Sunday) of the rest days in a Sat..Fri week. */
+export const restWeekdays = (days: string[]) => days.flatMap((d, i) => (d === 'rest' ? [(i + 6) % 7] : []))
+
+/** A normal week saved in the old Mon..Sun order, put into Sat..Fri order (each weekday keeps its workout). */
+export const monToSat = (days: string[]) => [days[5], days[6], ...days.slice(0, 5)]
+
+/**
+ * Turns weeks saved Mon..Sun into Sat..Fri weeks. Each Sat week takes Sat/Sun from the Mon week before it and Mon..Fri
+ * from its own Mon week (or the normal week if that one was never opened), so every date keeps the workout it had.
+ * The week counts from Monday: Sat/Sun belonged to the old week, so what's owed, missed and skipped comes from Mon..Fri.
+ */
+export function toSatWeeks(old: WeekPlan[], base: string[], today: string): WeekPlan[] {
+  const byMon = new Map(old.map((w) => [w.week, w]))
+  const sats = [...new Set(old.flatMap((w) => [addDays(w.week, -2), addDays(w.week, 5)]))].sort()
+  return sats.map((sat) => {
+    const prev = byMon.get(addDays(sat, -5))
+    const cur = byMon.get(addDays(sat, 2))
+    const days = [prev?.days[5] ?? base[0], prev?.days[6] ?? base[1], ...(cur ? cur.days.slice(0, 5) : base.slice(2))]
+    const mon = addDays(sat, 2)
+    const startedOn = cur ? (cur.startedOn > mon ? cur.startedOn : mon) : (today > mon ? today : mon)
+    const start = dayIndex(sat, startedOn)
+    const shift = (xs: number[] = []) => xs.filter((i) => i < 5).map((i) => i + 2).filter((i) => i >= start)
+    const owed = [...new Set(days.filter((d, i) => isWorkout(d) && i >= start))]
+    return {
+      week: sat, startedOn, days, owed,
+      dropped: cur?.dropped ?? [], blocked: shift(cur?.blocked), missed: shift(cur?.missed),
+      ...(cur?.declined ? { declined: true } : {}),
+    }
+  })
+}

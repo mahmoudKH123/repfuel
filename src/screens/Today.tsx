@@ -7,7 +7,7 @@ import { undoable } from '../db/undo'
 import { addDays, formatDay, weekStart } from '../logic/dates'
 import { reportDue } from '../logic/report'
 import { defaultDayType, type WeekSummary } from '../logic/budget'
-import { dayIndex, mondayOf } from '../logic/schedule'
+import { dayIndex, weekOf } from '../logic/schedule'
 import { useNow, useSettings, useWeek } from '../ui/hooks'
 import { fmtAmount } from '../ui/format'
 import { useSwipe } from '../ui/motion'
@@ -70,8 +70,8 @@ export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props)
   const swipe = useSwipe(() => onDateChange(addDays(date, 1)), () => onDateChange(addDays(date, -1)))
 
   // The giant word: the workout planned (or done) on this day, or REST.
-  const monday = mondayOf(date)
-  const plan = useLiveQuery(() => db.weeks.get(monday), [monday])
+  const planWeek = weekOf(date)
+  const plan = useLiveQuery(() => db.weeks.get(planWeek), [planWeek])
   const planDays = useLiveQuery(() => db.plan.toArray(), [])
   const session = useLiveQuery(() => db.sessions.where('date').equals(date).first(), [date])
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
@@ -90,7 +90,7 @@ export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props)
 
   const training = day.type === 'training'
   const doneId = session && session.done.length > 0 ? session.dayId : undefined
-  const workout = planDays?.find((d) => d.id === (doneId ?? plan?.days[dayIndex(monday, date)]))
+  const workout = planDays?.find((d) => d.id === (doneId ?? plan?.days[dayIndex(planWeek, date)]))
   const word = (training ? workout?.short || 'Train' : 'Rest').toUpperCase()
   // The Fuel Bar's plates: one per exercise, lit once it's done.
   const lifts: Lift[] = (workout?.exerciseIds ?? []).flatMap((id) => (exercises?.some((e) => e.id === id) ? [{ id, done: !!session?.done.includes(id) }] : []))

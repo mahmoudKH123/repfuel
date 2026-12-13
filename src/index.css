@@ -1157,7 +1157,7 @@ button.meal-unit { color: var(--kcal); }
 @keyframes rollDown { from { opacity: 0; transform: translateY(-70%); } }
 @keyframes sweepBack { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
 
-/* Week strip (Mon–Sun): slots flip in when the week is reshuffled */
+/* Week strip (Sat–Fri): slots flip in when the week is reshuffled */
 .tr-cycle { perspective: 600px; }
 .tr-slot { gap: 3px; padding: 7px 0 8px; animation: flipIn 0.45s var(--ease) both; }
 .tr-slot small { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; opacity: 0.7; }

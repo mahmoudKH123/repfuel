@@ -4,6 +4,8 @@ import { FINAL_DAYS, FINAL_LIFTS, SEED_EXERCISES, SEED_PLAN, sameName } from './
 import { REMOVED_SEED_KEYS, SEED_FOODS, SEED_VERSION } from './seedFoods'
 import { DEFAULT_SETTINGS } from './defaults'
 import { undoMiddleware } from './undo'
+import { DEFAULT_WEEK, monToSat, toSatWeeks } from '../logic/schedule'
+import { todayKey } from '../logic/dates'
 
 export class RepFuelDB extends Dexie {
   foods!: EntityTable<Food, 'id'>
@@ -56,6 +58,7 @@ export async function ensureSeeded(database: RepFuelDB = db): Promise<void> {
   await ensureWorkoutSeeded(database)
   await applyFinalSplit(database)
   await swapToLateralMachine(database)
+  await moveToSaturdayWeeks(database)
   await database.transaction('rw', database.foods, database.settings, database.meta, async () => {
     const seeded = (await database.meta.get('seedVersion'))?.value ?? 0
     if (!(await database.settings.get('settings'))) {
@@ -176,5 +179,25 @@ export async function swapToLateralMachine(database: RepFuelDB = db): Promise<vo
       await database.plan.put({ ...d, exerciseIds, ...(targets ? { targets } : null), ...(supersets ? { supersets } : null) })
     }
     await database.meta.put({ key: 'lateralMachine', value: 1 })
+  })
+}
+
+/**
+ * Once (13/12/2026): the training week runs Saturday to Friday instead of Monday to Sunday. The saved normal week and
+ * every saved week are re-ordered so each date keeps its workout; nothing trained or logged changes.
+ */
+export async function moveToSaturdayWeeks(database: RepFuelDB = db, today: string = todayKey()): Promise<void> {
+  await database.transaction('rw', database.weeks, database.settings, database.meta, async () => {
+    if ((await database.meta.get('satWeek'))?.value) return
+    const row = await database.settings.get('settings')
+    const had = row?.value.trainingWeek
+    const base = had ? monToSat(had) : DEFAULT_WEEK
+    if (row && had) await database.settings.put({ key: 'settings', value: { ...row.value, trainingWeek: base } })
+    const old = await database.weeks.toArray()
+    if (old.length) {
+      await database.weeks.bulkDelete(old.map((w) => w.week))
+      await database.weeks.bulkPut(toSatWeeks(old, base, today))
+    }
+    await database.meta.put({ key: 'satWeek', value: 1 })
   })
 }

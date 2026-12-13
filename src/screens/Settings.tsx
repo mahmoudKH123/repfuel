@@ -9,7 +9,7 @@ import type { DayType, Exercise, Macros, PlanDay, Settings as SettingsT } from '
 import { addDays, formatDay } from '../logic/dates'
 import { weeklyWeights } from '../logic/weight'
 import { kcalFromMacros } from '../logic/macros'
-import { DEFAULT_WEEK, WEEKDAYS, dayIndex, mondayOf } from '../logic/schedule'
+import { DEFAULT_WEEK, FULL_DAY, WEEKDAYS, dayIndex, weekOf } from '../logic/schedule'
 import { DEFAULT_REST, applyWeights, describeChange, fmtClock, fmtWeight } from '../logic/train'
 import { recordUndo, undoable } from '../db/undo'
 import { getPass, setPass } from '../logic/ai'
@@ -27,7 +27,6 @@ type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'look' | 'backup'
 type Origin = { top: number; left: number; right: number; bottom: number }
 
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
-const FULL_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 interface Props {
   today: string
@@ -39,7 +38,7 @@ interface Props {
 /** Settings = control centre: a live profile card, then one coloured tile per area that grows into its panel. */
 export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) {
   const settings = useSettings()
-  const week = mondayOf(today)
+  const week = weekOf(today)
   const weights = useLiveQuery(() => db.weights.orderBy('date').toArray(), []) ?? []
   const foodCount = useLiveQuery(() => db.foods.filter((f) => f.archived !== 1).count(), []) ?? 0
   const wp = useLiveQuery(() => db.weeks.get(week), [week])

@@ -7,7 +7,7 @@ import { mountIntro } from './ui/introGate'
 import { ensureSeeded } from './db/db'
 import { ensureWeek, syncRestDays } from './db/repo'
 import { todayKey } from './logic/dates'
-import { mondayOf } from './logic/schedule'
+import { weekOf } from './logic/schedule'
 
 // Ask the browser not to evict our data under storage pressure (granted for Home Screen apps on iOS).
 navigator.storage?.persist?.().catch(() => {})
@@ -96,7 +96,7 @@ const root = createRoot(document.getElementById('root')!)
 ensureSeeded()
   // Food rest days follow the training plan, then this week's schedule is created so Today's training/rest day follows it.
   .then(() => syncRestDays(todayKey()))
-  .then(() => ensureWeek(mondayOf(todayKey()), todayKey()))
+  .then(() => ensureWeek(weekOf(todayKey()), todayKey()))
   .catch((err) => console.error('Seeding failed', err))
   .finally(() => {
     root.render(

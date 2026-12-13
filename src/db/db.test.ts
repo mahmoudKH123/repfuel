@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { RepFuelDB, ensureSeeded } from './db'
+import { RepFuelDB, ensureSeeded, moveToSaturdayWeeks } from './db'
 import { REMOVED_SEED_KEYS, SEED_FOODS } from './seedFoods'
 import { exportBackup, parseBackup, restoreBackup } from './backup'
 
@@ -118,5 +118,20 @@ describe('final split', () => {
     expect(arms?.exerciseIds).toContain('custom-x')
     expect(arms?.supersets).toEqual([['ez-overhead', 'custom-x']])
     expect((await database.exercises.get('custom-x'))?.weight).toBe(22.5)
+  })
+
+  it('moves saved weeks to Saturday–Friday once, keeping each weekday\'s workout', async () => {
+    await ensureSeeded(database)
+    const row = (await database.settings.get('settings'))!
+    await database.settings.put({ key: 'settings', value: { ...row.value, trainingWeek: ['push', 'pull', 'legs', 'rest', 'chestback', 'arms', 'rest'] } })
+    await database.weeks.put({ week: '2026-12-07', startedOn: '2026-12-07', days: ['push', 'pull', 'legs', 'rest', 'chestback', 'arms', 'pull'], owed: [], dropped: [], blocked: [], missed: [] })
+    await database.meta.delete('satWeek')
+    await moveToSaturdayWeeks(database, '2026-12-13')
+    expect((await database.settings.get('settings'))?.value.trainingWeek).toEqual(['arms', 'rest', 'push', 'pull', 'legs', 'rest', 'chestback'])
+    expect(await database.weeks.get('2026-12-07')).toBeUndefined()
+    expect((await database.weeks.get('2026-12-12'))?.days).toEqual(['arms', 'pull', 'push', 'pull', 'legs', 'rest', 'chestback'])
+    // Runs once.
+    await moveToSaturdayWeeks(database, '2026-12-13')
+    expect((await database.settings.get('settings'))?.value.trainingWeek?.[0]).toBe('arms')
   })
 })
