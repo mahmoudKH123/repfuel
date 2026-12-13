@@ -114,6 +114,12 @@
 :root { --brand: var(--accent); }
 
 .aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+/* Home Screen app: iOS sometimes keeps a shorter screen height (e.g. the keyboard's) after it's gone, and everything
+   pinned to the bottom jumps up with it. --lift measures those layers from the full screen height instead (100lvh),
+   so they stay at the real bottom: 0 normally, the missing height when iOS gets it wrong. Safari tabs: 0. */
+:root { --lift: 0px; }
+:root[data-standalone] { --lift: calc(100% - 100lvh); }
+:root[data-standalone] .aurora { bottom: var(--lift); }
 .aurora::before {
   content: ''; position: absolute; inset: -20%;
   background:
@@ -195,7 +201,7 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
 .tabs {
   --slot: 0;
   position: fixed; z-index: 6; left: 50%; transform: translateX(-50%);
-  bottom: max(12px, calc(env(safe-area-inset-bottom) - 6px));
+  bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + var(--lift));
   width: min(calc(100% - 32px), 440px); height: 64px; padding: 0 6px;
   display: flex; align-items: center; border-radius: 999px; isolation: isolate;
   background: var(--glass-tint);
@@ -1179,13 +1185,13 @@ button.meal-unit { color: var(--kcal); }
 }
 
 .tr-toast {
-  position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 92px); z-index: 45; max-width: 608px; margin: 0 auto;
+  position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 92px + var(--lift)); z-index: 45; max-width: 608px; margin: 0 auto;
   padding: 12px 16px; border-radius: 16px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600; text-align: center;
   animation: rise 0.3s var(--ease) both;
 }
 @keyframes flipIn { from { opacity: 0; transform: rotateY(-80deg) scale(0.9); } }
 
-.tr-toast.up { bottom: calc(env(safe-area-inset-bottom) + 172px); }
+.tr-toast.up { bottom: calc(env(safe-area-inset-bottom) + 172px + var(--lift)); }
 
 
 
@@ -1518,6 +1524,19 @@ button.meal-unit { color: var(--kcal); }
 .st-added { min-height: 18px; margin: 8px 2px 0; font-size: 13px; font-weight: 600; color: var(--kcal); opacity: 0; }
 .st-added.on { animation: fadeIn 0.25s var(--ease) both; opacity: 1; }
 .st-added.warn { color: var(--fat); }
+/* Nothing to say yet: no empty line under the name. */
+.st-added:not(.on) { display: none; }
+/* Keyboard open: the space above it is short (~440pt on an iPhone 14), so the sheet tightens up to fit whole,
+   handle and title to Done/Add, instead of scrolling inside itself. */
+:root[data-kb] .st-sheet .wd-grab { margin-bottom: 8px; }
+:root[data-kb] .st-sheet .wd-title { margin-bottom: 8px; }
+:root[data-kb] .st-sheet-form { gap: 10px; }
+:root[data-kb] .st-sheet-name { height: 46px; }
+:root[data-kb] .st-big { gap: 4px; }
+:root[data-kb] .st-big > div { height: 46px; padding: 4px; border-radius: 14px; }
+:root[data-kb] .st-big button { width: 38px; height: 38px; border-radius: 10px; }
+:root[data-kb] .st-big-w input { height: 38px; }
+:root[data-kb] .st-sheet .wd-actions button { padding: 11px; }
 
 .st-step { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .st-step > span { font-size: 12px; font-weight: 600; color: var(--text2); }
@@ -1951,7 +1970,7 @@ button.tr-wf-next:active { opacity: 0.6; }
    dark glass with the countdown and an amber fill draining across it; rest over = a short "Go" pulse. */
 .gd {
   position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 440px);
-  bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 10px);
+  bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 10px + var(--lift));
   display: flex; gap: 8px; animation: gdIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes gdIn { from { opacity: 0; transform: translate(-50%, 16px); } }
@@ -1993,7 +2012,7 @@ body:has(.gd) .tr-toast { bottom: calc(max(12px, calc(env(safe-area-inset-bottom
 }
 
 /* ===== Undo: one pill for the whole app ===== */
-.ud-pill { position: fixed; z-index: 55; bottom: calc(env(safe-area-inset-bottom) + 84px); }
+.ud-pill { position: fixed; z-index: 55; bottom: calc(env(safe-area-inset-bottom) + 84px + var(--lift)); }
 .ud-pill {
   left: 50%; transform: translateX(-50%); width: max-content; max-width: min(calc(100vw - 32px), 560px);
   display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: 999px;
@@ -2019,12 +2038,12 @@ body:has(.gd) .tr-toast { bottom: calc(max(12px, calc(env(safe-area-inset-bottom
 @keyframes udLeave { to { opacity: 0; transform: translate(-50%, 10px) scale(0.96); } }
 @keyframes udDrain { to { stroke-dashoffset: 94.25; } }
 /* Stay clear of whatever sits at the bottom: rest bar, Add food page and its pinned buttons, Settings panels */
-body:has(.gd) .ud-pill { bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 86px); }
-body:has(.addpage) .ud-pill, body:has(.st-panel) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 18px); }
-body:has(.addpage.tabbed) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 84px); }
-body:has(.add-dock) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 96px); }
-body:has(.plate-dock) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 118px); }
-body:has(.ud-pill) .tr-toast { bottom: calc(env(safe-area-inset-bottom) + 146px); }
+body:has(.gd) .ud-pill { bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 86px + var(--lift)); }
+body:has(.addpage) .ud-pill, body:has(.st-panel) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 18px + var(--lift)); }
+body:has(.addpage.tabbed) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 84px + var(--lift)); }
+body:has(.add-dock) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 96px + var(--lift)); }
+body:has(.plate-dock) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 118px + var(--lift)); }
+body:has(.ud-pill) .tr-toast { bottom: calc(env(safe-area-inset-bottom) + 146px + var(--lift)); }
 @media (prefers-reduced-motion: reduce) {
   .ud-pill, .ud-done { animation: none; }
   .ud-left { animation: none; }

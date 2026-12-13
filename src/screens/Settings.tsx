@@ -915,7 +915,7 @@ function AddSheet({ day, tone, exercises, onClose }: { day: PlanDay; tone: strin
   return (
     <Sheet title={`Add to ${day.name}`} tone={tone} onClose={onClose}>
       <form className="st-sheet-form" onSubmit={(ev) => { ev.preventDefault(); void add() }}>
-        <input className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="New exercise" aria-label="New exercise" enterKeyHint="done" autoComplete="off" autoCorrect="off" autoFocus />
+        <input className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="New exercise" aria-label="New exercise" enterKeyHint="done" autoComplete="off" autoCorrect="off" />
         <p key={onDay ? 'dup' : added?.at} className={`st-added${onDay ? ' on warn' : added ? ' on' : ''}`} aria-live="polite">
           {onDay ? `${same!.name} is already on ${day.short}` : added ? `Added ${added.name} ✓` : ''}
         </p>
