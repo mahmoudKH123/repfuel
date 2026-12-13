@@ -277,6 +277,12 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
 /* The sheet ends where the visible area does; the keyboard's floating toolbar and rounded corners leave the page showing
    below it. Fill everything under the backdrop with the sheet's colour, so the sheet reads as running on behind the keyboard. */
 :root[data-kb] .wd-backdrop::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: var(--solid); }
+/* What shows behind the keyboard (round its floating toolbar and corners, and through its glass) is the body's own
+   colour: iOS doesn't paint fixed layers there. While typing the body takes the sheet colour (grey in dark mode, white in
+   light), so the keyboard reads as one surface, like native iOS, instead of sitting on black. The full-screen glow layer
+   takes the page colour instead, so everything above the keyboard looks the same as before. */
+:root[data-kb] body { background: var(--solid); }
+:root[data-kb] .aurora:not(.aurora-cover):not(.tabs-edge) { background-color: var(--bg); }
 :root[data-kb] .aurora:not(.aurora-cover):not(.tabs-edge) {
   -webkit-mask-image: linear-gradient(to top, transparent, #000 120px);
   mask-image: linear-gradient(to top, transparent, #000 120px);

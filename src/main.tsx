@@ -60,6 +60,29 @@ mountIntro()
   addEventListener('focusout', () => setTimeout(sync, 0))
 }
 
+// Bottom sheet or Settings panel open: a drag on it or on the dim area behind it doesn't move the page. With the keyboard up iOS
+// otherwise pans the whole screen and the sheet slides under the keyboard until --vvt catches up.
+// A sheet or panel taller than the screen still scrolls inside itself, up to its ends.
+{
+  let lastY = 0
+  addEventListener('touchstart', (e) => { lastY = e.touches[0]?.clientY ?? 0 }, { passive: true })
+  addEventListener('touchmove', (e) => {
+    const t = e.target as Element
+    const back = t.closest?.('.wd-backdrop, .st-scrim')
+    if (!back || e.touches.length !== 1) return
+    const y = e.touches[0].clientY, dy = y - lastY
+    lastY = y
+    for (let el: Element | null = t; el && el !== back; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+        const atTop = el.scrollTop <= 0, atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 1
+        if ((dy > 0 && !atTop) || (dy < 0 && !atEnd)) return
+      }
+    }
+    e.preventDefault()
+  }, { passive: false })
+}
+
 // It's an app, not a web page: no pinch zoom and no double-tap zoom anywhere.
 // iOS ignores user-scalable=no, so its pinch gesture events are cancelled here; the photo cropper uses
 // pointer events for its own pinch, which this doesn't touch.
