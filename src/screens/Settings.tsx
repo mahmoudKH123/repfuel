@@ -931,6 +931,10 @@ function AddSheet({ day, tone, exercises, onClose }: { day: PlanDay; tone: strin
   const [reps, setReps] = useState(10)
   const [weight, setWeight] = useState('')
   const [added, setAdded] = useState<{ name: string; at: number } | null>(null)
+  // From another day: null = the form, 'days' = pick a day, otherwise the id of the day whose lifts are shown.
+  const [pick, setPick] = useState<string | null>(null)
+  const days = useLiveQuery(() => db.plan.orderBy('order').toArray(), []) ?? []
+  const byId = new Map(exercises.map((e) => [e.id, e]))
   const n = name.trim()
   const same = exercises.find((e) => e.name.toLowerCase() === n.toLowerCase())
   const onDay = !!same && day.exerciseIds.includes(same.id)
@@ -944,13 +948,70 @@ function AddSheet({ day, tone, exercises, onClose }: { day: PlanDay; tone: strin
     setAdded({ name: ex.name, at: Date.now() }); haptic()
     setName(''); setSets(3); setReps(10); setWeight('')
   }
+  // The same lift (same weight and progress on every day); it starts with that day's sets x reps.
+  const addShared = async (e: DayExercise) => {
+    const { dayId: _from, ...ex } = e
+    void _from
+    await undoable(`Added ${ex.name} to ${day.short}`, () => addExerciseToDay(day.id, ex))
+    setAdded({ name: ex.name, at: Date.now() }); haptic()
+  }
+  const note = (
+    <p key={onDay ? 'dup' : added?.at} className={`st-added${onDay ? ' on warn' : added ? ' on' : ''}`} aria-live="polite">
+      {onDay ? `${same!.name} is already on ${day.short}` : added ? `Added ${added.name} ✓` : ''}
+    </p>
+  )
+  if (pick) {
+    const from = days.find((d) => d.id === pick)
+    return (
+      <Sheet title={from ? from.name : 'From another day'} tone={tone} onClose={onClose}>
+        <button type="button" className="st-from-back" onClick={() => setPick(from ? 'days' : null)}>
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>{from ? 'Days' : `Add to ${day.short}`}
+        </button>
+        {from ? (
+          <>
+            <span className="st-ssw-h">Tap to add to {day.short}</span>
+            <div key={from.id} className="st-ssw-list st-from-list">
+              {dayList(from, byId).map((e) => {
+                const here = day.exerciseIds.includes(e.id)
+                return (
+                  <button key={e.id} type="button" className="st-ssw-opt" disabled={here} onClick={() => void addShared(e)}>
+                    <span className="st-from-n">{e.name}<small>{e.sets} × {e.reps} · {e.noWeight ? 'no weight yet' : `${fmtWeight(e.weight)} ${e.unit}`}</small></span>
+                    <i className={`st-from-add${here ? ' on' : ''}`} aria-hidden>{here ? '✓' : '+'}</i>
+                  </button>
+                )
+              })}
+            </div>
+            {note}
+          </>
+        ) : (
+          <>
+            <span className="st-ssw-h">Pick a day</span>
+            <div className="st-ssw-list st-from-list">
+              {days.filter((d) => d.id !== day.id).map((d) => (
+                <button key={d.id} type="button" className="st-ssw-opt" onClick={() => setPick(d.id)}>
+                  <span className="st-from-n">{d.name}<small>{d.exerciseIds.length} exercises</small></span>
+                  <svg className="st-from-go" viewBox="0 0 24 24" aria-hidden><path d="M9 5l7 7-7 7" /></svg>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="wd-actions one">
+          <button type="button" onClick={onClose}>Done</button>
+        </div>
+      </Sheet>
+    )
+  }
   return (
     <Sheet title={`Add to ${day.name}`} tone={tone} onClose={onClose}>
+      <button type="button" className="st-from" onClick={() => { setAdded(null); setPick('days') }}>
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M4 7h11M4 12h11M4 17h7M18 14v6M15 17h6" /></svg>
+        From another day
+        <svg className="st-from-go" viewBox="0 0 24 24" aria-hidden><path d="M9 5l7 7-7 7" /></svg>
+      </button>
       <form className="st-sheet-form" onSubmit={(ev) => { ev.preventDefault(); void add() }}>
         <input className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="New exercise" aria-label="New exercise" enterKeyHint="done" autoComplete="off" autoCorrect="off" />
-        <p key={onDay ? 'dup' : added?.at} className={`st-added${onDay ? ' on warn' : added ? ' on' : ''}`} aria-live="polite">
-          {onDay ? `${same!.name} is already on ${day.short}` : added ? `Added ${added.name} ✓` : ''}
-        </p>
+        {note}
         <div className="st-big-row">
           <BigStep label="Sets" value={sets} min={1} onChange={setSets} />
           <BigStep label="Reps" value={reps} min={0} onChange={setReps} show={(r) => (r ? String(r) : 'fail')} />

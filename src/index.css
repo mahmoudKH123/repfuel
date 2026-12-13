@@ -2419,3 +2419,24 @@ body:has(.st-sheet) .ud-pill { top: calc(var(--top) + 10px); bottom: auto; }
 .st-ssw-rd { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--track); transition: box-shadow 0.2s var(--ease); }
 .st-ssw-opt.on .st-ssw-rd { box-shadow: inset 0 0 0 6px var(--dc, var(--accent)); }
 :root[data-kb] .st-ssw-list { max-height: 120px; }
+
+/* Settings › Add exercise › From another day: pick a day, then tap its lifts to add the same lift here. */
+.st-from {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 10px 14px;
+  border-radius: 14px; background: color-mix(in srgb, var(--dc, var(--accent)) 12%, var(--card2)); color: var(--dc, var(--accent));
+  font-size: 16px; font-weight: 650; text-align: left;
+}
+.st-from svg, .st-from-back svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.st-from .st-from-go { margin-left: auto; width: 16px; height: 16px; opacity: 0.7; }
+.st-from-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 12px; padding: 6px 4px; background: none; color: var(--dc, var(--accent)); font-size: 15px; font-weight: 600; }
+.st-from-list { max-height: 46vh; animation: fadeIn 0.25s var(--ease) both; }
+.st-from-n { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.st-from-n small { margin: 0; font-size: 13px; font-weight: 500; color: var(--text2); }
+.st-ssw-opt .st-from-go { flex: none; margin-left: auto; width: 16px; height: 16px; fill: none; stroke: var(--text2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.st-from-add {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; border-radius: 50%;
+  font-style: normal; font-size: 18px; font-weight: 700; color: var(--dc, var(--accent)); background: color-mix(in srgb, var(--dc, var(--accent)) 14%, transparent);
+}
+.st-from-add.on { font-size: 14px; color: var(--text2); background: none; }
+.st-ssw-opt:disabled .st-from-add.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .st-from-list { animation: none; } }
