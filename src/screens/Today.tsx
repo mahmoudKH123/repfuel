@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { backupAgo, backupDue } from '../logic/backupDue'
+import { shareBackup, snoozeBackupReminder, useBackupStamp } from '../ui/backupStamp'
 import { db } from '../db/db'
 import type { Entry } from '../db/types'
 import { copyDay, deleteEntry, patchReport, setDayType, updateEntryAmount, updateEntryTime } from '../db/repo'
@@ -50,6 +52,10 @@ export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props)
   const reportDay = reportDue(today) === today
   const report = useLiveQuery(() => (reportDay ? db.reports.get(reportWeek) : undefined), [reportDay, reportWeek])
   const remind = reportDay && date === today && !report?.exportedAt && !report?.reminderOff
+  // Backup: a reminder on Today when nothing was exported in the last 7 days (closing it waits another 7 days).
+  const backup = useBackupStamp()
+  const entryCount = useLiveQuery(() => db.entries.count(), []) ?? 0
+  const backupRemind = date === today && backupDue(today, backup.last, backup.snoozed, entryCount > 0)
   const [notice, setNotice] = useState('')
   const [showHint, setShowHint] = useState(() => { try { return !localStorage.getItem(HINT_KEY) } catch { return true } })
   const hideHint = () => {
@@ -118,6 +124,23 @@ export function Today({ date, today, onDateChange, onAdd, onOpenReport }: Props)
             </span>
           </button>
           <button className="td-report-x" onClick={() => void patchReport(reportWeek, () => ({ reminderOff: true }))} aria-label="Hide report reminder">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+      )}
+
+      {backupRemind && (
+        <div className="td-report">
+          <button className="wk-report" onClick={() => void shareBackup()} aria-label="Back up your data now">
+            <span className="td-report-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5M12 12v8M9 17l3 3 3-3" /></svg>
+            </span>
+            <span className="wk-report-mid">
+              <strong>Back up your data</strong>
+              <small>{backup.last ? `Last backup ${backupAgo(today, backup.last).toLowerCase()}` : 'No backup yet'} · save it to Files</small>
+            </span>
+          </button>
+          <button className="td-report-x" onClick={snoozeBackupReminder} aria-label="Hide backup reminder for 7 days">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>

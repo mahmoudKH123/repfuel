@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import './index.css'
 import App from './App'
+import { CrashScreen } from './ui/CrashScreen'
 import { mountIntro } from './ui/introGate'
 import { ensureSeeded } from './db/db'
 import { ensureWeek, syncRestDays } from './db/repo'
@@ -106,7 +107,9 @@ ensureSeeded()
   .finally(() => {
     root.render(
       <StrictMode>
-        <App />
+        <CrashScreen>
+          <App />
+        </CrashScreen>
       </StrictMode>,
     )
   })

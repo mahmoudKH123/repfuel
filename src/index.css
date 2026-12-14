@@ -2463,3 +2463,9 @@ body:has(.st-sheet) .ud-pill { top: calc(var(--top) + 10px); bottom: auto; }
 .st-from-add.on { font-size: 14px; color: var(--text2); background: none; }
 .st-ssw-opt:disabled .st-from-add.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .st-from-list { animation: none; } }
+
+/* Crash screen (ui/CrashScreen.tsx): plain, centred, one Reload button. */
+.crash { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px; text-align: center; background: var(--bg); color: var(--text); }
+.crash h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.crash p { margin: 0 0 14px; font-size: 15px; color: var(--text2); }
+.crash button { min-width: 160px; height: 48px; border-radius: 24px; font-size: 16px; font-weight: 600; color: #fff; background: var(--accent, #7c4dff); }

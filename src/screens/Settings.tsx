@@ -4,7 +4,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { addExerciseToDay, deleteWeight, logWeight, removeExerciseFromDay, renamePlanDay, reorderDay, saveExercise, saveSettings, saveTrainingWeek, setSuperset } from '../db/repo'
 import { dayList, partnerOf, type DayExercise } from '../logic/plan'
-import { exportBackup, parseBackup, restoreBackup } from '../db/backup'
+import { parseBackup, restoreBackup } from '../db/backup'
+import { shareBackup, useBackupStamp } from '../ui/backupStamp'
+import { backupAgo } from '../logic/backupDue'
 import type { DayType, Exercise, Macros, PlanDay, Settings as SettingsT } from '../db/types'
 import { addDays, formatDay } from '../logic/dates'
 import { weeklyWeights } from '../logic/weight'
@@ -56,6 +58,7 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
   const todayPlan = wp?.days[ti]
   const todayName = todayPlan && todayPlan !== 'rest' ? plan.find((p) => p.id === todayPlan)?.name : 'Rest day'
   const pass = getPass() // localStorage read; re-evaluated on every render (e.g. after the AI panel closes)
+  const lastBackup = useBackupStamp().last
 
   const openPanel = (id: PanelId) => (e: { currentTarget: HTMLElement }) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -99,7 +102,7 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
           title="Look" sub="Theme" value={themeMode === 'auto' ? 'Auto' : themeMode === 'dark' ? 'Dark' : 'Light'} />
         <Row tone="teal" delay={6} onOpen={openPanel('backup')}
           icon={<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5M12 12v8M9 17l3 3 3-3" />}
-          title="Backup" sub="Export or restore your data" />
+          title="Backup" sub="Export or restore your data" value={backupAgo(today, lastBackup)} />
       </div>
       <p className="st-foot">RepFuel · your data stays on this phone</p>
 
@@ -1089,18 +1092,8 @@ function BackupPanel() {
   useEffect(() => { navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(null)) }, [])
 
   const doExport = async () => {
-    const data = await exportBackup()
-    const name = `repfuel-backup-${new Date().toISOString().slice(0, 10)}.json`
-    const file = new File([JSON.stringify(data)], name, { type: 'application/json' })
     // On iPhone the share sheet lets you save straight to Files or iCloud Drive.
-    if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'RepFuel backup' }); setMsg('Backup exported'); return } catch { /* cancelled */ return }
-    }
-    const url = URL.createObjectURL(file)
-    const a = Object.assign(document.createElement('a'), { href: url, download: name })
-    a.click()
-    URL.revokeObjectURL(url)
-    setMsg('Backup exported')
+    if (await shareBackup()) setMsg('Backup exported')
   }
 
   const doImport = async (file: File | undefined) => {
