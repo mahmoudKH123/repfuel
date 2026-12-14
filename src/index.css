@@ -1316,14 +1316,14 @@ button.meal-unit { color: var(--kcal); }
 /* Flat rows straight on the page, hairlines above and below, like Week's days (no card). */
 .st-rows { display: flex; flex-direction: column; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
 .st-row-btn {
-  position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 2px;
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 2px;
   border-radius: 0; background: none; color: var(--text); text-align: left; animation: rise 0.35s var(--ease) both; transition: background 0.15s;
 }
-.st-row-btn + .st-row-btn::before { content: ''; position: absolute; top: 0; left: 46px; right: 0; height: 0.5px; background: var(--line); }
+.st-row-btn + .st-row-btn::before { content: ''; position: absolute; top: 0; left: 38px; right: 0; height: 0.5px; background: var(--line); }
 .st-row-btn:active { background: color-mix(in srgb, var(--text) 6%, transparent); transform: none; opacity: 1; }
-.st-ico { flex: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: var(--tc); }
+.st-ico { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--text); }
 .st-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.st-row-text strong { font-size: 16px; font-weight: 600; }
+.st-row-text strong { font-size: 16px; font-weight: 500; }
 .st-row-text small { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-row-val { flex: none; font-size: 15px; font-weight: 500; color: var(--text2); font-variant-numeric: tabular-nums; }
 .st-row-chev { flex: none; fill: none; stroke: var(--text2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
