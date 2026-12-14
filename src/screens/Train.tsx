@@ -20,6 +20,7 @@ import { loadRest, storeRest, type Rest } from '../ui/rest'
 import { useSettings } from '../ui/hooks'
 import { haptic } from '../ui/haptic'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
+import { scrollToTop } from '../ui/scroller'
 
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US')
 
@@ -164,7 +165,7 @@ export function Train({ today }: { today: string }) {
   const pick = (id: string) => {
     setDir('next')
     setPicked(id)
-    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    scrollToTop(true)
   }
 
   /** Rest on a day = can't train: everything still owed is re-fitted into the open days. */

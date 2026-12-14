@@ -114,12 +114,15 @@
 :root { --brand: var(--accent); }
 
 .aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-/* Home Screen app: iOS sometimes keeps a shorter screen height (e.g. the keyboard's) after it's gone, and everything
-   pinned to the bottom jumps up with it. --lift measures those layers from the full screen height instead (100lvh),
-   so they stay at the real bottom: 0 normally, the missing height when iOS gets it wrong. Safari tabs: 0. */
+/* Home Screen app: iOS can lay the page out shorter than the screen (by about the home-indicator strip: at launch, and
+   after the keyboard closes) and leave the strip below it black. The page is made full screen height (100lvh, see
+   html/body below), which makes iOS use the real height; --lift is a backstop for the moments it hasn't yet: the
+   missing bit (negative), so every full-screen layer and everything pinned to the bottom still reaches the real bottom
+   edge. It is 0 whenever iOS has the height right, and always 0 in a Safari tab. */
 :root { --lift: 0px; }
 :root[data-standalone] { --lift: calc(100% - 100lvh); }
-:root[data-standalone] .aurora { bottom: var(--lift); }
+:root[data-standalone] :is(.aurora, .intro, .add-done, .tr-done, .pc, .st-scrim, .st-panel, .add-dock) { bottom: var(--lift); }
+:root[data-standalone]:not([data-kb]) .wd-backdrop { bottom: var(--lift); }
 .aurora::before {
   content: ''; position: absolute; inset: -20%;
   background:
@@ -133,16 +136,25 @@
   content: ''; position: absolute; inset: 0; opacity: 0.05; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-.app > :not(.aurora):not(.tabs):not(.tabs-edge) { position: relative; z-index: 1; }
+.app > :not(.aurora):not(.tabs):not(.tabs-edge):not(.scroller) { position: relative; z-index: 1; }
 
 * { box-sizing: border-box; }
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-/* It's an app, not a web page, on every screen: the page never slides sideways (anything wider than the screen is cut
-   off, not scrollable) and never rubber-bands past its top or bottom, which made the fixed layers shake. Lists and
-   sheets that scroll inside themselves are unaffected. */
-html, body { overflow-x: clip; overscroll-behavior: none; }
-body { margin: 0; background: var(--bg); color: var(--text); }
-.app { min-height: 100dvh; display: flex; flex-direction: column; }
+/* It's an app, not a web page, on every screen. The page itself never moves: it is pinned to the screen and can't
+   scroll, slide sideways or rubber-band, so iOS has nothing to leave half-scrolled (after the keyboard, say) and the
+   tab bar, background and edges never shake. Each screen scrolls inside .scroller instead, like a native iOS view:
+   only the content moves and bounces at its ends, everything round it stays still. In the Home Screen app the page is
+   the full screen height (100lvh, the whole glass): a shorter page is what left a black strip under the tab bar. */
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+:root[data-standalone], :root[data-standalone] body { height: 100lvh; }
+body { position: relative; background: var(--bg); color: var(--text); }
+.app { position: absolute; inset: 0; }
+.scroller {
+  position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+}
+.scroller > * { flex-shrink: 0; }
+.scroller > main { flex: 1 0 auto; }
 
 /* Top edge. As a Home Screen app, iOS draws its own blurred band under the clock (about 34pt below the status bar)
    and blurs anything placed there, scrolled or not. So at rest the page starts BELOW that band, and .aurora-cover (an

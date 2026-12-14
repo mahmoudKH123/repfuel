@@ -20,6 +20,7 @@ import { Steps } from '../ui/Steps'
 import { GlyphMinus, GlyphPlus, GlyphX, IconAi } from '../ui/icons'
 import { CATEGORIES, fmtAmount } from '../ui/format'
 import { availableUnits, convert, fmtQty, gramsFromLabel, quickAmounts, servingNoun, STEP, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
+import { scrollToTop } from '../ui/scroller'
 
 interface Props {
   date: string
@@ -120,7 +121,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   useEffect(() => () => { if (photoUrl.current) URL.revokeObjectURL(photoUrl.current) }, [])
 
   // Each view starts at the top (the edit form otherwise opens where the detail was scrolled to).
-  useEffect(() => { window.scrollTo(0, 0) }, [view.kind])
+  useEffect(() => { scrollToTop() }, [view.kind])
 
   const byId = new Map(foods.map((f) => [f.id!, f]))
   const recent = recentIds.map((id) => byId.get(id)).filter((f): f is Food => !!f).slice(0, 8)

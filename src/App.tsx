@@ -11,6 +11,7 @@ import { UndoPill } from './ui/UndoPill'
 import { recordUndo } from './db/undo'
 import { IconPlus, IconSettings, IconToday, IconTrain, IconWeek } from './ui/icons'
 import { useTabDrag } from './ui/tabDrag'
+import { scrollToTop } from './ui/scroller'
 
 type Tab = 'today' | 'week' | 'train' | 'settings'
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
@@ -65,6 +66,9 @@ export default function App() {
     recordUndo(`Look: ${MODE_NAME[prev]} → ${MODE_NAME[m]}`, () => setThemeMode(prev))
   }
 
+  // Like an iOS tab bar: a new screen opens at its top, not where the last one was scrolled to.
+  useEffect(() => { scrollToTop() }, [tab, adding, report])
+
   // Each tab has its own colour world (see index.css); on <html> so sheets and panels follow too.
   useEffect(() => { document.documentElement.dataset.world = adding ? 'add' : tab }, [adding, tab])
 
@@ -96,23 +100,25 @@ export default function App() {
   )
 
   // The undo pill stays mounted in the same place whichever view is showing.
-  if (adding) return <><><div className="aurora" aria-hidden="true" /><div className="app"><AddFood date={date} today={today} onClose={() => setAdding(false)} onTabs={setAddTabs} />{addTabs && tabBar}</div><div className="aurora aurora-cover" aria-hidden="true" /></><UndoPill /></>
+  if (adding) return <><><div className="aurora" aria-hidden="true" /><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => setAdding(false)} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div><div className="aurora aurora-cover" aria-hidden="true" /></><UndoPill /></>
 
   return (
     <><div className="app">
       <div className="aurora" aria-hidden="true" />
       {/* Keeps the pages clear of the status bar; each page's own masthead (ui/PageTitle.tsx) is its title. */}
+      <div className="scroller">
       <header className="appbar" />
       <main key={report && tab === 'week' ? 'report' : tab} className="screen">
-        {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); window.scrollTo(0, 0) }} />}
+        {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); scrollToTop() }} />}
         {tab === 'week' && (report
           ? <Report today={today} onClose={() => setReport(false)} />
-          : <Week date={date} today={today} onDateChange={setDate} onOpenDay={(d) => { setDate(d); setTab('today') }} onOpenReport={() => { setReport(true); window.scrollTo(0, 0) }} />)}
+          : <Week date={date} today={today} onDateChange={setDate} onOpenDay={(d) => { setDate(d); setTab('today') }} onOpenReport={() => { setReport(true); scrollToTop() }} />)}
         {tab === 'train' && <Train today={today} />}
         {tab === 'settings' && (
           <Settings today={today} themeMode={themeMode} onThemeMode={changeTheme} onOpenFoods={() => { setDate(today); setAdding(true) }} />
         )}
       </main>
+      </div>
       <div className="aurora aurora-cover" aria-hidden="true" />
       {tabBar}
     </div><UndoPill /></>

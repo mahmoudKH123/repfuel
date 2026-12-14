@@ -43,7 +43,12 @@ mountIntro()
     (el instanceof HTMLInputElement && !noKeyboard.has(el.type) && !el.hasAttribute('switch'))
   const sync = () => {
     if (touch.matches && typing(document.activeElement)) root.dataset.kb = ''
-    else delete root.dataset.kb
+    else if ('kb' in root.dataset) {
+      delete root.dataset.kb
+      // Keyboard gone: iOS can leave the screen panned up by the keyboard's height (a black band at the bottom until the
+      // next scroll, which then makes everything jump). The page itself never scrolls, so put it straight back.
+      window.scrollTo(0, 0)
+    }
   }
   // The part of the screen the keyboard leaves visible, so bottom sheets can sit right above it (index.css, --vvh/--vvt).
   const vv = window.visualViewport
