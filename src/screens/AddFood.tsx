@@ -838,24 +838,26 @@ function Detail({ draft, eaten, target, date, onDone, onEdit, toPlate, onFix }: 
     busy.current = true
     let id: number
     try {
-      id = await undoable(`Added ${short(name.trim())}`, async () => {
-        let foodId = draft.food?.id
-        if (draft.source !== 'saved') {
-          // Keep the serving weight in the label, so this food can switch units next time too.
-          const gps = eff.gramsPerServing
-          const label = gps && !gramsFromLabel(eff.servingLabel)
-            ? eff.unit === 'serving' ? `${eff.servingLabel} (${Math.round(gps)}${eff.liquid ? 'ml' : 'g'})` : `1 serving, ${Math.round(gps)}${eff.liquid ? 'ml' : 'g'}`
-            : eff.servingLabel
-          if (save) foodId = await saveNew({
-            name: name.trim(),
-            category: draft.source === 'label' ? 'branded' : 'custom',
-            baseAmount: eff.baseAmount, unit: eff.unit, servingLabel: label,
-            estimate: draft.estimate, note: draft.note || undefined, ...base,
-          })
-        }
+      let foodId = draft.food?.id
+      const saving = draft.source !== 'saved' && save
+      if (saving) {
+        // Keep the serving weight in the label, so this food can switch units next time too.
+        const gps = eff.gramsPerServing
+        const label = gps && !gramsFromLabel(eff.servingLabel)
+          ? eff.unit === 'serving' ? `${eff.servingLabel} (${Math.round(gps)}${eff.liquid ? 'ml' : 'g'})` : `1 serving, ${Math.round(gps)}${eff.liquid ? 'ml' : 'g'}`
+          : eff.servingLabel
+        // Saved before (and outside) the undo step: Undo takes the entry off the day but keeps the food in My foods.
+        foodId = await saveNew({
+          name: name.trim(),
+          category: draft.source === 'label' ? 'branded' : 'custom',
+          baseAmount: eff.baseAmount, unit: eff.unit, servingLabel: label,
+          estimate: draft.estimate, note: draft.note || undefined, ...base,
+        })
+      }
+      id = await undoable(`Added ${saving ? 'and saved ' : ''}${short(name.trim())}`, () =>
         // Logged in the unit you picked (litres saved as ml), with macros already scaled.
-        return logQuick(date, { name: name.trim(), foodId, estimate: draft.estimate, ...toStored(amt, unit), ...portion })
-      }, { detail: leftAfter(target, eaten, portion.kcal) })
+        logQuick(date, { name: name.trim(), foodId, estimate: draft.estimate, ...toStored(amt, unit), ...portion }),
+      { detail: leftAfter(target, eaten, portion.kcal) })
     } catch {
       busy.current = false
       return setError('Could not save. Try again.')
@@ -1021,8 +1023,10 @@ function Meal({ name: initialName, initial, guessed, eaten, target, date, onDone
     const r1 = (n: number) => Math.round(n * 10) / 10
     let id: number
     try {
-      id = await undoable(`Added ${short(name.trim())}`, async () => {
-        for (const i of on) if (i.save && !i.food) await saveNew(toFood(i))
+      // Saved before (and outside) the undo step: Undo takes the meal off the day but keeps the foods in My foods.
+      const saving = on.filter((i) => i.save && !i.food)
+      for (const i of saving) await saveNew(toFood(i))
+      id = await undoable(`Added ${saving.length ? 'and saved ' : ''}${short(name.trim())}`, async () => {
         return logQuick(date, {
           name: name.trim(), amount: 1, unit: 'serving', estimate: on.some((i) => i.estimate),
           kcal: Math.round(totals.kcal), protein: r1(totals.protein), carbs: r1(totals.carbs), fat: r1(totals.fat),
@@ -1102,7 +1106,7 @@ function MealRow({ item: i, index, guess, onChange }: { item: MealItem; index: n
           <span className="meal-equiv">{other && equiv > 0 ? `≈ ${fmtQty(equiv, other)}${other === 'serving' ? ' ' + unitName('serving', noun, false, equiv) : ''}` : ''}</span>
           {guess && <SizeChips guess={convert(guess.amount, guess.unit, i.unit, itemInfo(i))} amount={i.amount} unit={i.unit} onPick={(v) => onChange({ amount: v })} />}
           {!i.food && (
-            <button type="button" className="meal-save" aria-pressed={i.save} onClick={() => onChange({ save: !i.save })}>{i.save ? 'Saving to my foods' : 'Save to my foods'}</button>
+            <label className="check meal-save"><input type="checkbox" checked={i.save} onChange={(e) => onChange({ save: e.target.checked })} />Save to my foods</label>
           )}
         </div>
       )}
