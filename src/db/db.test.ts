@@ -120,6 +120,34 @@ describe('final split', () => {
     expect((await database.exercises.get('custom-x'))?.weight).toBe(22.5)
   })
 
+  it('applies the 14/12 plan once: renames keep weight, new lift empty, legs untouched', async () => {
+    await ensureSeeded(database)
+    const pull = await database.plan.get('pull')
+    expect(pull?.exerciseIds).toEqual(['lat-pulldown', 'tbar-row', 'kelso-shrug', 'vbar-row', 'lat-pullover', 'lateral-machine', 'rear-delt', 'preacher-curl', 'hammer-curl'])
+    expect(pull?.supersets).toEqual([['tbar-row', 'kelso-shrug']])
+    const cb = await database.plan.get('chestback')
+    expect(cb?.supersets).toEqual([['tbar-row', 'kelso-shrug'], ['reverse-curl', 'reverse-wrist-curl']])
+    expect(cb?.exerciseIds).toContain('lat-pullover')
+    expect((await database.plan.get('push'))?.exerciseIds.slice(-2)).toEqual(['wrist-curl', 'abs-crunch'])
+    expect((await database.plan.get('arms'))?.targets?.['abs-crunch']).toEqual({ sets: 3, reps: 12 })
+    expect((await database.plan.get('arms'))?.targets?.['wrist-curl']).toEqual({ sets: 3, reps: 15 })
+    const row = await database.exercises.get('tbar-row')
+    expect([row?.name, row?.weight]).toEqual(['Upper Back Row', 40])
+    const wrist = await database.exercises.get('wrist-curl')
+    expect([wrist?.name, wrist?.weight]).toEqual(['Straight Bar Wrist Curl', 55])
+    const rw = await database.exercises.get('reverse-wrist-curl')
+    expect([rw?.weight, rw?.noWeight]).toEqual([0, true])
+    expect((await database.plan.get('legs'))?.supersets).toEqual([['adductor', 'abductor']])
+    for (const d of await database.plan.toArray()) {
+      const sets = d.exerciseIds.reduce((n, id) => n + d.targets![id].sets, 0)
+      expect(sets, d.id).toBe({ push: 24, pull: 29, legs: 30, chestback: 29, arms: 29 }[d.id])
+    }
+    // Runs once.
+    await database.plan.update('pull', { supersets: [] })
+    await ensureSeeded(database)
+    expect((await database.plan.get('pull'))?.supersets).toEqual([])
+  })
+
   it('moves saved weeks to Saturday–Friday once, keeping each weekday\'s workout', async () => {
     await ensureSeeded(database)
     const row = (await database.settings.get('settings'))!

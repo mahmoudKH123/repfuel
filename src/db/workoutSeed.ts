@@ -114,3 +114,36 @@ export const sameName = (a: string, b: string) => {
   const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '')
   return k(a) === k(b)
 }
+
+/* ---------- Plan update (14/12/2026) ---------- */
+
+/**
+ * Lifts the 14/12 plan names differently, or adds. `from`: the lift it is, under its old name, so weight and progress
+ * carry over. Every other lift keeps its FINAL_LIFTS name.
+ */
+export const DEC14_LIFTS: FinalLift[] = [
+  { id: 'tbar-row', name: 'Upper Back Row', from: ['T-Bar Cable Rows'] },
+  { id: 'wrist-curl', name: 'Straight Bar Wrist Curl', from: ['Cable Wrist Curls'] },
+  { id: 'reverse-curl', name: 'Reverse Curls', from: ['Cable Reverse Curls'] },
+  { id: 'reverse-wrist-curl', name: 'Reverse Wrist Curl' },
+]
+
+/** The four upper days of the 14/12 plan (Legs is unchanged): lift id, sets, reps. */
+export const DEC14_DAYS: Omit<FinalDay, 'name' | 'short' | 'order'>[] = [
+  { id: 'push', lifts: [
+    ['incline-chest-machine', 3, 10], ['converging-press', 3, 10], ['chest-fly', 2, 10], ['lateral-machine', 4, 12],
+    ['ez-overhead', 3, 12], ['tricep-machine', 3, 10], ['wrist-curl', 3, 15], ['abs-crunch', 3, 12]] },
+  { id: 'pull', lifts: [
+    ['lat-pulldown', 4, 10], ['tbar-row', 3, 10], ['kelso-shrug', 3, 10], ['vbar-row', 3, 10], ['lat-pullover', 3, 10],
+    ['lateral-machine', 3, 12], ['rear-delt', 4, 12], ['preacher-curl', 3, 10], ['hammer-curl', 3, 12]],
+    supersets: [['tbar-row', 'kelso-shrug']] },
+  { id: 'chestback', lifts: [
+    ['converging-press', 3, 10], ['tbar-row', 3, 10], ['kelso-shrug', 3, 10], ['incline-chest-machine', 3, 10],
+    ['vbar-pulldown', 3, 10], ['chest-fly', 2, 12], ['lat-pullover', 3, 10], ['back-ext-machine', 3, 12],
+    ['reverse-curl', 3, 12], ['reverse-wrist-curl', 3, 12]],
+    supersets: [['tbar-row', 'kelso-shrug'], ['reverse-curl', 'reverse-wrist-curl']] },
+  { id: 'arms', lifts: [
+    ['shoulder-press', 3, 10], ['lateral-machine', 4, 12], ['rear-delt', 4, 12], ['ez-overhead', 3, 12], ['ez-curl', 3, 12],
+    ['bicep-curl', 3, 12], ['tricep-pushdown', 3, 12], ['wrist-curl', 3, 15], ['abs-crunch', 3, 12]],
+    supersets: [['ez-overhead', 'ez-curl']] },
+]
