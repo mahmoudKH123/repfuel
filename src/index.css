@@ -159,19 +159,9 @@ body { position: relative; background: var(--bg); color: var(--text); }
    list can be scrolled into view instead of staying behind the keyboard. */
 :root[data-kb] .scroller { bottom: auto; height: calc(var(--vvt, 0px) + var(--vvh, 100%)); }
 
-/* Top edge. As a Home Screen app, iOS draws its own blurred band under the clock (about 34pt below the status bar)
-   and blurs anything placed there, scrolled or not. So at rest the page starts BELOW that band, and .aurora-cover (an
-   exact copy of the page background) sits over the band: content scrolling up slides under it and fades out over 14px,
-   so nothing ever shows in the band. In a normal Safari tab there is no band, so --band is 0 and the cover is off. */
-:root { --band: 0px; --top: calc(env(safe-area-inset-top) + var(--band)); }
-@media (display-mode: standalone) { :root { --band: 34px; } }
-:root[data-standalone] { --band: 34px; }
-.aurora.aurora-cover {
-  display: none; z-index: 5; background: var(--bg);
-  -webkit-mask-image: linear-gradient(to bottom, #000 var(--top), transparent calc(var(--top) + 14px));
-  mask-image: linear-gradient(to bottom, #000 var(--top), transparent calc(var(--top) + 14px));
-}
-:root[data-standalone] .aurora.aurora-cover { display: block; }
+/* Top edge. One full screen, like a native iOS app: the background runs up behind the clock and content starts just
+   below the status bar. Content scrolled up slides under the clock, where iOS softens it with its own blur. */
+:root { --top: env(safe-area-inset-top); }
 
 /* App bar */
 .appbar { padding: calc(var(--top) + 12px) 16px 4px; }
@@ -276,8 +266,7 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
 .tabs.drag button.hover { color: var(--brand); }
 .tabs.drag .tab-add:active span { transform: none; }
 @media (prefers-reduced-motion: reduce) { .tab-bubble, .tabs.drag .tab-bubble { transition: none; } }
-/* Bottom edge under the floating bar: an exact copy of the page background (the .aurora glow on --bg, same as the top
-   .aurora-cover), shown only at the bottom. Content scrolling down there fades into the real background, so no card
+/* Bottom edge under the floating bar: an exact copy of the page background (the .aurora glow on --bg), shown only at the bottom. Content scrolling down there fades into the real background, so no card
    edges peek round the pill and no flat band cuts across the glow, whatever the tab's colours. */
 .aurora.tabs-edge {
   z-index: 5; background: var(--bg);
@@ -301,8 +290,8 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
    light), so the keyboard reads as one surface, like native iOS, instead of sitting on black. The full-screen glow layer
    takes the page colour instead, so everything above the keyboard looks the same as before. */
 :root[data-kb] body { background: var(--solid); }
-:root[data-kb] .aurora:not(.aurora-cover):not(.tabs-edge) { background-color: var(--bg); }
-:root[data-kb] .aurora:not(.aurora-cover):not(.tabs-edge) {
+:root[data-kb] .aurora:not(.tabs-edge) { background-color: var(--bg); }
+:root[data-kb] .aurora:not(.tabs-edge) {
   -webkit-mask-image: linear-gradient(to top, transparent, #000 120px);
   mask-image: linear-gradient(to top, transparent, #000 120px);
 }
@@ -712,16 +701,13 @@ button:disabled { opacity: 0.4; }
 }
 /* Large title, same as Week and Settings: scrolls with the page; inner screens put a back button above it. */
 .add-top { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 8px; margin-bottom: 20px; }
-/* Add page: its own background copy covers the header band (and the bottom behind the pinned button), above the content. */
-:root[data-world='add'] .aurora-cover:not(.add-cover) { display: none; }
-.aurora.aurora-cover.add-cover { display: block; z-index: 5;
-  -webkit-mask-image: linear-gradient(to bottom, #000 var(--top), transparent calc(var(--top) + 14px));
-  mask-image: linear-gradient(to bottom, #000 var(--top), transparent calc(var(--top) + 14px)); }
+/* Add page: a copy of the background covers the bottom behind the pinned button, above the content. */
+.aurora.add-cover { display: none; z-index: 5; background: var(--bg); }
 :root { --dock: calc(80px + env(safe-area-inset-bottom)); }
 .addpage.docked { padding-bottom: calc(var(--dock) + 16px); }
-.addpage.docked .add-cover {
-  -webkit-mask-image: linear-gradient(to bottom, #000 var(--top), transparent calc(var(--top) + 14px), transparent calc(100% - var(--dock) - 12px), #000 calc(100% - var(--dock) + 8px));
-  mask-image: linear-gradient(to bottom, #000 var(--top), transparent calc(var(--top) + 14px), transparent calc(100% - var(--dock) - 12px), #000 calc(100% - var(--dock) + 8px)); }
+.addpage.docked .add-cover { display: block;
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(100% - var(--dock) - 12px), #000 calc(100% - var(--dock) + 8px));
+  mask-image: linear-gradient(to bottom, transparent calc(100% - var(--dock) - 12px), #000 calc(100% - var(--dock) + 8px)); }
 .add-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; max-width: 640px; margin: 0 auto; padding: 12px 16px calc(env(safe-area-inset-bottom) + 14px); animation: rise 0.35s var(--ease) 0.1s both; }
 .add-dock .add-go { margin-top: 0; }
 body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }

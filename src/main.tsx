@@ -13,7 +13,7 @@ import { weekOf } from './logic/schedule'
 // Ask the browser not to evict our data under storage pressure (granted for Home Screen apps on iOS).
 navigator.storage?.persist?.().catch(() => {})
 
-// Home Screen app (iOS): mark it so the layout keeps content out of the band iOS blurs under the clock (see --band and .aurora-cover in index.css).
+// Home Screen app (iOS): mark it so full-screen layers reach the real bottom edge (see --lift in index.css).
 const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia('(display-mode: standalone)').matches
 if (standalone) document.documentElement.dataset.standalone = ''
 

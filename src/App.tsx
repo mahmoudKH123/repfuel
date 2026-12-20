@@ -100,7 +100,7 @@ export default function App() {
   )
 
   // The undo pill stays mounted in the same place whichever view is showing.
-  if (adding) return <><><div className="aurora" aria-hidden="true" /><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => setAdding(false)} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div><div className="aurora aurora-cover" aria-hidden="true" /></><UndoPill /></>
+  if (adding) return <><><div className="aurora" aria-hidden="true" /><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => setAdding(false)} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div></><UndoPill /></>
 
   return (
     <><div className="app">
@@ -119,7 +119,6 @@ export default function App() {
         )}
       </main>
       </div>
-      <div className="aurora aurora-cover" aria-hidden="true" />
       {tabBar}
     </div><UndoPill /></>
   )

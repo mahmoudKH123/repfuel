@@ -328,7 +328,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   return (
     <div className={`addpage${view.kind === 'detail' || view.kind === 'meal' ? ' docked' : ''}${view.kind === 'home' && plateItems.length ? ' plated' : ''}${tabsOn ? ' tabbed' : ''}`} role="dialog" aria-label="Add food">
       {/* Copy of the page background over the header (and the Add button when there is one), so content scrolls under cleanly. */}
-      <div className="aurora aurora-cover add-cover" aria-hidden="true" />
+      <div className="aurora add-cover" aria-hidden="true" />
       {/* Large title like the other pages (Week, Settings). On the list the tab bar is the way out; inner screens get a back button. */}
       <header className="add-top">
         {view.kind !== 'home' && (
