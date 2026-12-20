@@ -7,8 +7,8 @@ const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(pre
 const last = new Map<string, number>()
 
 /** Animates a number from its previous value to the new one (once per change). With `memo`, a remount starts from the last value shown. */
-export function useCountUp(value: number, ms = 700, delay = 0, memo?: string): number {
-  const [shown, setShown] = useState(() => (reduced() ? value : memo !== undefined ? last.get(memo) ?? 0 : 0))
+export function useCountUp(value: number, ms = 700, delay = 0, memo?: string, initial = 0): number {
+  const [shown, setShown] = useState(() => (reduced() ? value : memo !== undefined ? last.get(memo) ?? initial : initial))
   const from = useRef(shown)
   useEffect(() => {
     let id = 0

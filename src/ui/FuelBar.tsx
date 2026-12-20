@@ -24,8 +24,7 @@ const MAX = THICK.length * 2
 const MACROS = ['protein', 'carbs', 'fat'] as const
 type MacroKey = typeof MACROS[number]
 
-/* The logo's dumbbell (Logo.tsx, x 192-832, y 670-870) on this bar's grid: x - 192, heights x 1.1 (200 -> 220 tall).
-   Used for the launch hand-off, so the bar first shows exactly what the intro's dumbbell landed as. */
+/* Logo geometry mapped into the live bar's 640 × 220 grid. */
 const LOGO_PLATE = {
   r: [{ x: 540, w: 56, h: 220 }, { x: 604, w: 36, h: 145.2 }],
   l: [{ x: 44, w: 56, h: 220 }, { x: 0, w: 36, h: 145.2 }],
@@ -137,29 +136,15 @@ export function FuelBar({ day, eaten, target, lifts, rest, scope = 'today', unit
   /** 'macros': three macro plates a side (Today, Week). 'lifts': one plate per lift, amber when done (Train). */
   plateMode?: 'macros' | 'lifts'
 }) {
-  // Straight out of the launch intro the bar starts as the logo's dumbbell left it: 2 plates a side, 75% charged.
+  // On launch the real bar starts in the logo slot, already at today's fuel level.
   const [fromLogo] = useState(() => scope === 'today' && introRunning())
   const [ready, setReady] = useState(false)
   useEffect(() => afterIntro(() => requestAnimationFrame(() => setReady(true))), [])
-  // Hand-off phases: 'logo' = drawn exactly as the logo's dumbbell lands (same cell, solid plates, 2 a side), then
-  // 'morph' = everything eases from there into today's bar together, then 'off' (transitions back to normal).
-  const [phase, setPhase] = useState<'logo' | 'morph' | 'off'>(fromLogo ? 'logo' : 'off')
-  useEffect(() => {
-    if (!ready || phase !== 'logo') return
-    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setPhase('morph')) })
-    return () => cancelAnimationFrame(id)
-  }, [ready, phase])
-  useEffect(() => {
-    if (phase !== 'morph') return
-    const t = window.setTimeout(() => setPhase('off'), 1400)
-    return () => window.clearTimeout(t)
-  }, [phase])
-
   const left = target - eaten
   const over = left < 0
   const ratio = target > 0 ? Math.min(1, Math.max(0, eaten / target)) : 0
-  const shown = useCountUp(Math.abs(left), 1100, fromLogo ? 250 : 380, `${scope}-left`)
-  const { charge, ink } = useFuel(ratio, fromLogo ? 0.75 : lastLevel.get(scope) ?? 0, fromLogo ? 120 : 420, scope)
+  const shown = useCountUp(Math.abs(left), 1100, fromLogo ? 120 : 380, `${scope}-left`, fromLogo ? Math.abs(left) : 0)
+  const { charge, ink } = useFuel(ratio, fromLogo ? ratio : lastLevel.get(scope) ?? 0, fromLogo ? 120 : 420, scope)
   const fuel = over ? hot(eaten / target - 1) : undefined
 
   // The plates are always the three macros, so the bar is never an empty sleeve (rest day, or a training day with no
@@ -209,7 +194,7 @@ export function FuelBar({ day, eaten, target, lifts, rest, scope = 'today', unit
   return (
       <div
         ref={bar}
-        className={`fb${over ? ' over' : ''}${over && eaten / target - 1 >= 0.15 ? ' hot' : ''}${ready ? ' fb-in' : ''}${fromLogo ? ' fb-handoff' : ''}${phase === 'logo' ? ' fb-logo' : phase === 'morph' ? ' fb-morph' : ''}`}
+        className={`fb${over ? ' over' : ''}${over && eaten / target - 1 >= 0.15 ? ' hot' : ''}${ready ? ' fb-in' : ''}${fromLogo ? ' fb-handoff' : ''}`}
         role="img"
         aria-label={`${Math.round(Math.abs(left)).toLocaleString('en-US')} kcal ${over ? 'over' : 'left'} of ${Math.round(target).toLocaleString('en-US')}${plain ? '' : `. ${doneCount} of ${lifts.length} ${unit} done`}`}
       >
