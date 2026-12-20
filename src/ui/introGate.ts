@@ -2,10 +2,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Intro } from './Intro'
 
-/* Launch intro gate. While the intro plays, the page underneath is already rendered (so the logo knows where to fly)
-   but its entrance motion is held: CSS animations pause via html[data-intro='build'] until the flight starts ('fly'),
-   and number count-ups, bar fills, the calorie flow and Today's Fuel Bar (ui/motion.ts, Budget, FuelBar) wait in this
-   queue until the logo's dumbbell lands on the Fuel Bar, so the page settles in around it. */
+// Hold page counters and fills until the live Fuel Bar is opening into Today.
 let queue: (() => void)[] | null = null
 
 /** Runs `f` now, or when the intro releases the page. Returns a cancel function. */
@@ -44,13 +41,9 @@ export function mountIntro() {
     root.unmount()
     host.remove()
   }
-  // The flight: CSS animations on the page are let go.
-  const fly = () => { document.documentElement.dataset.intro = 'fly' }
-  // Landing: counters, fills and the figure start; the page's own intro styles come off a frame later (the settle
-  // animations already hold the same look), so no single frame carries all of it.
   const land = () => {
-    if (queue) flush()
-    requestAnimationFrame(() => { delete document.documentElement.dataset.intro })
+    document.documentElement.dataset.intro = 'reveal'
+    flush()
   }
-  root.render(createElement(Intro, { onRelease: fly, onLand: land, onDone: finish }))
+  root.render(createElement(Intro, { onLand: land, onDone: finish }))
 }

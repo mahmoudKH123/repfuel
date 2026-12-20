@@ -1,33 +1,51 @@
-/** App mark: bold R over a dumbbell charged to 75%. The Home Screen icons in public/ use the same drawing.
- *  Colours come from CSS tokens, so it follows the light/dark theme. The lg-* class names let the launch intro animate each part. */
 import { R_PATH } from './mark'
 
-/** App mark as drawn for the launch intro. */
-export function Logo({ size = 28 }: { size?: number }) {
+/** The app's original R and tile. The live Fuel Bar occupies the slot at y=770.
+ * The face, cut edge and moving reflection all follow the same compound path. */
+export function Logo() {
   return (
-    <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true">
+    <svg width="100%" height="100%" viewBox="0 0 1024 1024" aria-hidden="true">
       <defs>
-        <linearGradient id="rf-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" style={{ stopColor: 'var(--logo-bg1)' }} />
-          <stop offset="1" style={{ stopColor: 'var(--logo-bg2)' }} />
+        <linearGradient id="rf-shell" x2=".6" y2="1">
+          <stop stopColor="#303a38" /><stop offset=".44" stopColor="#151b1a" /><stop offset="1" stopColor="#080c0b" />
         </linearGradient>
-        <linearGradient id="rf-ch" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" style={{ stopColor: 'var(--logo-ch1)' }} />
-          <stop offset="1" style={{ stopColor: 'var(--logo-ch2)' }} />
+        <linearGradient id="rf-rim" x2=".9" y2="1">
+          <stop stopColor="#a7c1b9" /><stop offset=".33" stopColor="#38433e" />
+          <stop offset=".64" stopColor="#0d1211" /><stop offset="1" stopColor="#708f81" />
+        </linearGradient>
+        <linearGradient id="rf-face" x1=".1" y1="0" x2=".75" y2="1">
+          <stop stopColor="#fff" /><stop offset=".38" stopColor="#e3f3ed" />
+          <stop offset=".68" stopColor="#a8c2b9" /><stop offset="1" stopColor="#f6fff9" />
+        </linearGradient>
+        <linearGradient id="rf-cut" x2=".8" y2=".35">
+          <stop stopColor="#104238" /><stop offset=".36" stopColor="#37dd87" />
+          <stop offset=".74" stopColor="#067952" /><stop offset="1" stopColor="#93ffbe" />
+        </linearGradient>
+        <linearGradient id="rf-glint">
+          <stop stopColor="#fff" stopOpacity="0" /><stop offset=".48" stopColor="#fff" stopOpacity=".9" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id="rf-letter"><path d={R_PATH} clipRule="evenodd" /></clipPath>
+        {/* Brushed plate edges fade to Today's flat finish during extension. */}
+        <linearGradient id="rf-alloy" x2="1" y2=".08">
+          <stop stopColor="#88ab9e" /><stop offset=".13" stopColor="#f1fff9" />
+          <stop offset=".31" stopColor="#c8e6d9" /><stop offset=".73" stopColor="#69877e" />
+          <stop offset=".91" stopColor="#b2d8cb" /><stop offset="1" stopColor="#4f7268" />
         </linearGradient>
       </defs>
-      <rect x="6" y="6" width="1012" height="1012" rx="226" fill="url(#rf-bg)" style={{ stroke: 'var(--logo-edge)' }} strokeWidth="12" />
-      <path className="lg-r" pathLength={1} d={R_PATH} style={{ fill: 'var(--logo-r)' }} fillRule="evenodd" transform="translate(512 380) scale(1.02) translate(-516 -390)" />
-      <g className="lg-plates" style={{ fill: 'var(--logo-plate)' }}>
-        <rect className="lg-p lg-p1 r" x="692" y="746" width="40" height="48" rx="8" />
-        <rect className="lg-p lg-p2 r" x="732" y="670" width="56" height="200" rx="16" />
-        <rect className="lg-p lg-p3 r" x="796" y="704" width="36" height="132" rx="14" />
-        <rect className="lg-p lg-p1 l" x="292" y="746" width="40" height="48" rx="8" />
-        <rect className="lg-p lg-p2 l" x="236" y="670" width="56" height="200" rx="16" />
-        <rect className="lg-p lg-p3 l" x="192" y="704" width="36" height="132" rx="14" />
+      <g className="intro-shell">
+        <rect x="6" y="6" width="1012" height="1012" rx="226" fill="url(#rf-shell)" stroke="url(#rf-rim)" strokeWidth="9" />
       </g>
-      <rect className="lg-cell" x="332" y="714" width="360" height="112" rx="56" style={{ fill: 'var(--logo-cell)', stroke: 'var(--logo-plate)' }} strokeWidth="12" />
-      <rect className="lg-charge" x="348" y="730" width="246" height="80" rx="40" fill="url(#rf-ch)" />
+      <g className="intro-camera">
+        <g transform="translate(512 380) scale(1.02) translate(-516 -390)">
+          <path d={R_PATH} fill="url(#rf-cut)" fillRule="evenodd" transform="translate(0 12)" />
+          <path d={R_PATH} fill="url(#rf-face)" fillRule="evenodd" stroke="#f4fff9" strokeWidth="2" />
+          <path className="intro-trace" d={R_PATH} pathLength="1" fill="none" stroke="#63f5a5" strokeWidth="5" />
+          <g clipPath="url(#rf-letter)">
+            <rect className="intro-glint" x="0" y="140" width="240" height="500" fill="url(#rf-glint)" />
+          </g>
+        </g>
+      </g>
     </svg>
   )
 }

@@ -1,154 +1,147 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef } from 'react'
 import { Logo } from './Logo'
 
-const BUILD_MS = 1600 // logo fully built; the flight starts here
-const WORD = [...'Rep'].map((c) => ({ c, accent: false })).concat([...'Fuel'].map((c) => ({ c, accent: true })))
-const ease = 'cubic-bezier(0.32, 0.72, 0, 1)'
+const PEAK = 2010
+const LAND = 2660
+const ease = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const drive = 'cubic-bezier(0.38, 0, 0.22, 1)'
 
-const FLY_MS = 950
-
-/** Launch intro: the emerald light spreads out from the centre, the logo builds itself (tile springs in, R draws,
- *  plates slide onto the bar, the bar charges), the name rises in, then its dumbbell drops out and grows straight into
- *  Today's Fuel Bar (FuelBar) while the tile, left with just the R, quietly dissolves and the splash melts away. Once the
- *  dumbbell lands the page settles in. Tap anywhere to skip to the hand-off. */
-export function Intro({ onRelease, onLand, onDone }: { onRelease: () => void; onLand: () => void; onDone: () => void }) {
-  const root = useRef<HTMLDivElement>(null)
-  const flyX = useRef<HTMLDivElement>(null)
+/** One Rep. The only dumbbell on screen is Today's live SVG. The tile is behind
+ * the scroller, with its bottom slot open for the bar. Both lift about that slot. */
+export function Intro({ onLand, onDone }: { onLand: () => void; onDone: () => void }) {
   const tile = useRef<HTMLDivElement>(null)
   const word = useRef<HTMLDivElement>(null)
-  const bg = useRef<HTMLDivElement>(null)
-  const started = useRef(0)
-  const leaving = useRef(false)
-  const stop = useRef<() => void>(() => {})
 
   useEffect(() => {
-    started.current = performance.now()
-    const timers: number[] = []
-    const later = (f: () => void, ms: number) => timers.push(window.setTimeout(f, ms))
-
-    const leave = (waited = 0) => {
-      if (leaving.current) return
-      const bar = document.querySelector<SVGSVGElement>('.fb-bar')
-      // The page renders after the database opens; on a slow first start wait for it (up to 1.5 s).
-      if ((!bar || !document.querySelector('.td, .screen')) && waited < 1500) { later(() => leave(waited + 80), 80); return }
-      leaving.current = true
-      if (performance.now() - started.current < BUILD_MS) root.current?.classList.add('intro-skip')
-      onRelease()
-
-      const timing = (ms: number, delay = 0, easing = ease): KeyframeAnimationOptions => ({ duration: ms, delay, easing, fill: 'forwards' })
-      word.current?.animate([{}, { opacity: 0, transform: 'translateY(-10px) scale(0.96)', filter: 'blur(6px)' }], timing(260, 0, 'ease-in'))
-      bg.current?.animate([{}, { opacity: 0 }], timing(620, 160, 'ease'))
-
-      const fly = flyX.current
-      const handoff = bar && fly ? handDumbbell(tile.current, root.current, bar) : undefined
-      if (fly && handoff) {
-        // The dumbbell leaves the tile for the Fuel Bar; the tile, now just the R, lifts a touch and quietly dissolves.
-        fly.animate([
-          { opacity: 1, transform: 'none', filter: 'blur(0)' },
-          { opacity: 1, transform: 'translateY(-4px) scale(0.985)', filter: 'blur(0)', offset: 0.3 },
-          { opacity: 0, transform: 'translateY(-18px) scale(0.9)', filter: 'blur(5px)' },
-        ], { duration: 720, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' })
-        handoff.move.onfinish = () => {
-          // Landed: the page settles in around the bar and the real bar appears underneath, drawn as this same dumbbell
-          // (FuelBar fb-logo); the copy then fades out over it rather than being cut, and the overlay goes.
-          settlePage()
-          onLand()
-          const out = handoff.ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, delay: 50, easing: 'ease', fill: 'forwards' })
-          out.onfinish = () => onDone()
-        }
-        stop.current = handoff.cancel
-      } else {
-        const fade = fly?.animate([{}, { transform: 'scale(1.25)', opacity: 0 }], timing(450, 0, 'ease-in'))
-        if (fade) fade.onfinish = () => { onLand(); onDone() }
-        else onDone()
-      }
+    const moves: Animation[] = []
+    let frame = 0
+    let observer: ResizeObserver | undefined
+    const timeout = window.setTimeout(onDone, 4800)
+    const run = (el: Element, frames: Keyframe[], duration: number, delay = 0) => {
+      const move = el.animate(frames, { duration, delay, fill: 'both' })
+      moves.push(move)
+      return move
     }
 
-    later(() => leave(), BUILD_MS)
-    later(onDone, 9000) // safety net: never leave the overlay up
-    const skip = () => leave()
-    const el = root.current
-    el?.addEventListener('pointerdown', skip)
-    return () => { timers.forEach((t) => window.clearTimeout(t)); el?.removeEventListener('pointerdown', skip); stop.current() }
-  }, [onRelease, onLand, onDone])
+    // Today mounts after the local database is ready. Measure the real destination,
+    // including any report/backup reminders and the safe area, before exposing it.
+    const start = () => {
+      const bar = document.querySelector<SVGSVGElement>('.td .fb-handoff .fb-bar')
+      if (!bar || !tile.current || !word.current || !bar.clientWidth) {
+        frame = requestAnimationFrame(start)
+        return
+      }
+      const slot = tile.current.parentElement!
+      const target = bar.parentElement!
+      // Measure stationary parents. A viewport change or a late reminder can
+      // move the destination mid-press without restarting the animation.
+      const layout = () => {
+        const a = slot.getBoundingClientRect()
+        const b = target.getBoundingClientRect()
+        const height = b.width * 220 / 640 // exclude optional lift ticks below the SVG
+        // Logo grid 1024², dumbbell centred at (512, 770), size 640 × 200.
+        const unit = a.width / 1024
+        const dx = a.left + a.width / 2 - (b.left + b.width / 2)
+        const dy = a.top + 770 * unit - (b.top + height / 2)
+        const sx = 640 * unit / b.width, sy = 200 * unit / height
+        const rise = Math.min(a.height * 0.33, a.top * 0.55)
+        const lift = (live: boolean): Keyframe[] => {
+          const pose = (y: number, scale: number) => live
+            ? `translate(${dx}px, ${dy + y}px) scale(${sx * scale}, ${sy * scale})`
+            : `translateY(${y}px) scale(${scale})`
+          // Core opens wide, two sets of plates seat with a short recoil,
+          // then the assembled mark loads into a single press.
+          const beat = (ms: number, y: number, scale: number, easing = drive) =>
+            ({ transform: pose(y, scale), opacity: 1, offset: ms / LAND, easing })
+          return [
+            beat(0, 0, 1.24), beat(720, 0, 1.24, ease), beat(1070, 0, 1, 'ease-in'),
+            beat(1140, 3, 0.988, ease), beat(1230, 0, 1, 'ease-in'),
+            beat(1290, 4, 0.98, ease), beat(1430, 0, 1), beat(1530, 0, 1),
+            beat(1680, 11, 0.99, 'cubic-bezier(0.45, 0, 0.18, 1)'),
+            beat(PEAK, -rise, 1, 'cubic-bezier(0.42, 0, 0.16, 1)'),
+            ...(live ? [] : [{ transform: pose(-rise - 24, 0.66), opacity: 0, offset: 2360 / LAND }]),
+            { transform: live ? 'translate(0px, 0px) scale(1, 1)' : pose(-rise - 24, 0.66), opacity: live ? 1 : 0 },
+          ]
+        }
+        // Look through the counter of the R before pulling back along its leg.
+        const zoom = Math.max(innerWidth, innerHeight) / a.width
+        const camera = [
+          { transform: `translate(12%, 28%) rotate(-26deg) scale(${zoom * 3.15})`, easing: 'cubic-bezier(0.28, 0.04, 0.72, 0.45)' },
+          { transform: `translate(-5%, 15%) rotate(-12deg) scale(${zoom * 1.33})`, offset: 0.4, easing: 'cubic-bezier(0.22, 0.62, 0.18, 1)' },
+          { transform: 'translate(0%, 0%) rotate(0deg) scale(1)' },
+        ]
+        return { tile: lift(false), bar: lift(true), camera }
+      }
+      const frames = layout()
+      const mark = run(tile.current, frames.tile, LAND)
+      const camera = run(tile.current.querySelector('.intro-camera')!, frames.camera, 1010)
+      run(word.current, [
+        { opacity: 0, transform: 'translateY(36%) scale(0.92)', clipPath: 'inset(0 0 100% 0)', easing: ease },
+        { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)', offset: 0.38 },
+        { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0% 0)', offset: 0.73, easing: 'ease-in' },
+        { opacity: 0, transform: 'translateY(-30%) scale(0.94)', clipPath: 'inset(100% 0 0% 0)' },
+      ], 930, 1010)
+      const press = run(bar, frames.bar, LAND)
+      observer = new ResizeObserver(() => {
+        const next = layout()
+        if (camera.effect instanceof KeyframeEffect) camera.effect.setKeyframes(next.camera)
+        if (mark.effect instanceof KeyframeEffect) mark.effect.setKeyframes(next.tile)
+        if (press.effect instanceof KeyframeEffect) press.effect.setKeyframes(next.bar)
+      })
+      observer.observe(slot.parentElement!)
+      observer.observe(target)
+      observer.observe(bar.closest('.td')!)
+      document.documentElement.dataset.intro = 'lift'
+      let revealed = false
+      // Use the animation's clock so a backgrounded tab cannot land out of sync.
+      const sync = () => {
+        const t = Number(press.currentTime)
+        if (t >= PEAK && document.documentElement.dataset.intro === 'lift') {
+          document.documentElement.dataset.intro = 'extend'
+        }
+        if (t >= 2320 && !revealed) {
+          revealed = true
+          revealToday()
+          onLand()
+        }
+        if (t >= LAND) onDone()
+        else frame = requestAnimationFrame(sync)
+      }
+      frame = requestAnimationFrame(sync)
+    }
+    frame = requestAnimationFrame(start)
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    motion.addEventListener('change', onDone)
+    return () => {
+      window.clearTimeout(timeout)
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+      moves.forEach((move) => move.cancel())
+      motion.removeEventListener('change', onDone)
+    }
+  }, [onLand, onDone])
 
   return (
-    <div className="intro" ref={root} aria-hidden="true">
-      <div className="intro-bg" ref={bg}>
-        <i className="ib ib1" /><i className="ib ib2" /><i className="ib ib3" />
+    <>
+      <div className="intro" aria-hidden="true">
+        <div className="intro-slot"><div className="intro-tile" ref={tile}><Logo /></div></div>
+        <div className="intro-word" ref={word}>Rep<span>Fuel</span></div>
       </div>
-      <div className="intro-stage">
-        <div className="intro-fly" ref={flyX}>
-          <span className="intro-burst" />
-          <div className="intro-tile" ref={tile}>
-            <Logo size={120} />
-            <span className="intro-shine" />
-            <span className="intro-sheen" />
-          </div>
-        </div>
-        <div className="intro-word" ref={word}>
-          {WORD.map((l, i) => <span key={i} className={l.accent ? 'a' : undefined} style={{ '--i': i } as CSSProperties}>{l.c}</span>)}
-        </div>
-      </div>
-    </div>
+      <div className="intro-skip" aria-hidden="true" onPointerDown={onDone} />
+    </>
   )
 }
 
-/** After landing, what was held faint and low during the intro (see index.css) rises into place, one block after
- *  another: the macros, the water, the week, the log; the tab bar rises in from below.
- *  Opacity and transform only, so it runs on the graphics chip. */
-function settlePage() {
-  const blocks = [...document.querySelectorAll<HTMLElement>('.td-budget > .td-macros, .td .wt, .td .td-week, .td .td-loghead, .td .td-group')]
-  const tabs = document.querySelector<HTMLElement>('.app > .tabs')
-  const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
-  blocks.forEach((el, i) => el.animate([{ opacity: 0.16, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 640, delay: 60 + i * 70, easing: ease, fill: 'backwards' }))
-  // `translate`, not `transform`: the bar is centred with transform: translateX(-50%), which this must not replace.
-  tabs?.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: 560, delay: 120, easing: ease, fill: 'backwards' })
-}
-
-/** Where `el` will be once the page's entrance motion around it has finished (that motion starts as the flight does and
- *  lifts the bar a few px): jumps each running animation on it and its ancestors to its end, measures, then puts them back. */
-function settledRect(el: Element): DOMRect {
-  const held: [Animation, CSSNumberish | null][] = []
-  for (let n: Element | null = el; n; n = n.parentElement) n.getAnimations().forEach((x) => held.push([x, x.currentTime]))
-  held.forEach(([x]) => { const end = x.effect?.getComputedTiming().endTime; if (typeof end === 'number' && Number.isFinite(end)) x.currentTime = end })
-  const r = el.getBoundingClientRect()
-  held.forEach(([x, t]) => { x.currentTime = t })
-  return r
-}
-
-/** The logo's dumbbell leaves the tile: a copy of it drops out and grows, without turning, straight onto Today's Fuel
- *  Bar (drawn on the logo's own 640-wide grid, so it lands on the same shape), while the tile, left with just the R,
- *  fades away. Returns the move and a cancel function. */
-function handDumbbell(tile: HTMLElement | null, layer: HTMLElement | null, dest: SVGSVGElement): { move: Animation; ghost: SVGSVGElement; cancel: () => void } | undefined {
-  const src = tile?.querySelector('svg')
-  if (!src || !layer) return
-  const a = src.getBoundingClientRect(), b = settledRect(dest)
-  if (!a.width || !b.width) return
-  const ghost = src.cloneNode(true) as SVGSVGElement
-  ghost.querySelectorAll('.lg-r, :scope > rect:first-of-type, :scope > defs + rect').forEach((el) => el.remove())
-  // The copy sits inside the intro too: keep its parts as built, not replaying the build animation.
-  ghost.querySelectorAll<SVGElement>('*').forEach((el) => { el.style.animation = 'none' })
-  // Pivot on the dumbbell's centre: x 512, y 770 on the logo's 1024 grid (it spans x 192-832, y 670-870).
-  const gu = a.width / 1024, ox = 512 * gu, oy = 770 * gu
-  // The bar's 640 x 220 grid takes the logo dumbbell's 640 x 200.
-  const tu = b.width / 640, sx = tu / gu, sy = (220 * tu) / (200 * gu)
-  const dx = b.left + b.width / 2 - (a.left + ox), dy = b.top + b.height / 2 - (a.top + oy)
-  // Drawn at its landing size and shrunk to the logo's at the start, not grown from the logo's: a layer that moves is
-  // kept as a picture of its first frame, so growing a small one ~5x blurs it, while shrinking a big one stays sharp.
-  // Same motion as scaling the small copy up (position and apparent size move identically).
-  ghost.setAttribute('preserveAspectRatio', 'none')
-  Object.assign(ghost.style, { position: 'fixed', left: `${a.left + ox + dx - ox * sx}px`, top: `${a.top + oy + dy - oy * sy}px`,
-    width: `${a.width * sx}px`, height: `${a.height * sy}px`,
-    margin: '0', overflow: 'visible', pointerEvents: 'none', transformOrigin: `${ox * sx}px ${oy * sy}px`, willChange: 'transform' })
-  layer.appendChild(ghost)
-  const parts = [...src.querySelectorAll<SVGElement>('.lg-plates, .lg-cell, .lg-charge')]
-  parts.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: FLY_MS, fill: 'forwards' }))
-  const mx = 1 + (sx - 1) * 0.3, my = 1 + (sy - 1) * 0.3
-  const move = ghost.animate([
-    { transform: `translate(${(-dx).toFixed(1)}px, ${(-dy).toFixed(1)}px) scale(${(1 / sx).toFixed(4)}, ${(1 / sy).toFixed(4)})` },
-    { transform: `translate(${(dx * 0.12 - dx).toFixed(1)}px, ${(dy * 0.42 - dy).toFixed(1)}px) scale(${(mx / sx).toFixed(4)}, ${(my / sy).toFixed(4)})`, offset: 0.4 },
-    { transform: 'none' },
-  ], { duration: FLY_MS, easing: 'cubic-bezier(0.5, 0, 0.1, 1)', fill: 'forwards' })
-  return { move, ghost, cancel: () => { move.cancel(); ghost.remove() } }
+/** The bar opens the space for the greeting above and the nutrition below.
+ * Individual translate leaves the tab bar's centring transform intact. */
+function revealToday() {
+  const enter = (selector: string, y: number, delay: number) => {
+    document.querySelectorAll(selector).forEach((el) => el.animate([
+      { opacity: 0, translate: `0 ${y}px` }, { opacity: 1, translate: '0 0' },
+    ], { duration: 460, delay, easing: ease, fill: 'backwards' }))
+  }
+  enter('.td .td-top', 10, 0)
+  enter('.td .td-macros', -10, 60)
+  enter('.td .wt, .td .td-report', 10, 115)
+  enter('.td .dayview:last-child, .app > .tabs', 14, 180)
 }
