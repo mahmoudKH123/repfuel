@@ -71,6 +71,8 @@ export interface Settings {
   setTracking?: boolean
   /** Default rest between sets, in seconds (90 if never set). */
   restSec?: number
+  /** A push notification when a rest ends, so the phone buzzes even when locked (ui/restPush.ts). Off unless switched on. */
+  restNotify?: boolean
   /** Profile: used with your latest weigh-in to suggest water a day (logic/water.ts). */
   gender?: Gender
   activity?: Activity

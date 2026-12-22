@@ -17,6 +17,7 @@ import { WordFill } from '../ui/WordFill'
 import { PageTitle, titleSize } from '../ui/PageTitle'
 import { LAUNCH_SLOGAN } from '../logic/slogans'
 import { loadRest, storeRest, type Rest } from '../ui/rest'
+import { syncRestPush } from '../ui/restPush'
 import { useSettings } from '../ui/hooks'
 import { haptic } from '../ui/haptic'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
@@ -47,8 +48,12 @@ export function Train({ today }: { today: string }) {
   // Which way the exercise slides in: from the right going forward (or moving on by itself), from the left going back.
   const [dir, setDir] = useState<'next' | 'prev'>('next')
   const [rest, setRestState] = useState<Rest | null>(loadRest)
-  const setRest = useCallback((r: Rest | null) => { storeRest(r); setRestState(r) }, [])
-  const endRest = useCallback(() => setRest(null), [setRest])
+  // Rest-over notification on: every change to the rest (start, +15, skip, undo) is sent to the server's timer.
+  const notify = useRef(false)
+  notify.current = tracking && !!settings?.restNotify
+  const setRest = useCallback((r: Rest | null) => { storeRest(r); setRestState(r); if (notify.current) syncRestPush(r) }, [])
+  // Ran out by itself: the server's timer has already fired, nothing to cancel.
+  const endRest = useCallback(() => { storeRest(null); setRestState(null) }, [])
   // Superset: A just done, straight on to B (the dock says so for a moment instead of starting a rest).
   const [flash, setFlash] = useState<string | null>(null)
 

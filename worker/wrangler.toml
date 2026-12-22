@@ -10,9 +10,22 @@ ALLOWED_ORIGINS = "https://mahmoudkh123.github.io,http://127.0.0.1:5173"
 MODELS = "gemini-3.8-flash,gemini-3.5-flash-lite"
 # "claude" = use Claude Sonnet 5.5 (ANTHROPIC_API_KEY) instead of the Gemini MODELS above. Remove this line to go back to Gemini.
 PROVIDER = "claude"
+# Rest-over push notifications (mode "rest"). Public half of the VAPID key pair (the app has the same one); not a secret.
+VAPID_PUBLIC_KEY = "BKjFFfamfaR9hQSDdmqJRqdw1T_eL45_gBOHOgZn2H_aWUW-acHXe3hfYJ8d3iP-nA2rpF4GrKFl8akh5RUyBdA"
+VAPID_SUBJECT = "https://mahmoudkh123.github.io/repfuel/"
 
 # Secrets (set with `npx wrangler secret put <NAME>`, never written here):
 #   ANTHROPIC_API_KEY - Claude API key (Anthropic Console key "repfuel-ai", prepaid credits, $5 monthly spend limit)
 #   GEMINI_API_KEY  - Google AI Studio key, on a project WITHOUT billing so it can only use the free tier
 #   PASSCODE        - private passcode, typed once in RepFuel > More
 #   TAVILY_API_KEY  - Tavily web search key (free plan, 1,000 searches a month); used by the "search" mode
+#   VAPID_PRIVATE_KEY - private half of the push key pair (signs rest-over notifications); used by the "rest" mode
+
+# Rest timer: one Durable Object per phone holds the next rest-over push and its alarm (free plan = SQLite storage).
+[[durable_objects.bindings]]
+name = "REST"
+class_name = "RestTimer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimer"]

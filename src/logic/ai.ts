@@ -92,6 +92,17 @@ async function send(body: string, pass: string): Promise<Response> {
   }
 }
 
+/**
+ * Rest-over notification requests (ui/restPush.ts). Same servers and switching as the AI: the timer is on Cloudflare,
+ * and the Vercel copy passes the request on to it when workers.dev is blocked here.
+ */
+export async function postRest(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const pass = getPass()
+  if (!AI_URLS.length || !pass) return {}
+  const res = await send(JSON.stringify({ ...body, mode: 'rest' }), pass)
+  return res.json().catch(() => ({}))
+}
+
 type AiRequest =
   | { mode: 'meal'; text: string; foods: string }
   | { mode: 'search'; text: string; foods: string; fix?: string; current?: string; image?: string; mimeType?: string }

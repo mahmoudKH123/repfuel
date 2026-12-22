@@ -24,6 +24,8 @@ import type { ThemeMode } from '../ui/theme'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
 import { PageTitle } from '../ui/PageTitle'
 import { haptic } from '../ui/haptic'
+import { enableRestPush, pushSupported, syncRestPush } from '../ui/restPush'
+import { loadRest } from '../ui/rest'
 import { NUM, WHOLE, WORD } from '../ui/keys'
 
 type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'look' | 'backup'
@@ -458,6 +460,7 @@ function TrainingPanel({ today, settings, plan }: { today: string; settings: Set
   const [thisWeek, setThisWeek] = useState(true)
   const [saved, setSaved] = useState(false)
   const [openDay, setOpenDay] = useState<string | null>(null)
+  const [pushMsg, setPushMsg] = useState<string | null>(null)
   const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? []
   const byId = new Map(exercises.map((e) => [e.id, e]))
   const short = (id: string) => (id === 'rest' ? 'Rest' : plan.find((p) => p.id === id)?.short ?? id)
@@ -473,6 +476,20 @@ function TrainingPanel({ today, settings, plan }: { today: string; settings: Set
 
   const tracking = settings.setTracking ?? true // on unless switched off (Train logs set by set by default)
   const restSec = settings.restSec ?? DEFAULT_REST
+  const notify = !!settings.restNotify
+  const toggleNotify = async (on: boolean) => {
+    setPushMsg(null)
+    if (!on) {
+      syncRestPush(null) // a rest running now won't notify either
+      undoable('Rest notifications off', () => saveSettings({ ...settings, restNotify: false }))
+      return
+    }
+    const problem = await enableRestPush() // asks iPhone for permission: must start straight from this tap
+    if (problem) { setPushMsg(problem); return }
+    const running = loadRest()
+    if (running) syncRestPush(running) // a rest already running gets its notification too
+    undoable('Rest notifications on', () => saveSettings({ ...settings, restNotify: true }))
+  }
   return (
     <div className="st-training">
       <h3 className="st-h">During a workout</h3>
@@ -487,9 +504,19 @@ function TrainingPanel({ today, settings, plan }: { today: string; settings: Set
             onChange={(n) => undoable(`Rest ${fmtClock(restSec)} → ${fmtClock(n)}`, () => saveSettings({ ...settings, restSec: n }))} />
         </div>
       )}
-      <p className="st-note">{tracking
-        ? 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses Go (and buzzes where the phone allows), no sound.'
-        : 'Off: one check per exercise.'}</p>
+      {tracking && pushSupported() && (
+        <label className="st-toggle">
+          <input type="checkbox" checked={notify} onChange={(ev) => toggleNotify(ev.target.checked)} />
+          <span aria-hidden />
+          Notify me when rest ends
+        </label>
+      )}
+      {tracking && pushMsg && <p className="st-warn">{pushMsg}</p>}
+      <p className="st-note">{!tracking
+        ? 'Off: one check per exercise.'
+        : notify
+          ? 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses Go and your phone gets a notification, even when locked. Sound and buzz follow iPhone Settings → Notifications → RepFuel.'
+          : 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses Go (and buzzes where the phone allows), no sound.'}</p>
 
       <h3 className="st-h">Your normal week</h3>
       <div className="st-week">

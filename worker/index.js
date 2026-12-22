@@ -11,6 +11,10 @@
 //   POST { mode: "ideas", target: { protein, carbs, fat }, craving?, avoid? } -> foods that fit the macros left (null = no limit), each at
 //        the portion that fits, as meal items (same shape as meal mode, matchId 0).
 // Reply: { food: {...}, model } for text/label, { meal: { name, note, items: [...] }, model } for meal and search
+//   POST { mode: "rest", sub, at, title?, body? } -> rest timer: at the time `at` (ms) the phone gets a push notification
+//        (sub = the app's push subscription). at: null cancels it. The timer is on Cloudflare (RestTimer below); the Vercel copy passes it on.
+
+import { okSubscription, sendPush } from './webpush.js'
 
 const RULES_TEXT = `You estimate calories and macros for foods eaten by a gym-goer in Egypt.
 Rules:
@@ -345,6 +349,8 @@ export default {
 
     let body
     try { body = await request.json() } catch { return reply(400, { error: 'Bad request.' }) }
+
+    if (body.mode === 'rest') return restMode(body, env, reply, request)
 
     if (body.mode === 'photo' && typeof body.image === 'string' && body.image.length < MAX_IMAGE_B64) {
       const foods = typeof body.foods === 'string' ? body.foods.slice(0, MAX_FOODS_TEXT) : ''
@@ -1049,4 +1055,92 @@ async function samePass(a, b) {
   let diff = 0
   for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i]
   return diff === 0
+}
+
+const MAX_REST_MS = 30 * 60_000 // a rest longer than 30 min is a mistake, not a rest
+
+/** Sets (or with at: null, cancels) the push for the end of a rest. One timer per phone, keyed by its push address. */
+async function restMode(body, env, reply, request) {
+  if (!okSubscription(body.sub)) return reply(400, { error: 'Bad subscription.' })
+  const at = body.at
+  if (at !== null && (typeof at !== 'number' || at < Date.now() - 5_000 || at > Date.now() + MAX_REST_MS)) return reply(400, { error: 'Bad time.' })
+  if (!env.REST) return forwardRest(body, reply, request)
+  const job = at === null ? null : {
+    sub: { endpoint: body.sub.endpoint, keys: { p256dh: body.sub.keys.p256dh, auth: body.sub.keys.auth } },
+    at,
+    message: {
+      title: typeof body.title === 'string' && body.title.trim() ? body.title.slice(0, 80) : 'Rest over',
+      body: typeof body.body === 'string' ? body.body.slice(0, 160) : '',
+    },
+  }
+  const stub = env.REST.get(env.REST.idFromName(body.sub.endpoint))
+  const res = await stub.fetch('https://rest/', { method: 'POST', body: JSON.stringify(job) })
+  return reply(res.status, await res.json())
+}
+
+/** The Cloudflare copy, which has the rest timer. */
+const TIMER_URL = 'https://repfuel-ai.repfuel-app.workers.dev'
+
+/**
+ * Vercel copy: no timer here, so pass the request on to the Cloudflare copy. workers.dev is often blocked from Egypt
+ * (15/11 and 22/12/2026), but not from Vercel's servers, so the phone still gets its notification through this one.
+ */
+async function forwardRest(body, reply, request) {
+  if (request.headers.get('X-RepFuel-Fwd')) return reply(501, { error: 'Rest alerts are not on this server.' }) // never loop
+  try {
+    const res = await fetch(TIMER_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: request.headers.get('Origin') ?? '',
+        'X-RepFuel-Pass': request.headers.get('X-RepFuel-Pass') ?? '',
+        'X-RepFuel-Fwd': '1',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    })
+    return reply(res.status, await res.json().catch(() => ({})))
+  } catch {
+    return reply(502, { error: 'Rest timer could not be reached.' })
+  }
+}
+
+/**
+ * Durable Object (Cloudflare free plan, SQLite storage): holds one phone's next rest-over push and its alarm.
+ * A plain class (no 'cloudflare:workers' import) so the Vercel copy can still load this file.
+ */
+export class RestTimer {
+  constructor(state, env) {
+    this.state = state
+    this.env = env
+  }
+
+  async fetch(request) {
+    const job = await request.json()
+    const json = (status, b) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
+    const gone = await this.state.storage.get('gone')
+    if (!job) {
+      await this.state.storage.deleteAlarm()
+      await this.state.storage.delete('job')
+      return json(200, { ok: true, gone: !!gone })
+    }
+    if (gone === job.sub.endpoint) return json(200, { ok: false, gone: true })
+    await this.state.storage.put('job', job)
+    await this.state.storage.setAlarm(job.at)
+    return json(200, { ok: true })
+  }
+
+  async alarm() {
+    const job = await this.state.storage.get('job')
+    if (!job) return
+    await this.state.storage.delete('job')
+    if (Date.now() - job.at > 60_000) return // fired very late (outage): an old "rest over" is worse than none
+    try {
+      const status = await sendPush(job.sub, job.message, this.env)
+      console.log(`rest push ${status}`)
+      if (status === 404 || status === 410) await this.state.storage.put('gone', job.sub.endpoint)
+    } catch (e) {
+      console.log(`rest push failed: ${e instanceof Error ? e.message : e}`)
+    }
+  }
 }
