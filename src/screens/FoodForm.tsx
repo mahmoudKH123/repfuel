@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { archiveFood, saveFood } from '../db/repo'
 import { undoable } from '../db/undo'
 import type { Food, FoodCategory, Unit } from '../db/types'
 import { CATEGORIES } from '../ui/format'
+import { NUM, SENTENCE, WORD } from '../ui/keys'
 import { autoKcal, kcalFromMacros, kcalLooksWrong } from '../logic/macros'
+
+const UNITS: { value: Unit; label: string }[] = [{ value: 'serving', label: 'servings' }, { value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }, { value: 'spray', label: 'sprays' }]
 
 /** Edit or delete a saved food. Opened from a saved food in Add food. */
 export function FoodForm({ food, onDone }: { food: Partial<Food>; onDone: () => void }) {
@@ -65,33 +68,29 @@ export function FoodForm({ food, onDone }: { food: Partial<Food>; onDone: () => 
     <section className="add-form">
       {food.needsReview && <p className="warn">{food.note ?? 'Check these numbers.'}</p>}
       <form onSubmit={(e) => { e.preventDefault(); save() }}>
-        <label>Name<input value={f.name} onChange={(e) => set('name', e.target.value)} /></label>
-        <label>Group
-          <select value={f.category} onChange={(e) => set('category', e.target.value)}>
-            {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-          </select>
-        </label>
-        <div className="grid2">
-          <label>Numbers are per<input type="number" inputMode="decimal" step="any" min="0" value={f.baseAmount} onChange={(e) => set('baseAmount', e.target.value)} /></label>
-          <label>Unit
-            <select value={f.unit} onChange={(e) => set('unit', e.target.value)}>
-              <option value="serving">servings</option>
-              <option value="g">g</option>
-              <option value="ml">ml</option>
-              <option value="spray">sprays</option>
-            </select>
-          </label>
+        <label>Name<input {...WORD} value={f.name} onChange={(e) => set('name', e.target.value)} /></label>
+        <div className="field">Group
+          <div className="pills" role="group" aria-label="Group">
+            {CATEGORIES.map((c) => <button type="button" key={c.value} aria-pressed={f.category === c.value} onClick={() => set('category', c.value)}>{c.label}</button>)}
+          </div>
         </div>
-        <label>Serving description (optional)<input value={f.servingLabel} onChange={(e) => set('servingLabel', e.target.value)} placeholder="180g cup" /></label>
+        <label>Numbers are per<input type="number" {...NUM} step="any" min="0" value={f.baseAmount} onChange={(e) => set('baseAmount', e.target.value)} /></label>
+        <div className="field">Unit
+          <div className="unit-seg" role="radiogroup" aria-label="Unit" style={{ '--n': UNITS.length, '--i': Math.max(0, UNITS.findIndex((u) => u.value === f.unit)) } as CSSProperties}>
+            <span className="unit-thumb" aria-hidden="true" />
+            {UNITS.map((u) => <button type="button" role="radio" key={u.value} aria-checked={f.unit === u.value} onClick={() => set('unit', u.value)}>{u.label}</button>)}
+          </div>
+        </div>
+        <label>Serving description (optional)<input {...WORD} value={f.servingLabel} onChange={(e) => set('servingLabel', e.target.value)} placeholder="180g cup" /></label>
         <div className="grid4">
-          <label>kcal<input type="number" inputMode="decimal" step="any" min="0" value={f.kcal} onChange={(e) => set('kcal', e.target.value)} /></label>
-          <label>Protein<input type="number" inputMode="decimal" step="any" min="0" value={f.protein} onChange={(e) => set('protein', e.target.value)} /></label>
-          <label>Carbs<input type="number" inputMode="decimal" step="any" min="0" value={f.carbs} onChange={(e) => set('carbs', e.target.value)} /></label>
-          <label>Fat<input type="number" inputMode="decimal" step="any" min="0" value={f.fat} onChange={(e) => set('fat', e.target.value)} /></label>
+          <label>kcal<input type="number" {...NUM} step="any" min="0" value={f.kcal} onChange={(e) => set('kcal', e.target.value)} /></label>
+          <label>Protein<input type="number" {...NUM} step="any" min="0" value={f.protein} onChange={(e) => set('protein', e.target.value)} /></label>
+          <label>Carbs<input type="number" {...NUM} step="any" min="0" value={f.carbs} onChange={(e) => set('carbs', e.target.value)} /></label>
+          <label>Fat<input type="number" {...NUM} step="any" min="0" value={f.fat} onChange={(e) => set('fat', e.target.value)} /></label>
         </div>
         {mismatch && <p className="warn">These macros add up to about {Math.round(kcalFromMacros(m))} kcal. Check the calories.</p>}
         <label className="check"><input type="checkbox" checked={f.estimate} onChange={(e) => set('estimate', e.target.checked)} />Estimate (no label)</label>
-        <label>Note (optional)<input value={f.note} onChange={(e) => set('note', e.target.value)} /></label>
+        <label>Note (optional)<input {...SENTENCE} enterKeyHint="done" value={f.note} onChange={(e) => set('note', e.target.value)} /></label>
         {error && <p className="warn">{error}</p>}
         <div className="row">
           {food.id && <button type="button" onClick={remove}>Delete food</button>}

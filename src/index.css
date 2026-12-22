@@ -123,6 +123,22 @@
 :root[data-standalone] { --lift: calc(100% - 100lvh); }
 :root[data-standalone] :is(.aurora, .intro, .add-done, .tr-done, .pc, .st-scrim, .st-panel, .add-dock) { bottom: var(--lift); }
 :root[data-standalone]:not([data-kb]) .wd-backdrop { bottom: var(--lift); }
+/* Keyboard up (html[data-kb], main.tsx): every full-screen layer covers just the part of the screen the keyboard leaves
+   (--vvt/--vvh) and ends at the top of the keyboard. Nothing is drawn behind the keyboard, so it always sits on the same
+   plain colour, and a page, sheet or panel never runs on under it. */
+:root[data-kb] :is(.aurora, .scroller, .st-scrim, .wd-backdrop) { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100%); }
+/* A Settings panel fills its dim layer, which already covers that part. (The layer's fade-in moves it, so iOS places the
+   panel from the layer, not the screen: giving the panel the offset too would count it twice.) */
+:root[data-kb] .st-panel { position: absolute; inset: 0; }
+/* The screen's scroll area is normally placed in the page; iOS scrolls the page a little with the keyboard up, so it is
+   fixed like the other layers while typing, and every layer then lines up with the Add button and the keyboard. */
+:root[data-kb] .scroller { position: fixed; }
+/* The Add button rides just above the keyboard (its bar), without the home-indicator gap it has at rest. */
+:root[data-kb] { --dock: 76px; }
+:root[data-kb] .add-dock { top: calc(var(--vvt, 0px) + var(--vvh, 100%)); bottom: auto; translate: 0 -100%; padding-bottom: 12px; }
+/* The Train dock steps aside like the tab bar; short messages show at the top instead of behind the keyboard. */
+:root[data-kb] .gd { visibility: hidden; }
+:root[data-kb] :is(.tr-toast, .ud-pill) { top: calc(var(--vvt, 0px) + var(--top) + 10px); bottom: auto; }
 .aurora::before {
   content: ''; position: absolute; inset: -20%;
   background:
@@ -155,9 +171,6 @@ body { position: relative; background: var(--bg); color: var(--text); }
 }
 .scroller > * { flex-shrink: 0; }
 .scroller > main { flex: 1 0 auto; }
-/* Keyboard up: the screen's scroll area ends at the top of the keyboard (--vvh/--vvt, main.tsx), so the last rows of a
-   list can be scrolled into view instead of staying behind the keyboard. */
-:root[data-kb] .scroller { bottom: auto; height: calc(var(--vvt, 0px) + var(--vvh, 100%)); }
 
 /* Top edge. One full screen, like a native iOS app: the background runs up behind the clock and content starts just
    below the status bar. Content scrolled up slides under the clock, where iOS softens it with its own blur. */
@@ -279,9 +292,9 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
    layers while scrolling with the keyboard up), and the glow fades into --bg at the bottom so it meets the black
    round the keyboard's toolbar without a hard edge. */
 :root[data-kb] .app > .tabs, :root[data-kb] .app > .tabs-edge { visibility: hidden; }
-/* Bottom sheets with a text field: sit in the space above the keyboard, not behind it. */
-:root[data-kb] .wd-backdrop { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100%); }
-:root[data-kb] .wd-sheet { padding-bottom: 12px; }
+/* Bottom sheets with a text field sit in the space above the keyboard (the backdrop rule near the top). A sheet taller
+   than that space scrolls inside itself, below the clock, so the field being typed in can be brought into view. */
+:root[data-kb] .wd-sheet { padding-bottom: 12px; max-height: calc(100% - var(--top) - 8px); overflow-y: auto; overscroll-behavior: contain; }
 /* The sheet ends where the visible area does; the keyboard's floating toolbar and rounded corners leave the page showing
    below it. Fill everything under the backdrop with the sheet's colour, so the sheet reads as running on behind the keyboard. */
 :root[data-kb] .wd-backdrop::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: var(--solid); }
@@ -290,8 +303,8 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
    light), so the keyboard reads as one surface, like native iOS, instead of sitting on black. The full-screen glow layer
    takes the page colour instead, so everything above the keyboard looks the same as before. */
 :root[data-kb] body { background: var(--solid); }
-:root[data-kb] .aurora:not(.tabs-edge) { background-color: var(--bg); }
-:root[data-kb] .aurora:not(.tabs-edge) {
+:root[data-kb] .aurora:not(.tabs-edge):not(.add-cover) { background-color: var(--bg); }
+:root[data-kb] .aurora:not(.tabs-edge):not(.add-cover) {
   -webkit-mask-image: linear-gradient(to top, transparent, #000 120px);
   mask-image: linear-gradient(to top, transparent, #000 120px);
 }
@@ -351,6 +364,13 @@ legend { font-size: 13px; color: var(--text2); padding: 0; float: left; margin-t
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 8px 0; }
 .row > button { white-space: nowrap; flex: none; }
 .row.wrap { flex-wrap: wrap; justify-content: flex-start; }
+/* A choice in a form: one tap, nothing pops up (iOS draws a dropdown's menu over the field and the app can't move it).
+   Its name sits above it like an input's label; a few short options use the sliding switch, longer lists as even rows of pills. */
+.field { display: block; margin: 10px 0; font-size: 13px; color: var(--text2); }
+.field > .unit-seg, .field > .pills { margin: 6px 0 0; }
+.pills { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pills button { padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--card2); color: var(--text); transition: background 0.2s, color 0.2s; }
+.pills button[aria-pressed='true'] { background: var(--brand); color: #fff; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin: 12px 0; animation: rise 0.4s var(--ease) both; }
@@ -1083,7 +1103,7 @@ button.meal-unit { color: var(--kcal); }
 }
 
 .tr-form { padding-top: 6px; animation: rise 0.25s var(--ease) both; }
-.tr-form label { margin: 6px 0; }
+.tr-form label, .tr-form .field { margin: 6px 0; }
 .tr-form .grid4 input, .tr-form .grid4 select { padding: 10px 8px; }
 .tr-form-note { margin: 2px 0 4px; font-size: 12px; color: var(--text2); }
 .tr-add { width: 100%; margin-top: 10px; padding: 15px 16px; border-radius: 16px; background: var(--solid); color: var(--accent); font-weight: 600; text-align: left; }

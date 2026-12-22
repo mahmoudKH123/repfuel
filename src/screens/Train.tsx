@@ -21,6 +21,7 @@ import { useSettings } from '../ui/hooks'
 import { haptic } from '../ui/haptic'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
 import { scrollToTop } from '../ui/scroller'
+import { NUM, WHOLE, WORD } from '../ui/keys'
 
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US')
 
@@ -933,7 +934,8 @@ const num = (s: string) => (s.trim() === '' ? NaN : Number(s))
 function fromDraft(d: Draft, base: Pick<DayExercise, 'id' | 'dayId'>): DayExercise | null {
   // An empty weight is allowed: the lift is saved with no weight yet, to set at the gym.
   const empty = d.weight.trim() === ''
-  const sets = num(d.sets), reps = num(d.reps), weight = empty ? 0 : num(d.weight), drop = num(d.drop), nw = num(d.nextW), nr = num(d.nextR)
+  // Sets and reps are whole numbers; the number pad has a dot for weights, so a stray dot rounds here.
+  const sets = Math.round(num(d.sets)), reps = Math.round(num(d.reps)), weight = empty ? 0 : num(d.weight), drop = num(d.drop), nw = num(d.nextW), nr = Math.round(num(d.nextR))
   if (!d.name.trim() || !(sets > 0) || !(reps >= 0) || !(weight >= 0)) return null
   return {
     id: base.id, ...(base.dayId ? { dayId: base.dayId } : null), name: d.name.trim(), sets, reps, weight, unit: d.unit,
@@ -956,19 +958,22 @@ function ExerciseForm({ e, onDone, onSave }: { e?: Exercise; onDone: () => void;
   }
   return (
     <div className="tr-form">
-      <label>Name<input value={d.name} onChange={set('name')} placeholder="e.g. Cable Crossover" /></label>
+      <label>Name<input {...WORD} value={d.name} onChange={set('name')} placeholder="e.g. Cable Crossover" /></label>
       <div className="grid4">
-        <label>Sets<input inputMode="numeric" value={d.sets} onChange={set('sets')} /></label>
-        <label>Reps<input inputMode="numeric" value={d.reps} onChange={set('reps')} placeholder="0 = fail" /></label>
-        <label>Weight<input inputMode="decimal" value={d.weight} onChange={set('weight')} /></label>
-        <label>Unit
-          <select value={d.unit} onChange={set('unit')}><option value="kg">kg</option><option value="lbs">lbs</option></select>
-        </label>
+        <label>Sets<input {...WHOLE} value={d.sets} onChange={set('sets')} /></label>
+        <label>Reps<input {...WHOLE} value={d.reps} onChange={set('reps')} placeholder="0 = fail" /></label>
+        <label>Weight<input {...NUM} value={d.weight} onChange={set('weight')} /></label>
+        <div className="field">Unit
+          <div className="unit-seg" role="radiogroup" aria-label="Unit" style={{ '--n': 2, '--i': d.unit === 'lbs' ? 1 : 0 } as CSSProperties}>
+            <span className="unit-thumb" aria-hidden="true" />
+            {(['kg', 'lbs'] as const).map((u) => <button type="button" role="radio" key={u} aria-checked={d.unit === u} onClick={() => setD({ ...d, unit: u })}>{u}</button>)}
+          </div>
+        </div>
       </div>
       <div className="grid4">
-        <label>Drop to<input inputMode="decimal" value={d.drop} onChange={set('drop')} placeholder="—" /></label>
-        <label>Next wt<input inputMode="decimal" value={d.nextW} onChange={set('nextW')} placeholder="—" /></label>
-        <label>Next reps<input inputMode="numeric" value={d.nextR} onChange={set('nextR')} placeholder="—" /></label>
+        <label>Drop to<input {...NUM} value={d.drop} onChange={set('drop')} placeholder="—" /></label>
+        <label>Next wt<input {...NUM} value={d.nextW} onChange={set('nextW')} placeholder="—" /></label>
+        <label>Next reps<input {...WHOLE} value={d.nextR} onChange={set('nextR')} placeholder="—" /></label>
       </div>
       <p className="tr-form-note">Reps 0 = to failure. Shared lifts update on every day.</p>
       <div className="row">

@@ -14,6 +14,7 @@ import { haptic } from '../ui/haptic'
 import { GlyphPlus, GlyphX } from '../ui/icons'
 import { ToiletIcon } from '../ui/ToiletIcon'
 import { exportReport, type ExportKind } from '../ui/reportExport'
+import { NUM, SENTENCE } from '../ui/keys'
 
 interface Props {
   today: string
@@ -242,7 +243,7 @@ function AutoText({ value, onSave, className, placeholder, label, onEnter, autoF
   useEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` } }, [text])
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
-    <textarea ref={ref} className={className} rows={1} value={text} placeholder={placeholder} aria-label={label ?? placeholder} autoFocus={autoFocus}
+    <textarea {...SENTENCE} ref={ref} className={className} rows={1} value={text} placeholder={placeholder} aria-label={label ?? placeholder} autoFocus={autoFocus}
       onChange={(e) => { const v = e.target.value; setText(v); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => save(v), 500) }}
       onFocus={onFocus}
       onBlur={() => save(text)}
@@ -327,7 +328,7 @@ function WeightRow({ index, date, future, kg, toilet, onKg, onToilet }: {
     <li className={`rp-wrow${future ? ' future' : ''}`} style={{ '--i': index } as CSSProperties}>
       <span className="rp-wday"><b>Day {index + 1}</b><small>{formatDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}</small></span>
       <span className="rp-kg">
-        <input inputMode="decimal" enterKeyHint="done" placeholder="–" value={text} disabled={future} aria-label={`Weight day ${index + 1} in kg`}
+        <input {...NUM} placeholder="–" value={text} disabled={future} aria-label={`Weight day ${index + 1} in kg`}
           onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
         <small>kg</small>
       </span>

@@ -24,11 +24,15 @@ import type { ThemeMode } from '../ui/theme'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
 import { PageTitle } from '../ui/PageTitle'
 import { haptic } from '../ui/haptic'
+import { NUM, WHOLE, WORD } from '../ui/keys'
 
 type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'look' | 'backup'
 type Origin = { top: number; left: number; right: number; bottom: number }
 
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
+// Calories and grams are whole numbers. Every number pad has a dot, so a dot (or a pasted 150.5) rounds instead of
+// running the digits together.
+const whole = (v: string) => Math.round(parseFloat(v.replace(/[^\d.]/g, ''))) || 0
 
 interface Props {
   today: string
@@ -285,8 +289,8 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
         <button onClick={() => set('kcal', t.kcal - 50)} aria-label="50 kcal less"><GlyphMinus /></button>
         <div>
           <input
-            inputMode="numeric" value={t.kcal} aria-label="Calories"
-            onChange={(e) => set('kcal', Number(e.target.value.replace(/\D/g, '')) || 0)}
+            {...WHOLE} value={t.kcal} aria-label="Calories"
+            onChange={(e) => set('kcal', whole(e.target.value))}
             style={{ opacity: 0, position: 'absolute', inset: 0 }}
           />
           <strong>{k(kcalShown)}</strong>
@@ -305,7 +309,7 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
             <div className="st-macro-head">
               <span><i />{m.label}</span>
               <span className="st-macro-num">
-                <input inputMode="numeric" value={t[m.key]} aria-label={`${m.label} grams`} onChange={(e) => set(m.key, Number(e.target.value.replace(/\D/g, '')) || 0)} />g
+                <input {...WHOLE} value={t[m.key]} aria-label={`${m.label} grams`} onChange={(e) => set(m.key, whole(e.target.value))} />g
                 <small>{k(t[m.key] * m.kcal)} kcal</small>
               </span>
             </div>
@@ -324,7 +328,7 @@ function TargetsPanel({ settings }: { settings: SettingsT }) {
         <span>Water a day</span>
         <span className="st-inline">
           <input
-            inputMode="decimal" value={waterText} aria-label="Water a day in litres"
+            {...NUM} value={waterText} aria-label="Water a day in litres"
             onChange={(e) => {
               const text = e.target.value.replace(',', '.').replace(/[^\d.]/g, '')
               setWaterText(text)
@@ -715,12 +719,12 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
 
       <div className="st-dhero">
         <label className="st-dtitle">
-          <input value={name} onChange={(e) => setName(e.target.value)} onBlur={commit} onKeyDown={blurOnEnter} aria-label="Workout day name" enterKeyHint="done" autoComplete="off" />
+          <input {...WORD} value={name} onChange={(e) => setName(e.target.value)} onBlur={commit} onKeyDown={blurOnEnter} aria-label="Workout day name" />
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>
         </label>
         <div className="st-dsub">
           <label className="st-dchip" title="Short name (max 6)">
-            <input value={short} maxLength={6} onChange={(e) => setShort(e.target.value)} onBlur={commit} onKeyDown={blurOnEnter} aria-label="Short name, up to 6 letters" enterKeyHint="done" autoComplete="off" />
+            <input {...WORD} value={short} maxLength={6} onChange={(e) => setShort(e.target.value)} onBlur={commit} onKeyDown={blurOnEnter} aria-label="Short name, up to 6 letters" />
           </label>
           <span>{on.length ? on.join(' · ') : 'Not in your week'} · {list.length} exercises · {list.reduce((t, e) => t + e.sets, 0)} sets</span>
           <span className={`st-dsaved${saved ? ' on' : ''}`} aria-live="polite">{saved ? 'Saved' : ''}</span>
@@ -824,7 +828,7 @@ function BigWeight({ value, unit, onChange }: { value: string; unit: string; onC
       <div>
         <button type="button" onClick={() => set(n - step)} disabled={n <= 0} aria-label="Less weight"><GlyphMinus /></button>
         <label className="st-big-w">
-          <input inputMode="decimal" value={value} placeholder="—" style={{ width: `${Math.max(1, value.length) + 0.6}ch` }} onChange={(ev) => onChange(ev.target.value)} onFocus={(ev) => ev.currentTarget.select()} aria-label={`Weight in ${unit}`} autoComplete="off" />
+          <input {...NUM} value={value} placeholder="—" style={{ width: `${Math.max(1, value.length) + 0.6}ch` }} onChange={(ev) => onChange(ev.target.value)} onFocus={(ev) => ev.currentTarget.select()} aria-label={`Weight in ${unit}`} />
           <small>{unit}</small>
         </label>
         <button type="button" onClick={() => set(n + step)} aria-label="More weight"><GlyphPlus /></button>
@@ -883,7 +887,7 @@ function ExerciseSheet({ e, day, list, tone, dayShort, shared, onClose, onRemove
   return (
     <Sheet title="Edit exercise" tone={tone} onClose={onClose}>
       <form className="st-sheet-form" onSubmit={(ev) => { ev.preventDefault(); save() }}>
-        <input className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} aria-label="Exercise name" enterKeyHint="done" autoComplete="off" />
+        <input {...WORD} className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} aria-label="Exercise name" />
         <div className="st-big-row">
           <BigStep label="Sets" value={sets} min={1} onChange={setSets} />
           <BigStep label="Reps" value={reps} min={0} onChange={setReps} show={(n) => (n ? String(n) : 'fail')} />
@@ -1011,7 +1015,7 @@ function AddSheet({ day, tone, exercises, onClose }: { day: PlanDay; tone: strin
         <svg className="st-from-go" viewBox="0 0 24 24" aria-hidden><path d="M9 5l7 7-7 7" /></svg>
       </button>
       <form className="st-sheet-form" onSubmit={(ev) => { ev.preventDefault(); void add() }}>
-        <input className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="New exercise" aria-label="New exercise" enterKeyHint="done" autoComplete="off" autoCorrect="off" />
+        <input {...WORD} className="st-sheet-name" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="New exercise" aria-label="New exercise" />
         {note}
         <div className="st-big-row">
           <BigStep label="Sets" value={sets} min={1} onChange={setSets} />
@@ -1049,7 +1053,7 @@ function AiPanel() {
         recordUndo(next ? 'AI passcode saved' : 'AI passcode removed', () => { setPass(prev); setValue(prev); setSaved(false) })
       }}>
         <div className="st-pass">
-          <input type={show ? 'text' : 'password'} autoComplete="off" placeholder="AI passcode" value={value} onChange={(e) => { setValue(e.target.value); setSaved(false) }} aria-label="AI passcode" />
+          <input {...WORD} autoCapitalize="none" type={show ? 'text' : 'password'} placeholder="AI passcode" value={value} onChange={(e) => { setValue(e.target.value); setSaved(false) }} aria-label="AI passcode" />
           <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide passcode' : 'Show passcode'}>{show ? 'Hide' : 'Show'}</button>
         </div>
         <div className="st-actions">

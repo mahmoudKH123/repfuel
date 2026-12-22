@@ -19,6 +19,7 @@ import { Water } from '../ui/Water'
 import { PageTitle } from '../ui/PageTitle'
 import { greetingFor, skyAt } from '../logic/sun'
 import { waterGoalMl } from '../logic/water'
+import { NUM } from '../ui/keys'
 
 interface Props {
   date: string
@@ -371,7 +372,7 @@ function EntryRow({ entry: e, index, onUsed, onDelete }: { entry: Entry; index: 
             <span><i style={{ background: 'var(--fat)' }} />{r1(e.fat)}g fat</span>
           </div>
           <form className="entry-edit" onSubmit={(ev) => { ev.preventDefault(); save() }}>
-            <input type="number" inputMode="decimal" step="any" min="0" value={amount} onChange={(ev) => setAmount(ev.target.value)} aria-label="Amount" />
+            <input type="number" {...NUM} step="any" min="0" value={amount} onChange={(ev) => setAmount(ev.target.value)} aria-label="Amount" />
             <button type="submit" className="primary">Save</button>
             <button type="button" className="danger" onClick={() => onDelete(e)}>Delete</button>
           </form>

@@ -21,6 +21,7 @@ import { GlyphMinus, GlyphPlus, GlyphX, IconAi } from '../ui/icons'
 import { CATEGORIES, fmtAmount } from '../ui/format'
 import { availableUnits, convert, fmtQty, gramsFromLabel, quickAmounts, servingNoun, STEP, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
 import { scrollToTop } from '../ui/scroller'
+import { NUM, SENTENCE, WORD } from '../ui/keys'
 
 interface Props {
   date: string
@@ -349,8 +350,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
           <div className="add-box">
             <svg className="add-box-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
             <input
-              type="search" enterKeyHint="search" placeholder="What did you eat?" value={query}
-              autoCorrect="off" autoCapitalize="none" spellCheck={false}
+              {...WORD} type="search" autoCapitalize="none" placeholder="What did you eat?" value={query}
               onChange={(e) => { setQuery(e.target.value); setError('') }}
               aria-label="What did you eat?"
             />
@@ -871,7 +871,7 @@ function Detail({ draft, eaten, target, date, onDone, onEdit, toPlate, onFix }: 
         <PortionRing kcal={portion.kcal} eaten={eaten} target={target} />
 
         {editable ? (
-          <input className="add-name" value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Name, e.g. Chicken wrap" aria-label="Food name" />
+          <input {...WORD} className="add-name" value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Name, e.g. Chicken wrap" aria-label="Food name" />
         ) : (
           <h2 className="add-name">{name}</h2>
         )}
@@ -908,7 +908,7 @@ function Detail({ draft, eaten, target, date, onDone, onEdit, toPlate, onFix }: 
         <div className="add-stepper">
           <button type="button" onClick={() => bump(-step)} aria-label="Less" disabled={amt <= step}><GlyphMinus /></button>
           <div className="add-qty" key={unit}>
-            <input type="number" inputMode="decimal" step="any" min="0" value={amount} onChange={(e) => { setAmount(e.target.value); setError('') }} aria-label={`Amount in ${unitName(unit, noun)}`} />
+            <input type="number" {...NUM} step="any" min="0" value={amount} onChange={(e) => { setAmount(e.target.value); setError('') }} aria-label={`Amount in ${unitName(unit, noun)}`} />
             <span>{unitName(unit, noun, false, amt)}</span>
           </div>
           <button type="button" onClick={() => bump(step)} aria-label="More"><GlyphPlus /></button>
@@ -938,7 +938,7 @@ function Detail({ draft, eaten, target, date, onDone, onEdit, toPlate, onFix }: 
               </div>
               <label className="add-weight">
                 <span>{basis === 'serving' ? '1 serving weighs' : '1 serving is'} <em>optional</em></span>
-                <input type="number" inputMode="decimal" step="any" min="0" value={weight} placeholder="–" onChange={(e) => setManual(basis, e.target.value, weightUnit)} aria-label={`Serving weight in ${wUnit}`} />
+                <input type="number" {...NUM} step="any" min="0" value={weight} placeholder="–" onChange={(e) => setManual(basis, e.target.value, weightUnit)} aria-label={`Serving weight in ${wUnit}`} />
                 {basis === 'serving' ? (
                   <span className="add-weight-units">
                     {(['g', 'ml'] as const).map((u) => (
@@ -953,7 +953,7 @@ function Detail({ draft, eaten, target, date, onDone, onEdit, toPlate, onFix }: 
             <div className="grid4 add-edit-grid">
               {(['kcal', 'protein', 'carbs', 'fat'] as const).map((key) => (
                 <label key={key}>{key === 'kcal' ? 'kcal' : key[0].toUpperCase() + key.slice(1)}
-                  <input type="number" inputMode="decimal" step="any" min="0" value={vals[key]} placeholder="0" onChange={(e) => { setVals(key === 'kcal' ? { ...vals, kcal: e.target.value } : { ...vals, [key]: e.target.value, kcal: autoKcal({ ...vals, [key]: e.target.value }) }); setError('') }} />
+                  <input type="number" {...NUM} step="any" min="0" value={vals[key]} placeholder="0" onChange={(e) => { setVals(key === 'kcal' ? { ...vals, kcal: e.target.value } : { ...vals, [key]: e.target.value, kcal: autoKcal({ ...vals, [key]: e.target.value }) }); setError('') }} />
                 </label>
               ))}
             </div>
@@ -1043,7 +1043,7 @@ function Meal({ name: initialName, initial, guessed, eaten, target, date, onDone
     <form id="add-form" className="add-detail" onSubmit={(e) => { e.preventDefault(); submit() }}>
       <div className="add-hero">
         <PortionRing kcal={totals.kcal} eaten={eaten} target={target} />
-        <input className="add-name" value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Meal name" aria-label="Meal name" />
+        <input {...WORD} className="add-name" value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Meal name" aria-label="Meal name" />
         <p className="add-per"><span className="tag">{on.length} of {items.length} items</span><span className="tag">logs as one meal</span></p>
       </div>
 
@@ -1082,7 +1082,7 @@ function MealRow({ item: i, index, guess, onChange }: { item: MealItem; index: n
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         </button>
         <span className="meal-text">
-          {i.food ? <strong>{i.name}</strong> : <input value={i.name} onChange={(e) => onChange({ name: e.target.value })} aria-label="Item name" />}
+          {i.food ? <strong>{i.name}</strong> : <input {...WORD} value={i.name} onChange={(e) => onChange({ name: e.target.value })} aria-label="Item name" />}
           {!i.food && i.sourceType ? <SourceLine compact type={i.sourceType} site={i.source} url={i.sourceUrl} note={i.note || i.servingLabel} /> : (
             <small>
               {i.food ? <span className="tag mine">your food</span> : i.source ? <span className="tag mine">{i.source}</span> : <span className={`tag${i.confidence === 'low' ? ' warn' : ''}`}>{i.confidence}</span>}
@@ -1097,7 +1097,7 @@ function MealRow({ item: i, index, guess, onChange }: { item: MealItem; index: n
         <div className="meal-amount">
           <button type="button" onClick={() => bump(-step)} aria-label="Less" disabled={i.amount <= step}><GlyphMinus /></button>
           <label className="meal-qty">
-            <input type="number" inputMode="decimal" step="any" min="0" value={i.amount || ''} onChange={(e) => onChange({ amount: Number(e.target.value) })} aria-label={`Amount of ${i.name} in ${unitName(i.unit, noun)}`} />
+            <input type="number" {...NUM} step="any" min="0" value={i.amount || ''} onChange={(e) => onChange({ amount: Number(e.target.value) })} aria-label={`Amount of ${i.name} in ${unitName(i.unit, noun)}`} />
             {units.length > 1
               ? <button type="button" className="meal-unit" onClick={() => onChange(cycleUnit(i))} aria-label={`Unit: ${unitName(i.unit, noun)}. Tap to switch`}>{unitName(i.unit, noun, false, i.amount)}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M7 14l5 5 5-5" /></svg></button>
               : <span className="meal-unit">{unitName(i.unit, noun, false, i.amount)}</span>}
@@ -1175,7 +1175,7 @@ function Describe({ initial, onEstimate }: { initial: string; onEstimate: (text:
         <h2>Describe your meal</h2>
         <p className="muted">Say what and how much. AI looks it up online and splits a meal into items.</p>
       </div>
-      <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Medium koshary from Abou Tarek" aria-label="Describe your meal" />
+      <textarea {...SENTENCE} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Medium koshary from Abou Tarek" aria-label="Describe your meal" />
       <div className="add-examples">
         {EXAMPLES.map((ex, i) => (
           <button type="button" key={ex} style={{ animationDelay: `${0.05 * i}s` }} onClick={() => setText(ex)}>{ex}</button>
@@ -1230,7 +1230,7 @@ function FixBox({ onFix }: { onFix: (text: string, photo: File | undefined, onSt
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.5" /></svg>
         </button>
         <input
-          id="add-fix" value={text} disabled={busy} enterKeyHint="send" autoComplete="off" placeholder={photo ? 'Anything to add? (optional)' : 'e.g. it was 3 eggs, no oil'}
+          {...SENTENCE} id="add-fix" value={text} disabled={busy} enterKeyHint="send" placeholder={photo ? 'Anything to add? (optional)' : 'e.g. it was 3 eggs, no oil'}
           onChange={(e) => { setText(e.target.value); setError('') }}
           // Enter fixes; it must not submit the Add form around this box.
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go() } }}

@@ -7,6 +7,7 @@ import { fmtQty, servingNoun, unitName } from '../logic/units'
 import { fmtAmount } from '../ui/format'
 import { Steps } from '../ui/Steps'
 import { IconAi } from '../ui/icons'
+import { NUM, SENTENCE } from '../ui/keys'
 
 const askedKey = (t: FitTarget, craving: string) => `${FIT_KEYS.map((k) => t[k] ?? '-').join('/')}|${craving.trim().toLowerCase()}`
 
@@ -78,7 +79,7 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
             <span className="fit-macro-name"><i aria-hidden="true" />{NAME[key]}</span>
             <span className="fit-macro-num">
               <input
-                type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="Any"
+                {...NUM} type="text" placeholder="Any"
                 value={state.values[key]} onChange={(e) => setValue(key, e.target.value)}
                 onFocus={(e) => e.currentTarget.select()}
                 aria-label={`${NAME[key]} in grams, empty for no limit`}
@@ -132,7 +133,7 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
         <div key="ai" className="fit-pane">
           <form className="fit-ask" onSubmit={(e) => { e.preventDefault(); void getIdeas() }}>
             <input
-              type="text" enterKeyHint="go" autoComplete="off" placeholder="Feel like anything? e.g. something sweet"
+              {...SENTENCE} type="text" enterKeyHint="go" placeholder="Feel like anything? e.g. something sweet"
               value={state.craving} onChange={(e) => set((s) => ({ ...s, craving: e.target.value.slice(0, 120) }))}
               aria-label="What you feel like eating (optional)" disabled={state.busy}
             />

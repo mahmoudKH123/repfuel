@@ -4,6 +4,7 @@ import type { Activity, AvatarPhoto, Gender } from '../db/types'
 import { ACTIVITY } from '../logic/water'
 import { PhotoCrop } from './PhotoCrop'
 import { prepPhoto, type Crop } from './photo'
+import { WORD } from './keys'
 
 /** Built-in avatars: a flat glyph on one of the app's own colours. Stored in Settings.avatar by id. */
 const AVATARS: { id: string; tone: string; label: string; glyph: ReactNode }[] = [
@@ -77,7 +78,7 @@ export function AvatarSheet({ value, photo, name, gender, activity, onPick, onNa
         <label className="av-name">
           <span>Name</span>
           <input
-            value={text} maxLength={24} autoComplete="given-name" enterKeyHint="done" aria-label="Your name"
+            {...WORD} value={text} maxLength={24} aria-label="Your name"
             onChange={(e) => setText(e.target.value)} onBlur={commitName}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
           />

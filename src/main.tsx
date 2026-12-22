@@ -32,52 +32,101 @@ mountIntro()
   addEventListener('touchend', () => root.classList.remove('scrolling'), { passive: true })
 }
 
-// On-screen keyboard open (touch devices): html[data-kb] hides the floating tab bar and fades the bottom of the
-// background into the page colour (index.css). iOS shifts fixed layers while scrolling with the keyboard up, and the
-// gaps around its floating toolbar show the plain page colour, so the background would end in a hard line.
+// The keyboard, one way for the whole app (Home Screen app and Safari alike). While it is up (html[data-kb], touch devices):
+// - every full-screen layer (page, background, sheets, Settings panels) ends exactly at the top of the keyboard
+//   (--vvt/--vvh, index.css), so nothing is drawn behind it and every keyboard sits on the same plain colour;
+// - the Add button rides just above the keyboard, the tab bar and other bottom bars step aside;
+// - the field being typed in is scrolled into the middle of what is left visible. iOS does this only for the page
+//   itself, which never scrolls here, so on its own it leaves fields under the keyboard or pushed off the top.
 {
   const root = document.documentElement
   const touch = window.matchMedia('(pointer: coarse)')
-  const noKeyboard = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color', 'image', 'hidden'])
-  const typing = (el: Element | null) =>
+  // Inputs that open a picker or nothing at all, not the keyboard.
+  const noKeyboard = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color', 'image', 'hidden', 'date', 'time', 'datetime-local', 'month', 'week'])
+  const typing = (el: Element | null): el is HTMLElement =>
     el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable) ||
     (el instanceof HTMLInputElement && !noKeyboard.has(el.type) && !el.hasAttribute('switch'))
+  const up = () => 'kb' in root.dataset
+  const vv = window.visualViewport
+
+  // The part of the screen the keyboard leaves, placed like every keyboard layer in index.css (--vvt/--vvh). Measuring
+  // this box, not visualViewport, keeps the numbers in the same frame as the layers: in the Home Screen app iOS also
+  // scrolls the page itself a little, which visualViewport doesn't count. Its padding is the clock strip at the top.
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;left:0;width:0;top:var(--vvt,0px);height:var(--vvh,100%);box-sizing:border-box;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none'
+  document.body.append(probe)
+
+  const scrollParent = (el: Element): HTMLElement | null => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const oy = getComputedStyle(p).overflowY
+      if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p
+    }
+    return null
+  }
+  // Scroll the focused field into the middle of the visible part of its scroll area (below the clock, above the
+  // keyboard and the Add button). A field taller than that space (a long note) shows its end, where the caret is.
+  const reveal = () => {
+    const el = document.activeElement
+    if (!vv || !up() || !typing(el)) return
+    const sc = scrollParent(el)
+    if (!sc) return
+    const box = sc.getBoundingClientRect(), vis = probe.getBoundingClientRect()
+    const top = Math.max(box.top, vis.top + parseFloat(getComputedStyle(probe).paddingTop)) + 12
+    let bottom = Math.min(box.bottom, vis.bottom) - 12
+    const dock = document.querySelector('.add-dock')
+    if (dock && !sc.closest('.wd-backdrop, .st-panel')) bottom = Math.min(bottom, dock.getBoundingClientRect().top - 8)
+    const r = el.getBoundingClientRect()
+    if (r.top >= top && r.bottom <= bottom) return
+    sc.scrollTop += r.height > bottom - top ? r.bottom - bottom : (r.top + r.bottom) / 2 - (top + bottom) / 2
+  }
+  let frame = 0
+  const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(reveal) }
+
   const sync = () => {
     if (touch.matches && typing(document.activeElement)) root.dataset.kb = ''
-    else if ('kb' in root.dataset) {
+    else if (up()) {
       delete root.dataset.kb
       // Keyboard gone: iOS can leave the screen panned up by the keyboard's height (a black band at the bottom until the
       // next scroll, which then makes everything jump). The page itself never scrolls, so put it straight back.
       window.scrollTo(0, 0)
     }
   }
-  // The part of the screen the keyboard leaves visible, so bottom sheets can sit right above it (index.css, --vvh/--vvt).
-  const vv = window.visualViewport
+  // The part of the screen the keyboard leaves visible (index.css, --vvh/--vvt).
   const fit = () => {
     if (!vv) return
     root.style.setProperty('--vvh', `${vv.height}px`)
     root.style.setProperty('--vvt', `${vv.offsetTop}px`)
   }
-  vv?.addEventListener('resize', fit)
+  vv?.addEventListener('resize', () => { fit(); later() })
   vv?.addEventListener('scroll', fit)
   fit()
-  addEventListener('focusin', sync)
+  addEventListener('focusin', () => {
+    sync()
+    // Moving between fields with the keyboard's arrows doesn't resize anything, so reveal once the move has settled.
+    setTimeout(later, 300)
+  })
   // focusout fires before focus moves to the next field, so check once focus has settled.
   addEventListener('focusout', () => setTimeout(sync, 0))
+  // A note that grows while typing keeps its last line in view.
+  addEventListener('input', (e) => { if (e.target instanceof HTMLTextAreaElement) later() })
 }
 
-// Bottom sheet or Settings panel open: a drag on it or on the dim area behind it doesn't move the page. With the keyboard up iOS
-// otherwise pans the whole screen and the sheet slides under the keyboard until --vvt catches up.
-// A sheet or panel taller than the screen still scrolls inside itself, up to its ends.
+// A drag that can't scroll anything doesn't move the screen: on a bottom sheet (and the dim area behind it or a
+// Settings panel), and anywhere while the keyboard is up. iOS otherwise pans the whole screen and the layers slide under the
+// keyboard until --vvt catches up. Lists, sheets and panels still scroll inside themselves up to their ends, and
+// sideways drags (chips, swipes) are left alone.
 {
-  let lastY = 0
-  addEventListener('touchstart', (e) => { lastY = e.touches[0]?.clientY ?? 0 }, { passive: true })
+  const root = document.documentElement
+  let lastX = 0, lastY = 0
+  addEventListener('touchstart', (e) => { lastX = e.touches[0]?.clientX ?? 0; lastY = e.touches[0]?.clientY ?? 0 }, { passive: true })
   addEventListener('touchmove', (e) => {
     const t = e.target as Element
-    const back = t.closest?.('.wd-backdrop, .st-scrim')
+    const back = t.closest?.('.wd-backdrop, .st-scrim') ?? ('kb' in root.dataset ? document.body : null)
     if (!back || e.touches.length !== 1) return
-    const y = e.touches[0].clientY, dy = y - lastY
+    const x = e.touches[0].clientX, y = e.touches[0].clientY, dx = x - lastX, dy = y - lastY
+    lastX = x
     lastY = y
+    if (Math.abs(dx) > Math.abs(dy)) return
     for (let el: Element | null = t; el && el !== back; el = el.parentElement) {
       const oy = getComputedStyle(el).overflowY
       if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
