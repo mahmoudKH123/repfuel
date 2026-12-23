@@ -2,9 +2,10 @@ import type { CSSProperties } from 'react'
 import type { Food, Macros } from '../db/types'
 import { askIdeas } from '../logic/ai'
 import { FIT_KEYS, fitFoods, hasTarget, readTarget, scoreFit, targetKcal, toValues, type FitKey, type FitScore, type FitState, type FitTarget, type FoodFit } from '../logic/fit'
-import { buildItems, itemMacros, type MealItem } from '../logic/meal'
+import { buildItems, itemMacros, kindOf, type MealItem } from '../logic/meal'
 import { fmtQty, servingNoun, unitName } from '../logic/units'
 import { fmtAmount } from '../ui/format'
+import { FoodPic, type Look } from '../ui/FoodPic'
 import { Steps } from '../ui/Steps'
 import { IconAi } from '../ui/icons'
 import { NUM, SENTENCE } from '../ui/keys'
@@ -15,13 +16,6 @@ const NAME: Record<FitKey, string> = { protein: 'Protein', carbs: 'Carbs', fat: 
 const LETTER: Record<FitKey, string> = { protein: 'P', carbs: 'C', fat: 'F' }
 const g1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-US')
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
-
-/** Stripe beside each result: its calories split by macro, like the rows in Today's log. */
-function mark(m: Macros): CSSProperties {
-  const kp = m.protein * 4, kc = m.carbs * 4, kf = m.fat * 9
-  const tot = kp + kc + kf || 1
-  return { background: `linear-gradient(180deg, var(--protein) 0 ${(kp / tot) * 100}%, var(--carbs) 0 ${((kp + kc) / tot) * 100}%, var(--fat) 0)` }
-}
 
 interface Props {
   state: FitState
@@ -69,7 +63,6 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
   return (
     <div className="fit">
       <div className="fit-head">
-        <h2>Find by macros</h2>
         <p>{atLeft ? 'Starts from what you have left. Change any number, or clear one for no limit.' : 'Clear a number for no limit.'}</p>
       </div>
 
@@ -112,10 +105,10 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
       {state.tab === 'mine' && (
         <div key="mine" className="fit-pane">
           {!any ? null : mine.length ? (
-            <ul className="add-list fit-list">
+            <ul className="fa-card fit-list">
               {mine.map((fit, i) => (
                 <FitRow
-                  key={fit.food.id} index={i} name={fit.food.name} estimate={fit.food.estimate}
+                  key={fit.food.id} index={i} food={fit.food} estimate={fit.food.estimate}
                   amount={amountText(fit)} macros={fit.macros} fit={fit} onOpen={() => onFood(fit)}
                 />
               ))}
@@ -150,10 +143,10 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
             <>
               {stale && <p className="fit-stale">These ideas were for different numbers.</p>}
               {!ideas.length && <p className="fit-hint">None of these ideas fit your numbers. Tap More ideas to try again.</p>}
-              <ul className={`add-list fit-list${stale ? ' stale' : ''}`} hidden={!ideas.length}>
+              <ul className={`fa-card fit-list${stale ? ' stale' : ''}`} hidden={!ideas.length}>
                 {ideas.map(({ item, macros, fit }, i) => (
                   <FitRow
-                    key={item.key + state.ideas!.asked} index={i} name={item.name}
+                    key={item.key + state.ideas!.asked} index={i} food={{ ...macros, name: item.name, category: kindOf(item), unit: item.gramsPerServing ? 'serving' : item.baseUnit, servingLabel: item.servingLabel }}
                     amount={ideaAmount(item)} macros={macros} fit={fit} note={item.note} onOpen={() => onIdea(item)}
                   />
                 ))}
@@ -199,17 +192,17 @@ function ideaAmount(i: MealItem): string {
   return `${Math.round(i.amount)} ${i.unit === 'l' ? 'L' : i.unit}`
 }
 
-function FitRow({ index, name, estimate, amount, macros, fit, note, onOpen }: {
-  index: number; name: string; estimate?: boolean; amount: string; macros: Macros; fit: FitScore; note?: string; onOpen: () => void
+function FitRow({ index, food, estimate, amount, macros, fit, note, onOpen }: {
+  index: number; food: Look; estimate?: boolean; amount: string; macros: Macros; fit: FitScore; note?: string; onOpen: () => void
 }) {
   const pct = Math.round(fit.score * 100)
   return (
-    <li className="add-card fit-row" style={{ animationDelay: `${0.03 * Math.min(index, 10)}s` }}>
-      <button className="add-open" onClick={onOpen}>
-        <span className="td-mark" style={mark(macros)} aria-hidden="true" />
-        <span className="td-text">
-          <strong>{name}{estimate && <span className="tag">est</span>}</strong>
-          <span className="fit-amt">{amount}</span>
+    <li className="fa-row rise" style={{ '--i': Math.min(index, 10) } as CSSProperties}>
+      <button className="fa-hit" onClick={onOpen}>
+        <span className="fa-pic"><FoodPic food={food} /></span>
+        <span className="fa-tx">
+          <b>{food.name}</b>
+          <small>{estimate && 'est. '}{amount}</small>
           <span className="fit-mac">
             {FIT_KEYS.map((key) => {
               const over = fit.over.find((o) => o.key === key)

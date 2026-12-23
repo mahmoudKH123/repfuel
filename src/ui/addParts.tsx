@@ -1,0 +1,154 @@
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { db } from '../db/db'
+import { saveFood } from '../db/repo'
+import type { Macros } from '../db/types'
+import type { SourceType } from '../logic/meal'
+import { STEP, unitName, type AmountUnit } from '../logic/units'
+import { GlyphMinus, GlyphPlus } from './icons'
+import { NUM } from './keys'
+import { useCountUp } from './motion'
+
+/* Parts shared by the Add food pages: Add food, Describe, New food and a food's own page. */
+
+export const k = (v: number) => Math.round(v).toLocaleString('en-US')
+
+/** Small line under an "Added" undo: calories left (or over) for the day after this item. */
+export const leftAfter = (target: number, eaten: number, added: number) => {
+  const left = target - eaten - added
+  return `${k(Math.abs(left))} kcal ${left < 0 ? 'over' : 'left'}`
+}
+
+/** Shortens long names for the undo pill ("McDonald's medium vanilla milkshake" -> "McDonald's medium…"). */
+export const short = (name: string) => (name.length > 22 ? name.slice(0, 20).trimEnd() + '…' : name)
+
+export const lessMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+/** Moves between the Add food pages; the dish or the pack flies from one to the other where the phone can do that. */
+export function glide(change: () => void) {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  const doc = document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } }
+  if (!doc.startViewTransition || lessMotion() || document.hidden) return change()
+  document.documentElement.dataset.glide = ''
+  const done = () => { delete document.documentElement.dataset.glide }
+  doc.startViewTransition(() => flushSync(change)).finished.then(done, done)
+}
+
+/** The page's main button, pinned to the bottom of the screen so it's always in reach. */
+export function Dock({ className = '', children }: { className?: string; children: ReactNode }) {
+  return createPortal(<div className={`add-dock ${className}`}>{children}</div>, document.body)
+}
+
+/** What was typed in a number box, as a clean number text: a comma is a dot, nothing but digits and one dot (".5" is "0.5"). */
+export const cleanNum = (v: string) => v.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/^\./, '0.')
+
+/** Less, the amount (tap to type it), more. */
+export function AmountStep({ amount, unit, noun, name, onChange }: { amount: number; unit: AmountUnit; noun: string; name: string; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(amount || ''))
+  // Changed from outside (a unit switch, a size chip): show that. "1." while typing stays as typed.
+  if (Number(text) !== amount) setText(amount ? String(amount) : '')
+  const step = STEP[unit]
+  const bump = (d: number) => onChange(Math.max(0, Math.round((amount + d) * 100) / 100))
+  return (
+    <div className="fa-step">
+      <button type="button" onClick={() => bump(-step)} disabled={amount <= step} aria-label={`Less ${name}`}><GlyphMinus /></button>
+      <input
+        {...NUM} type="text" value={text} style={{ width: `${Math.max(2, text.length) + 1}ch` }}
+        onChange={(e) => { const t = cleanNum(e.target.value); setText(t); onChange(Number(t) || 0) }}
+        aria-label={`Amount of ${name} in ${unitName(unit, noun)}`}
+      />
+      <button type="button" onClick={() => bump(step)} aria-label={`More ${name}`}><GlyphPlus /></button>
+    </div>
+  )
+}
+
+/** Calories in big, the three macros beside them, and one bar showing how the calories split. */
+export function Total({ macros: m, note, over }: { macros: Macros; note?: string; over?: boolean }) {
+  const kcal = useCountUp(m.kcal, 420)
+  const share = [m.protein * 4, m.carbs * 4, m.fat * 9]
+  const any = share[0] + share[1] + share[2] > 0
+  return (
+    <div className="fa-total">
+      <div className="fa-total-row">
+        <b>{k(kcal)}</b><small>kcal</small>
+        <span><i className="protein">{k(m.protein)} P</i><i className="carbs">{k(m.carbs)} C</i><i className="fat">{k(m.fat)} F</i></span>
+      </div>
+      <div className="fa-bar" style={any ? undefined : { opacity: 0 }} aria-hidden="true">
+        {(['protein', 'carbs', 'fat'] as const).map((key, i) => <i key={key} className={`${key}${share[i] ? '' : ' zero'}`} style={{ flexGrow: share[i] }} />)}
+      </div>
+      {note && <p className={over ? 'over' : ''}>{note}</p>}
+    </div>
+  )
+}
+
+export const macroText = (m: Macros) => `${Math.round(m.kcal)} kcal, P ${Math.round(m.protein)} g, C ${Math.round(m.carbs)} g, F ${Math.round(m.fat)} g`
+
+const SOURCE_LABEL: Record<SourceType, string> = {
+  restaurant: 'Restaurant menu', brand: 'Brand site', database: 'Nutrition database', label: 'Pack label', user: 'Your numbers', estimate: 'Estimate', other: 'Web page',
+}
+
+/** Small line icon per source type (flat, 1.8 stroke, same family as the rest of the app). */
+function SourceIcon({ type }: { type: SourceType }) {
+  const d: Record<SourceType, ReactNode> = {
+    restaurant: <><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10" /><path d="M17 21V3c-2 1.5-3 4-3 7v3h3" /></>,
+    brand: <><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="7.5" cy="7.5" r="1.3" /></>,
+    database: <><ellipse cx="12" cy="5.5" rx="7" ry="2.5" /><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" /></>,
+    label: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></>,
+    user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5" /></>,
+    estimate: <><path d="M5 9.5c2.3-2 4.7-2 7 0s4.7 2 7 0M5 15c2.3-2 4.7-2 7 0s4.7 2 7 0" /></>,
+    other: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z" /></>,
+  }
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d[type]}</svg>
+}
+
+/** Where the numbers came from: type icon + label + site (a link to the exact page when known), and what was used on a second, quieter line. */
+export function SourceLine({ type, site, url, note }: { type: SourceType; site?: string; url?: string; note?: string }) {
+  const where = type === 'estimate' ? 'no source found' : type === 'user' || type === 'label' ? '' : site
+  const head = (
+    <>
+      <SourceIcon type={type} />
+      <span className="src-kind">{SOURCE_LABEL[type]}</span>
+      {where && <span className="src-site">· {where}</span>}
+      {url && <svg className="src-go" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>}
+    </>
+  )
+  return (
+    <div className={`src compact${type === 'estimate' ? ' est' : ''}`}>
+      {url ? <a className="src-head" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${SOURCE_LABEL[type]}, ${site ?? ''}: open the page`}>{head}</a> : <span className="src-head">{head}</span>}
+      {note && <span className="src-note">{note}</span>}
+    </div>
+  )
+}
+
+/** The units an amount can be in, as the app's sliding switch. */
+export function UnitSwitch<T extends string>({ options, value, label, onChange }: { options: { value: T; label: string }[]; value: T; label: string; onChange: (v: T) => void }) {
+  return (
+    <div className="unit-seg" role="radiogroup" aria-label={label} style={{ '--n': options.length, '--i': Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
+      <span className="unit-thumb" aria-hidden="true" />
+      {options.map((o) => <button type="button" role="radio" key={o.value} aria-checked={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>)}
+    </div>
+  )
+}
+
+/** On/off line with the iOS-style switch. */
+export function SwitchLine({ label, note, on, onChange }: { label: string; note?: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="fa-line">
+      <span>{label}{note && <small>{note}</small>}</span>
+      <input type="checkbox" role="switch" className="fa-switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  )
+}
+
+/** Saves a new food, unless an identical one (same name, serving and numbers) is already saved: then that one is used,
+ *  so adding the same AI result twice doesn't leave two copies in Your foods. */
+export async function saveNew(f: Parameters<typeof saveFood>[0]): Promise<number> {
+  const name = f.name.trim().toLowerCase()
+  const same = await db.foods.where('archived').equals(0).filter((x) => x.name.trim().toLowerCase() === name && x.unit === f.unit
+    && x.baseAmount === f.baseAmount && x.kcal === f.kcal && x.protein === f.protein && x.carbs === f.carbs && x.fat === f.fat).first()
+  return same?.id ?? saveFood(f)
+}
+
+export const IconCamera = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></svg>
+)

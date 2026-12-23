@@ -33,6 +33,13 @@ export function gramsFromLabel(label = ''): { amount: number; liquid: boolean } 
   return amount > 0 ? { amount, liquid: m[2].toLowerCase() === 'ml' } : undefined
 }
 
+/** A new food's serving label with its weight kept in it ("1 scoop (30g)"), so it can switch units next time too. */
+export function labelWithWeight(label: string, unit: Unit, grams: number | undefined, liquid: boolean): string {
+  if (!grams || gramsFromLabel(label)) return label
+  const w = `${Math.round(grams)}${liquid ? 'ml' : 'g'}`
+  return unit === 'serving' ? `${label} (${w})` : `1 serving, ${w}`
+}
+
 export function availableUnits(info: UnitInfo): AmountUnit[] {
   if (info.base === 'spray') return ['spray']
   const weight: AmountUnit[] = info.liquid || info.base === 'ml' ? ['ml', 'l'] : ['g']

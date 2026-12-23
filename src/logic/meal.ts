@@ -1,6 +1,6 @@
-import type { Food, Macros, Unit } from '../db/types'
+import type { Food, FoodCategory, Macros, Unit } from '../db/types'
 import { defaultAmount, scaleFood, sum } from './macros'
-import { availableUnits, convert, gramsFromLabel, toBase, type AmountUnit, type UnitInfo } from './units'
+import { STEP, availableUnits, convert, gramsFromLabel, toBase, type AmountUnit, type UnitInfo } from './units'
 
 /** One item as the AI Worker returns it (meal mode). */
 export interface AiMealItem extends Macros {
@@ -24,6 +24,13 @@ export interface AiMealItem extends Macros {
   sourceUrl?: string
   /** What kind of source it was, for the source line under the result. */
   sourceType?: SourceType
+  /** Words and photo disagree on how many: how many the photo shows (0 or missing = no conflict). */
+  photoCount?: number
+  /** Where it sits in the photo, in % from the left and top (0, 0 = not in the photo). */
+  x?: number
+  y?: number
+  /** The ready picture that looks like it (logic/foodArt.ts), as a suggestion only. */
+  pic?: string
 }
 
 export type SourceType = 'restaurant' | 'brand' | 'database' | 'label' | 'user' | 'estimate' | 'other'
@@ -56,6 +63,15 @@ export interface MealItem {
   source?: string
   sourceUrl?: string
   sourceType?: SourceType
+  /** You wrote one count and the photo shows this many: asked before it can be added. */
+  ask?: number
+  /** Where it is in the photo, as a share of its width and height. */
+  spot?: { u: number; v: number }
+  /** A ready picture the AI thinks looks like it. Never used without your yes. */
+  hint?: string
+  /** The picture it gets (and keeps when saved): a ready one or a photo. */
+  pic?: string
+  photo?: string
 }
 
 /** Serving weight for saved foods: from the label ("1 scoop, 36g"), or the base amount for gram/ml foods. */
@@ -64,6 +80,25 @@ export function labelGrams(f: Food): { gramsPerServing?: number; liquid?: boolea
   if (f.unit === 'serving') return fromLabel ? { gramsPerServing: fromLabel.amount, liquid: fromLabel.liquid } : {}
   if (f.unit === 'g' || f.unit === 'ml') return { liquid: f.unit === 'ml', gramsPerServing: fromLabel && f.servingLabel && !/^\s*\d+\s*(g|ml)\s*$/i.test(f.servingLabel) ? fromLabel.amount : undefined }
   return {}
+}
+
+/**
+ * How a saved food is counted in the list. A food kept per 100 g whose serving weight is known ("1 loaf, 90g") goes by the
+ * serving, so the calories next to it are for what its label says. `size` = one of `unit` in the food's own unit.
+ */
+export function portionOf(f: Food): { unit: AmountUnit; size: number; start: number; step: number } {
+  const gps = f.unit === 'g' || f.unit === 'ml' ? labelGrams(f).gramsPerServing : undefined
+  if (gps) return { unit: 'serving', size: gps, start: gps, step: gps * STEP.serving }
+  return { unit: f.unit, size: 1, start: defaultAmount(f), step: STEP[f.unit] }
+}
+
+/** After a fix: a food still on the list keeps the picture you gave it, its place in the photo and whether you save it. */
+export function keepChoices(next: MealItem[], before: MealItem[]): MealItem[] {
+  const was = new Map(before.map((i) => [i.name.toLowerCase(), i]))
+  return next.map((i) => {
+    const old = was.get(i.name.toLowerCase())
+    return old && !old.food && !i.food ? { ...i, pic: old.pic, photo: old.photo, hint: old.hint, spot: i.spot ?? old.spot, save: old.save } : i
+  })
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10
@@ -83,6 +118,16 @@ export function foodsContext(foods: Food[], maxChars = 15_000): string {
     size += line.length + 1
   }
   return lines.join('\n')
+}
+
+/** What the photo adds to an item: where it is, and a different count than you wrote (only for things counted in pieces). */
+function inPhoto(i: AiMealItem, pieces: number): Pick<MealItem, 'ask' | 'spot' | 'hint'> {
+  const x = i.x ?? 0, y = i.y ?? 0
+  return {
+    ask: pieces && i.photoCount && i.photoCount > 0 && Number.isInteger(i.photoCount) && i.photoCount !== pieces ? i.photoCount : undefined,
+    spot: x > 0 && y > 0 && x < 100 && y < 100 ? { u: x / 100, v: y / 100 } : undefined,
+    hint: i.pic || undefined,
+  }
 }
 
 /** Turns the AI reply into item rows. Matched items use the saved food's own numbers. */
@@ -105,7 +150,7 @@ export function buildItems(meal: AiMeal, foods: Food[]): MealItem[] {
         servingLabel: food.servingLabel ?? `${food.baseAmount} ${food.unit}`,
         gramsPerServing: g.gramsPerServing, liquid,
         unit: asWeight ? (liquid ? 'ml' : 'g') : food.unit, amount: asWeight ? (i.eatenGrams > 0 ? i.eatenGrams : Math.round(amount * g.gramsPerServing!)) : amount,
-        on: true, save: false, estimate: food.estimate, confidence: i.confidence, note: '',
+        on: true, save: false, estimate: food.estimate, confidence: i.confidence, note: '', pic: food.pic, photo: food.photo, ...inPhoto(i, asWeight ? 0 : food.unit === 'serving' ? amount : 0),
       }
     }
     const base = { kcal: i.kcal, protein: i.protein, carbs: i.carbs, fat: i.fat }
@@ -113,13 +158,14 @@ export function buildItems(meal: AiMeal, foods: Food[]): MealItem[] {
     // Found online = real numbers, not an estimate.
     const common = { key: `${n}-ai`, name: i.name, base, servingLabel: i.servingLabel || '1 serving', liquid: i.liquid, on: true, save: true, estimate: !source, confidence: i.confidence, note: i.note, source, sourceUrl: i.sourceUrl || undefined, sourceType: i.sourceType || undefined }
     // No weight: the numbers are taken as one serving.
-    if (!(i.eatenGrams > 0)) return { ...common, baseAmount: 1, baseUnit: 'serving' as Unit, unit: 'serving' as AmountUnit, amount: 1 }
+    if (!(i.eatenGrams > 0)) return { ...common, ...inPhoto(i, 0), baseAmount: 1, baseUnit: 'serving' as Unit, unit: 'serving' as AmountUnit, amount: 1 }
     const w: 'g' | 'ml' = i.liquid ? 'ml' : 'g'
     const gps = i.gramsPerServing && i.gramsPerServing > 0 ? i.gramsPerServing : undefined
+    const pieces = gps && !i.statedWeight ? Math.max(0.25, Math.round((i.eatenGrams / gps) * 4) / 4) : 0
     return {
-      ...common, baseAmount: i.eatenGrams, baseUnit: w, gramsPerServing: gps,
+      ...common, ...inPhoto(i, pieces), baseAmount: i.eatenGrams, baseUnit: w, gramsPerServing: gps,
       // Countable things show as pieces ("3 eggs"), unless you wrote grams; the rest by weight.
-      ...(gps && !i.statedWeight ? { unit: 'serving' as AmountUnit, amount: Math.max(0.25, Math.round((i.eatenGrams / gps) * 4) / 4) } : { unit: w as AmountUnit, amount: i.eatenGrams }),
+      ...(pieces ? { unit: 'serving' as AmountUnit, amount: pieces } : { unit: w as AmountUnit, amount: i.eatenGrams }),
     }
   })
 }
@@ -141,9 +187,13 @@ export function cycleUnit(i: MealItem): Pick<MealItem, 'unit' | 'amount'> {
   return { unit: next, amount: i.amount > 0 ? convert(i.amount, i.unit, next, itemInfo(i)) : i.amount }
 }
 
+/** What kind of food an AI item is, from where its numbers came from: a pack is shown as a pack, a cooked dish on a plate. */
+export const kindOf = (i: Pick<MealItem, 'food' | 'sourceType'>): FoodCategory =>
+  i.food?.category ?? (i.sourceType === 'restaurant' ? 'restaurant' : i.sourceType === 'brand' || i.sourceType === 'label' ? 'branded' : 'home')
+
 /** A new AI item as a saved food: per 100 g/ml (or per serving when there is no weight), serving weight kept in the label. */
 export function toFood(i: MealItem): Omit<Food, 'createdAt' | 'updatedAt'> {
-  const common = { name: i.name.trim(), category: 'custom' as const, estimate: i.estimate, note: [i.source ? `From ${i.source}.` : '', i.note].filter(Boolean).join(' ') || undefined }
+  const common = { name: i.name.trim(), category: kindOf(i), ...(i.photo ? { photo: i.photo } : i.pic ? { pic: i.pic } : {}), estimate: i.estimate, note: [i.source ? `From ${i.source}.` : '', i.note].filter(Boolean).join(' ') || undefined }
   if (i.baseUnit === 'serving') return { ...common, baseAmount: 1, unit: 'serving', servingLabel: i.servingLabel, ...i.base }
   const per100 = scaleFood({ ...i.base, baseAmount: i.baseAmount }, 100)
   const r = (n: number) => Math.round(n * 10) / 10

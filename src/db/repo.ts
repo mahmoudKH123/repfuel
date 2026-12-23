@@ -105,6 +105,11 @@ export async function saveFood(food: Omit<Food, 'createdAt' | 'updatedAt'> & Par
   return (await db.foods.add({ ...food, archived: 0, createdAt: now, updatedAt: now }))!
 }
 
+/** Changes only a food's picture: your photo, a ready one, the plain pack, or (both empty) found from its name again. */
+export async function setFoodPicture(id: number, look: Pick<Food, 'pic' | 'photo'>): Promise<void> {
+  await db.foods.update(id, { pic: look.pic, photo: look.photo, updatedAt: Date.now() })
+}
+
 /** Soft delete: past log entries keep their snapshot and the built-in list won't re-add it. */
 export async function archiveFood(id: number): Promise<void> {
   await db.foods.update(id, { archived: 1, updatedAt: Date.now() })

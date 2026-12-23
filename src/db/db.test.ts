@@ -55,6 +55,65 @@ describe('database', () => {
     expect((await other.weights.get('2026-11-12'))?.kg).toBe(74.6)
   })
 
+  /** A phone with food, training, water and a report on it. */
+  const full = async (d: RepFuelDB, tag: string) => {
+    await ensureSeeded(d)
+    await d.entries.add({ date: '2026-12-20', name: `Lunch ${tag}`, amount: 1, unit: 'serving', estimate: false, createdAt: 1, kcal: 600, protein: 40, carbs: 60, fat: 20 })
+    await d.exercises.update((await d.exercises.toCollection().first())!.id, { weight: tag === 'a' ? 62.5 : 80, noWeight: false })
+    await d.plan.update('legs', { name: `Legs ${tag}` })
+    await d.sessions.put({ date: '2026-12-21', dayId: 'legs', done: ['adductor'], sets: { adductor: 3 }, finishedAt: 5 })
+    await d.weeks.put({ week: '2026-12-19', startedOn: '2026-12-19', days: ['push', 'rest', 'legs', 'pull', 'rest', 'arms', 'rest'], owed: [tag], dropped: [], blocked: [], missed: [] })
+    await d.water.put({ date: '2026-12-21', ml: 2500, sips: [500, 2000] })
+    await d.reports.put({ week: '2026-12-19', photos: { front: 'data:image/jpeg;base64,AAAA' }, oldDiet: tag, sleep: [], cardio: [], toilet: {}, questions: ['q'], updatedAt: 1 })
+  }
+  const everything = async (d: RepFuelDB) => Object.fromEntries(await Promise.all(d.tables.map(async (t) => [t.name, await t.toArray()])))
+
+  it('a backup has every table and brings every row back exactly', async () => {
+    await full(database, 'a')
+    const before = await everything(database)
+    const file = JSON.stringify(await exportBackup(database))
+    // Every table the app has must be in the file, so a table added later can't be forgotten.
+    for (const t of database.tables) expect(Object.keys(JSON.parse(file))).toContain(t.name)
+    const other = new RepFuelDB(`test-${n++}`)
+    await full(other, 'b')
+    await restoreBackup(parseBackup(file), other)
+    expect(await everything(other)).toEqual(before)
+    // The next launch changes nothing in it.
+    await ensureSeeded(other)
+    expect(await everything(other)).toEqual(before)
+  })
+
+  it('an old backup without training leaves the training, water and report on the phone', async () => {
+    await full(database, 'a')
+    const { exercises, plan, sessions, weeks, reports, water, ...old } = await exportBackup(database)
+    expect([exercises, plan, sessions, weeks, reports, water].every((x) => x!.length)).toBe(true)
+    const phone = new RepFuelDB(`test-${n++}`)
+    await full(phone, 'b')
+    const before = await everything(phone)
+    // Made before 13/12/2026: none of the one-time plan changes had run, and the week started on Monday.
+    const trainingWeek = ['push', 'pull', 'rest', 'legs', 'chestback', 'arms', 'rest']
+    const file = {
+      ...old, schema: 1, meta: [{ key: 'seedVersion', value: 1 }],
+      settings: [{ key: 'settings' as const, value: { ...old.settings[0].value, trainingWeek } }],
+    }
+    await restoreBackup(parseBackup(JSON.stringify(file)), phone)
+    await ensureSeeded(phone)
+    const after = await everything(phone)
+    for (const t of ['exercises', 'plan', 'sessions', 'weeks', 'reports', 'water']) expect(after[t]).toEqual(before[t])
+    expect(after.entries).toEqual(old.entries)
+    // Same workout on the same weekday, now counted from Saturday.
+    expect((await phone.settings.get('settings'))?.value.trainingWeek).toEqual(['arms', 'rest', 'push', 'pull', 'rest', 'legs', 'chestback'])
+  })
+
+  it('refuses a damaged list and changes nothing', async () => {
+    await full(database, 'a')
+    const before = await everything(database)
+    const file = await exportBackup(database)
+    expect(() => parseBackup(JSON.stringify({ ...file, sessions: 'oops' }))).toThrow(/sessions list/)
+    await expect(restoreBackup({ ...file, sessions: [{ nope: 1 } as never] }, database)).rejects.toThrow()
+    expect(await everything(database)).toEqual(before)
+  })
+
   it('rejects files that are not backups', () => {
     expect(() => parseBackup('{"hello":1}')).toThrow(/isn't a RepFuel backup/)
     expect(() => parseBackup('nope')).toThrow(/isn't a RepFuel backup/)

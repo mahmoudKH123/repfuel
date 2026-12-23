@@ -3,8 +3,11 @@
 //   POST { mode: "text",  text }               -> estimate for one described food (kept for older app versions)
 //   POST { mode: "meal",  text, foods }        -> the meal split into items; `foods` = the user's saved foods, one per line (kept for older app versions)
 //   POST { mode: "search", text, fix?, current?, image?, mimeType? } -> the meal split into items, looked up on the web (Tavily);
-//        saved foods are NOT used. With a fix, `image` is an optional photo (a label or the food) that the correction is based on.
+//        With a fix, `image` is an optional photo (a label or the food) that the correction is based on.
 //        fix = the user's correction ("it was 3 eggs, no oil"), current = the result as they have it now; only what the fix touches changes.
+//        Newer apps send v: 2: then `image` may also come with the meal itself (words and photo are read together), `foods` = the saved
+//        foods this meal could be about (used first), `pics` = the ready pictures the app has ("key=Name, ..."). Without v: 2 none of
+//        that is used and the reply is the same as before.
 //   POST { mode: "label", image, mimeType }    -> exact values read from a nutrition-facts photo (kept for older app versions)
 //   POST { mode: "photo", image, mimeType, foods } -> STREAMED (text/event-stream): the AI decides if the photo is a label,
 //        food, or neither, and the app sees each step live. Events: start, kind, seen, item, retry, done, error (see photoStream).
@@ -105,6 +108,7 @@ For food:
 - Judge each portion from the photo using what is in the frame for scale: a dinner plate is about 26 cm, a fork about 19 cm, a hand about 18 cm, a can 330 ml, a baladi bread about 20 cm. Count pieces where you can. Be realistic, not padded; assume normal Egyptian portions.
 - Portion size is the biggest source of error, so in note give the size you assumed (e.g. "about 250 g rice, half a plate").
 - Home cooking and restaurant food: include the cooking oil, butter, ghee or sauce it is normally made with.
+- If it clearly comes from a restaurant or takeaway (its box, bag, wrapper or plate), add about 15% to that item once, to stay on the safe side, and say so in note. Everything else is your closest honest estimate.
 - The user's saved foods are listed below as "#id | name | numbers per amount". If an item clearly IS one of them, set matchId to that id and amount to how much is shown in that food's unit (grams for "per 100 g", ml for "per 100 ml", servings for "per 1 serving"). Otherwise matchId = 0 and amount = 0.
 - eatenGrams = the TOTAL weight shown in grams (TOTAL ml for drinks); kcal/protein/carbs/fat for that WHOLE amount.
 - servingLabel is always "1 <thing>" (e.g. "1 banana", "1 medium plate") and gramsPerServing = the weight of ONE such unit, or 0 if not countable.
@@ -201,10 +205,17 @@ const RULES_PLAN = `A gym-goer in Egypt wants to log what they ate. Write web se
 - A single restaurant or branded item: use 2 queries for it, its exact name with "calories", and the place with "menu calories" (menu sites like elmenus or talabat often list them).
 - Branded products, chains and restaurants: name the brand and item exactly, plus size and "calories", e.g. "Abou Tarek koshary medium calories", "Juhayna full cream milk nutrition facts per 100ml", "Zain el Sham chicken shawarma sandwich calories".
 - Egyptian dishes without a brand: the dish name plus "calories per 100g", e.g. "molokhia with chicken calories per 100g".
+- The user may write in English, Arabic or Arabic in Latin letters ("koshary", "7awawshi", "فراخ مشوية"): work out the food first, then search in English. For an Egyptian dish or an Egyptian place, make one of the queries Arabic, e.g. "سعرات كشري أبو طارق وسط", "حواوشي سعرات حرارية 100 جرام".
 - Generic foods: aim at nutrition databases, e.g. "boiled egg USDA calories protein per egg", "cooked white rice calories per 100g USDA".
 - Packaged products (drinks, bars, yogurt, protein shakes): one query with brand + product + "nutrition facts" + "Egypt", and one with brand + product + "openfoodfacts" (label data).
 - If a correction is given: search ONLY for items it adds or renames (or a new size of a restaurant/branded item whose numbers are not already known). If it only changes how many or how much of items already in the current result (e.g. "it was 3 eggs", "half a plate", "300 g not 200 g", "no oil"), return an empty list: the numbers are already known and just need scaling.
 - If the correction says the numbers are WRONG (without giving numbers), search again with DIFFERENT words than before: add "Egypt", the bottle or pack size, "nutrition facts label", "per 100ml", or "openfoodfacts".`
+
+/** Added to the planner when the photo came with the words. */
+const RULES_PLAN_PHOTO = `
+- A PHOTO of this meal is attached. Use it with the words to recognise the exact product, brand, size, place or dish, and search for that. Do not search for an item whose nutrition label can be read in the photo.`
+const RULES_PLAN_SAVED = `
+- Saved foods are listed under the meal: their numbers are already known. Do not search for an item that clearly is one of them.`
 
 const PLAN_SCHEMA = {
   type: 'OBJECT',
@@ -212,23 +223,24 @@ const PLAN_SCHEMA = {
   required: ['queries'],
 }
 
-const RULES_SEARCH = `You work out calories and macros for a meal eaten by a gym-goer in Egypt, using LIVE WEB RESULTS (listed below). Accuracy matters more than anything.
+/** `saved` = the request brought saved foods the AI may match (v: 2). */
+const rulesSearch = (saved) => `You work out calories and macros for a meal eaten by a gym-goer in Egypt, using LIVE WEB RESULTS (listed below). Accuracy matters more than anything.
 Split the meal into its separate items (e.g. "koshary and a pepsi" = 2 items; "chicken, rice and salad" = 3 items). A dish eaten as one thing (a sandwich, a plate of koshary) is ONE item.
 For each item:
 - Find it in the web results: the exact product, brand, restaurant or dish. Best sources, in order: the brand or restaurant's own page or pack label; nutrition databases (USDA FoodData Central, FatSecret, Nutritionix, MyFitnessPal, CalorieKing); then anything else. Ignore recipe blogs when a database or brand source exists.
 - Read the source's basis carefully (per 100 g, per piece, per serving, per cup) and convert to the amount actually eaten.
 - Sanity check: kcal should be close to 4 x protein + 4 x carbs + 9 x fat. If a source's numbers don't add up, prefer another source.
-- Choosing between sources, always in this order, so the same meal gives the same answer every time: 1) exact product/restaurant AND size match, 2) best source type in the order above, 3) if two equally good sources still disagree, the HIGHER values (safer for calorie counting).
-- Named brand or restaurant but no source for THAT brand (only generic numbers): use the generic numbers only as a base, take the HIGH end, and add what that place typically adds (bigger restaurant portions, garlic sauce / toum, tahini, oil, butter, fries inside). Confidence "medium", and note says "No <brand> data, high end of generic".
+- Choosing between sources, always in this order, so the same meal gives the same answer every time: 1) exact product/restaurant AND size match, 2) best source type in the order above, 3) if two equally good sources still disagree, the one whose portion and recipe are closer to what was eaten; if you can't tell, the middle of the two (for restaurant food, the higher one).
+- Restaurant, takeaway, delivery or street food with no real numbers for THAT place (only generic numbers, or nothing): stay on the safe side, with logic. Start from the same dish's generic numbers at that place's normal portion, count what it really adds (garlic sauce / toum, tahini, oil, butter, fries inside), then add about 15% ONCE. Never stack margins and never go past what is believable. Confidence at most "medium", and note says "No <place> numbers, so a little on the high side".
+- Everything else with no exact source (home cooking, basic foods, a packaged product with only generic numbers): your CLOSEST honest estimate, not padded up or down. Always count the cooking oil, butter, ghee or sauce it is normally made with. Confidence at most "medium", and start note with "Closest estimate".
 - source: the short site name you used (e.g. "fdc.nal.usda.gov", "elmenus.com"), or "" if no result matched this item.
 - sourceUrl: the exact page URL (from the web results) you took the numbers from, or "".
 - sourceType: what kind of source it is: "restaurant" (a restaurant or menu site such as elmenus or talabat), "brand" (the brand's own site or product page), "database" (USDA, FatSecret, Nutritionix, MyFitnessPal, CalorieKing, Open Food Facts...), "label" (a label photo), "user" (numbers the user gave), "estimate" (no matching source), or "other".
 - note: one short line saying what you used, e.g. "USDA large boiled egg 78 kcal x 2" or "elmenus: medium box 650 kcal".
-- No matching result: estimate at the HIGH end of a realistic range for that portion (safe for calorie counting, still believable), always count the cooking oil, butter, ghee or sauce it is normally made with, confidence at most "medium", and start note with "High-end estimate".
 - Assume normal Egyptian portions unless the user gives an amount.
 - Products sold in several versions (sizes, countries, or variants such as "Protein Milk" vs "Muscle Milk"): pick the version that best matches the user's words, prefer the one sold in Egypt, and put the exact product and size in name (e.g. "Almarai Protein Milk Chocolate 400 ml") so the user can see which one you used. Mention the other version in note if it is close.
 Fields:
-- matchId = 0 and amount = 0 always.
+${saved ? RULES_SAVED : '- matchId = 0 and amount = 0 always.'}
 - eatenGrams = the TOTAL weight eaten in grams (TOTAL ml for drinks), and kcal/protein/carbs/fat for that WHOLE amount (e.g. "300ml milk" -> eatenGrams 300 and the kcal of all 300 ml).
 - servingLabel is always ONE countable unit, "1 <thing>" (e.g. "1 egg", "1 medium plate", "1 sandwich"), and gramsPerServing = the weight of ONE such unit, or 0 if it is not countable (e.g. rice by weight).
 - statedWeight: true if the user wrote this item's amount as a weight or volume (g, kg, ml, L), else false. liquid: true for drinks and soups you measure in ml.
@@ -239,6 +251,30 @@ Corrections:
 - If the correction gives numbers (kcal, protein, carbs, fat, size, per 100 ml or per bottle), use them EXACTLY, scaled to the amount eaten, with source "your numbers" and confidence "high". Do not "correct" the user's numbers.
 - If a PHOTO is attached to the correction: a nutrition label = copy its numbers EXACTLY (prefer per 100 g/ml, convert kJ to kcal, scale to the amount eaten, use the pack size printed on it when the user didn't say), source "label photo", confidence "high". A photo of the food = use it to judge what and how much was eaten.
 - If the correction says the result is wrong without numbers, do NOT repeat the same numbers: use a different matching source or the other product version from the web results, and say in note which one you switched to.`
+
+const RULES_SAVED = `- Saved foods are listed below the meal as "#id | name | numbers per amount". If an item clearly IS one of them (same food, same brand, cooked the same way), set matchId to that id and amount to how much was eaten in that food's unit (grams for "per 100 g", ml for "per 100 ml", servings for "per 1 serving"), and use its numbers. A similar food is not a match. If the user or the photo says something that contradicts it, it is not a match. Otherwise matchId = 0 and amount = 0.`
+
+/** Added when a photo came together with the words. */
+const RULES_WORDS_PHOTO = `
+
+A PHOTO of this meal is attached. Read the words and the photo TOGETHER, as one description of one meal:
+- The user's words decide WHAT it is and HOW MUCH they had, wherever they say it. The photo fills in everything the words leave out: portion sizes, how it was cooked, oil and sauces, sides and drinks.
+- Match each item in the words to what you see. Judge portions from the photo with what is in the frame for scale: a dinner plate is about 26 cm, a fork about 19 cm, a hand about 18 cm, a can 330 ml, a baladi bread about 20 cm. In note give the size you assumed.
+- Food in the photo that is clearly part of this meal but not in the words: add it as its own item, and start its note with "Seen in the photo". Leave out other people's food and things in the background.
+- Food in the words that you cannot see (already eaten, or outside the frame): keep it, exactly as the words say.
+- A readable nutrition label or pack size in the photo: copy its numbers EXACTLY (prefer per 100 g/ml, convert kJ to kcal), scaled to the amount eaten, source "label photo", sourceType "label", confidence "high".
+- If the words and the photo show different foods, follow the words and say so in note.
+- photoCount: only for an item counted in pieces (eggs, loaves, slices, sandwiches...) when the words give its number: how many whole pieces the photo clearly shows. Still use the user's number for eatenGrams, kcal and macros. 0 when the words give no number, or you cannot count the pieces with confidence.
+- x and y: where the middle of the item is in the photo, in percent from the left and from the top (1 to 99). Both 0 when you cannot see it.`
+
+/** Where each food is in a photo sent without words (v: 2). */
+const RULES_SPOT = `
+- x and y: where the middle of the item is in the photo, in percent from the left and from the top (1 to 99).`
+
+/** The ready food pictures the app has: "key=Name, key=Name". Anything that doesn't look like that is dropped. */
+const picList = (v) => (typeof v === 'string' ? v.slice(0, 4_000).split(',').map((p) => p.trim()).filter((p) => /^[a-z0-9-]{2,20}=[A-Za-z ,&'()-]{2,40}$/.test(p)).slice(0, 150) : [])
+const rulesPics = (pics) => (pics.length ? `
+- pic: the key of the ready picture that shows this food, or one that looks almost the same. "" when none would look right on a plate next to it. Pictures: ${pics.join(', ')}` : '')
 
 const SOURCE_TYPES = ['restaurant', 'brand', 'database', 'label', 'user', 'estimate', 'other']
 
@@ -262,6 +298,31 @@ const SEARCH_SCHEMA = {
   },
 }
 
+/** The item fields only newer apps (v: 2) get: the place in the photo, the count it shows, and a ready picture. */
+function withLooks(schema, { count, spots, pics }) {
+  const add = {
+    ...(count ? { photoCount: { type: 'INTEGER' } } : {}),
+    ...(spots ? { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } } : {}),
+    ...(pics.length ? { pic: { type: 'STRING' } } : {}),
+  }
+  const item = schema.properties.items.items
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      items: {
+        ...schema.properties.items,
+        items: {
+          ...item,
+          properties: { ...item.properties, ...add },
+          required: [...item.required, ...Object.keys(add)],
+          ...(item.propertyOrdering ? { propertyOrdering: [...item.propertyOrdering, ...Object.keys(add)] } : {}),
+        },
+      },
+    },
+  }
+}
+
 const MAX_WEB_TEXT = 16_000 // web snippets (with their page links) sent to the model
 const MAX_CTX_WEB = 24_000 // all pages read in one search conversation (first search + fixes)
 const SEARCH_TIMEOUT_MS = 8_000
@@ -269,6 +330,7 @@ const SEARCH_TIMEOUT_MS = 8_000
 const UNTRUSTED_SITES = ['facebook.com', 'instagram.com', 'tiktok.com', 'youtube.com', 'pinterest.com', 'reddit.com', 'quora.com', 'x.com', 'twitter.com', 'threads.net', 'linkedin.com']
 
 const MAX_FOODS_TEXT = 15_000 // saved-food list sent with meal requests
+const MAX_SEARCH_FOODS = 4_000 // the few saved foods a search could be about
 
 // Low thinking keeps answers fast (default "medium" took 2+ minutes). Each model gets 25 s before we move on.
 const THINKING = { thinkingConfig: { thinkingLevel: 'low' } }
@@ -325,6 +387,7 @@ async function recheckLabel(first, image, mimeType, env, deadline) {
 }
 
 const MAX_IMAGE_B64 = 4_000_000 // ~3 MB photo; the app shrinks photos well below this
+const isV2 = (body) => Number(body.v) >= 2
 
 export default {
   async fetch(request, env) {
@@ -354,11 +417,13 @@ export default {
 
     if (body.mode === 'photo' && typeof body.image === 'string' && body.image.length < MAX_IMAGE_B64) {
       const foods = typeof body.foods === 'string' ? body.foods.slice(0, MAX_FOODS_TEXT) : ''
+      // Newer apps also want to know where each food is in the photo and which ready picture fits it.
+      const looks = isV2(body) ? { spots: true, pics: picList(body.pics) } : null
       const payload = {
-        contents: [{ parts: [{ text: `${RULES_PHOTO}\n\nSaved foods:\n${foods || '(none)'}` }, { inline_data: { mime_type: body.mimeType || 'image/jpeg', data: body.image } }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: PHOTO_SCHEMA, ...THINKING },
+        contents: [{ parts: [{ text: `${RULES_PHOTO}${looks ? RULES_SPOT + rulesPics(looks.pics) : ''}\n\nSaved foods:\n${foods || '(none)'}` }, { inline_data: { mime_type: body.mimeType || 'image/jpeg', data: body.image } }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: looks ? withLooks(PHOTO_SCHEMA, looks) : PHOTO_SCHEMA, ...THINKING },
       }
-      return photoStream(payload, env, { image: body.image, mimeType: body.mimeType }, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+      return photoStream(payload, env, { image: body.image, mimeType: body.mimeType, looks }, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
     }
 
     let payload
@@ -421,7 +486,7 @@ export default {
       const raw = parseJson(text)
       if (!raw) return reply(502, { error: 'AI gave an unreadable answer. Try again.' })
       if (body.mode === 'meal' || body.mode === 'search' || body.mode === 'ideas') {
-        const meal = fromMeal(raw)
+        const meal = fromMeal(raw, search?.looks)
         if (search) checkSources(meal, search)
         if (!meal.items.length) return reply(502, { error: body.mode === 'ideas' ? 'AI found no ideas for those numbers. Try again.' : 'AI found no food in that. Try describing it differently.' })
         return reply(200, { meal, model, ...(search ? { ctx: search.next(text) } : {}) })
@@ -442,6 +507,7 @@ function cleanCtx(c) {
     fixes: list(c.fixes, 5).map((f) => f.slice(0, 300)),
     sites: list(c.sites, 80),
     urls: list(c.urls, 80),
+    photo: c.photo === true,
   }
 }
 
@@ -451,22 +517,28 @@ function cleanCtx(c) {
  * so the AI keeps its sources and reasoning instead of starting over. `on` gets the live steps (plan, read).
  */
 async function searchPrep(body, env, on) {
-  // Saved foods are NOT used here: tapping Estimate means "look it up", the saved list is already shown above it.
+  const v2 = isV2(body)
   const text = body.text.trim().slice(0, 800)
   const fix = typeof body.fix === 'string' ? body.fix.trim().slice(0, 500) : ''
   const current = fix && typeof body.current === 'string' ? body.current.slice(0, 3_000) : ''
-  // A photo only comes with a correction ("here's the label").
-  const image = fix && typeof body.image === 'string' && body.image.length < MAX_IMAGE_B64 ? body.image : ''
+  // A photo comes with a correction ("here's the label"), and in newer apps with the meal itself.
+  const image = (fix || v2) && typeof body.image === 'string' && body.image.length < MAX_IMAGE_B64 ? body.image : ''
+  const withWords = !!image && !fix
   const prev = fix ? cleanCtx(body.ctx) : null
+  const foods = v2 && typeof body.foods === 'string' ? body.foods.trim().slice(0, MAX_SEARCH_FOODS) : ''
+  const ids = new Set([...foods.matchAll(/^#(\d+) \|/gm)].map((m) => Number(m[1])))
+  const looks = v2 ? { count: withWords, spots: withWords, pics: picList(body.pics), ids } : null
+  const rules = `${rulesSearch(ids.size > 0)}${looks ? rulesPics(looks.pics) : ''}${withWords ? RULES_WORDS_PHOTO : ''}`
+  const saved = ids.size ? `\n\nSaved foods:\n${foods}` : ''
   const photoPart = image ? [{ inline_data: { mime_type: body.mimeType || 'image/jpeg', data: image } }] : []
-  const ask = `Meal: ${text}${fix ? `\n\nCurrent result:\n${current || '(see meal)'}\n\nCorrection: ${fix}${image ? ' (photo attached)' : ''}` : ''}`
+  const ask = `Meal: ${text}${withWords ? ' (photo attached)' : ''}${saved}${fix ? `\n\nCurrent result:\n${current || '(see meal)'}\n\nCorrection: ${fix}${image ? ' (photo attached)' : ''}` : ''}`
   // A photo with no other words is a label or the food itself: it has the answer, so skip the web search.
   let web
   if (image && /^\(photo\)$/.test(fix)) {
     web = { text: '', sites: new Set(), urls: new Set() }
     if (on) await on({ t: 'plan', queries: [] })
   } else {
-    web = await webLookup(ask, env, on)
+    web = await webLookup(ask, env, on, `${withWords ? RULES_PLAN_PHOTO : ''}${saved ? RULES_PLAN_SAVED : ''}`, withWords ? photoPart : [])
   }
   // Sites the AI may name as a source: this search's results, the pages read before, and sources already on screen.
   const sites = new Set([...web.sites, ...(prev?.sites ?? [])])
@@ -474,21 +546,23 @@ async function searchPrep(body, env, on) {
   const urls = new Set([...web.urls, ...(prev?.urls ?? [])])
   const contents = prev
     ? [
-      { role: 'user', parts: [{ text: `${RULES_SEARCH}\n\nMeal: ${text}\n\nWeb results:\n${prev.web || '(none found)'}` }] },
+      { role: 'user', parts: [{ text: `${rules}\n\nMeal: ${text}${prev.photo ? ' (a photo of it was attached; your answer below already used it)' : ''}${saved}\n\nWeb results:\n${prev.web || '(none found)'}` }] },
       { role: 'model', parts: [{ text: prev.answer }] },
       { role: 'user', parts: [
         { text: `${prev.fixes.length ? `Earlier corrections (already in your last answer): ${prev.fixes.join(' | ')}\n\n` : ''}The result as it is on the user's screen now (they may have changed amounts by hand since your last answer):\n${current || '(same as your last answer)'}\n\nCorrection: ${fix}${image ? ' (photo attached)' : ''}\n\nNew web results for this correction:\n${web.text || '(no new search needed: use the results above)'}\n\nApply the correction and give the full updated meal in the same JSON shape.` },
         ...photoPart,
       ] },
     ]
-    : [{ role: 'user', parts: [{ text: `${RULES_SEARCH}\n\n${ask}\n\nWeb results:\n${web.text || '(none found)'}` }, ...photoPart] }]
+    : [{ role: 'user', parts: [{ text: `${rules}\n\n${ask}\n\nWeb results:\n${web.text || '(none found)'}` }, ...photoPart] }]
   return {
     sites,
     urls,
+    looks,
+    photo: !!image,
     payload: {
       contents,
       // Deeper reasoning here: reading sources and converting portions is where accuracy is won or lost.
-      generationConfig: { responseMimeType: 'application/json', responseSchema: SEARCH_SCHEMA, thinkingConfig: { thinkingLevel: 'high' }, ...SEED },
+      generationConfig: { responseMimeType: 'application/json', responseSchema: looks ? withLooks(SEARCH_SCHEMA, looks) : SEARCH_SCHEMA, thinkingConfig: { thinkingLevel: 'high' }, ...SEED },
     },
     /** The conversation to send back with the next fix: every page read so far and this answer. */
     next: (answer) => ({
@@ -497,6 +571,7 @@ async function searchPrep(body, env, on) {
       fixes: prev ? [...prev.fixes, fix].slice(-5) : fix ? [fix] : [],
       sites: [...sites].slice(0, 80),
       urls: [...urls].slice(0, 80),
+      ...(withWords || prev?.photo ? { photo: true } : {}),
     }),
   }
 }
@@ -524,7 +599,7 @@ function checkSources(meal, { sites, urls }) {
  *   think                   the AI is reading them and working out the numbers
  *   item  {i, name, kcal?}  each item as it is written
  *   retry                   first model failed part way, the next starts over
- *   done  {meal, ctx}       the answer, plus the conversation to send back with a fix
+ *   done  {meal, ctx, photo?} the answer, plus the conversation to send back with a fix (photo: true = the photo was read too, v: 2 only)
  *   error {error}
  */
 function searchStream(body, env, headers) {
@@ -555,10 +630,10 @@ function searchStream(body, env, headers) {
         if (r.status !== 200) return await send({ t: 'error', error: `AI error (${r.status}).` })
         const raw = parseJson(r.text)
         if (!raw) return await send({ t: 'error', error: 'AI gave an unreadable answer. Try again.' })
-        const meal = fromMeal(raw)
+        const meal = fromMeal(raw, search.looks)
         checkSources(meal, search)
         if (!meal.items.length) return await send({ t: 'error', error: 'AI found no food in that. Try describing it differently.' })
-        return await send({ t: 'done', meal, model, ctx: search.next(r.text) })
+        return await send({ t: 'done', meal, model, ctx: search.next(r.text), ...(search.looks ? { photo: search.photo } : {}) })
       }
       await send({ t: 'error', error: limitMsg(env, lastStatus) })
     } catch {
@@ -588,10 +663,15 @@ function fromText(r) {
   }
 }
 
-function fromMeal(r) {
+/** A place in the photo in percent, or 0 when it isn't inside it. */
+const pct = (v) => (Number(v) > 0 && Number(v) < 100 ? Math.round(Number(v)) : 0)
+
+/** `looks` = what a newer app asked for on top (see withLooks). `looks.ids` = the saved foods it sent: any other id is made up. */
+function fromMeal(r, looks) {
+  const keys = looks?.pics.map((p) => p.split('=')[0]) ?? []
   const items = (Array.isArray(r.items) ? r.items : []).slice(0, 15).map((i) => ({
     name: String(i.name ?? 'Food').slice(0, 80),
-    matchId: Number.isInteger(i.matchId) && i.matchId > 0 ? i.matchId : 0,
+    matchId: Number.isInteger(i.matchId) && i.matchId > 0 && (!looks?.ids || looks.ids.has(i.matchId)) ? i.matchId : 0,
     amount: num(i.amount),
     eatenGrams: num(i.eatenGrams),
     servingLabel: String(i.servingLabel ?? '1 serving').slice(0, 60),
@@ -604,6 +684,9 @@ function fromMeal(r) {
     source: String(i.source ?? '').slice(0, 60),
     sourceUrl: /^https?:\/\//.test(String(i.sourceUrl ?? '')) ? String(i.sourceUrl).slice(0, 400) : '',
     sourceType: SOURCE_TYPES.includes(i.sourceType) ? i.sourceType : '',
+    ...(looks?.count ? { photoCount: Math.min(99, Math.round(num(i.photoCount))) } : {}),
+    ...(looks?.spots ? { x: pct(i.x), y: pct(i.y) } : {}),
+    ...(keys.length ? { pic: keys.includes(i.pic) ? i.pic : '' } : {}),
   }))
   return { name: String(r.mealName ?? 'Meal').slice(0, 80), items }
 }
@@ -630,7 +713,7 @@ function fromLabel(r) {
  * Web lookup for search mode: a fast model writes up to 3 queries, Tavily runs them in parallel,
  * and the snippets come back as one text block. Any failure just means "no web results" (the estimate still works).
  */
-async function webLookup(ask, env, on = async () => {}) {
+async function webLookup(ask, env, on = async () => {}, rules = '', photoPart = []) {
   const sites = new Set()
   const urls = new Set()
   if (!env.TAVILY_API_KEY) { await on({ t: 'plan', queries: [] }); return { text: '', sites, urls } }
@@ -639,7 +722,7 @@ async function webLookup(ask, env, on = async () => {}) {
   let queries = []
   for (const model of modelList(env).reverse()) {
     const r = await callModel(model, {
-      contents: [{ parts: [{ text: `${RULES_PLAN}\n\n${ask}` }] }],
+      contents: [{ parts: [{ text: `${RULES_PLAN}${rules}\n\n${ask}` }, ...photoPart] }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: PLAN_SCHEMA, ...THINKING, ...SEED },
     }, keyFor(env), isClaude(env) ? 15_000 : 10_000)
     if (r.status !== 200) continue
@@ -680,7 +763,7 @@ function nutritionLines(raw) {
   const lines = raw.slice(0, 60_000).split(/\n|(?<=[.;|])\s+/).map((l) => l.replace(/\s+/g, ' ').trim())
   let out = ''
   for (const l of lines) {
-    if (l.length < 6 || l.length > 300 || !/\d/.test(l) || !NUTRITION_WORDS.test(l)) continue
+    if (l.length < 6 || l.length > 300 || !/[\d٠-٩]/.test(l) || !NUTRITION_WORDS.test(l)) continue
     if (out.length + l.length > 1_200) break
     out += ` | ${l}`
   }
@@ -749,7 +832,7 @@ function photoStream(payload, env, photo, headers) {
           await send({ t: 'check' })
           raw.label = await recheckLabel(raw.label, photo.image, photo.mimeType, env, deadline)
         }
-        return await send(fromPhoto(raw))
+        return await send(fromPhoto(raw, photo.looks))
       }
       await send({ t: 'error', error: limitMsg(env, lastStatus) })
     } catch {
@@ -761,12 +844,12 @@ function photoStream(payload, env, photo, headers) {
   return new Response(readable, { status: 200, headers })
 }
 
-function fromPhoto(r) {
+function fromPhoto(r, looks) {
   const kind = ['label', 'food', 'none'].includes(r.kind) ? r.kind : 'none'
   const note = String(r.note ?? '').slice(0, 200)
   if (kind === 'label' && r.label) return { t: 'done', kind, food: fromLabel(r.label) }
   if (kind === 'food') {
-    const meal = fromMeal(r)
+    const meal = fromMeal(r, looks)
     if (meal.items.length) return { t: 'done', kind, meal }
   }
   return { t: 'done', kind: 'none', note: note || 'No food or nutrition label found in this photo.' }
