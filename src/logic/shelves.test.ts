@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Food } from '../db/types'
 import { findFoods, foodsFor, shelves } from './shelves'
-import { buildItems, itemMacros, keepChoices, portionOf, toFood, type AiMealItem } from './meal'
+import { buildItems, itemMacros, keepChoices, plainMeal, plainName, portionOf, toFood, type AiMealItem } from './meal'
 import { scaleFood } from './macros'
 
 let at = 0
@@ -87,6 +87,21 @@ describe('portions and photos', () => {
   it('a cooked dish is saved as a dish and a product as a product, so its picture does not change', () => {
     const cat = (sourceType: AiMealItem['sourceType']) => toFood(buildItems({ name: 'm', items: [ai({ sourceType })] }, [])[0]).category
     expect([cat('restaurant'), cat('brand'), cat('label'), cat('database'), cat('estimate')]).toEqual(['restaurant', 'branded', 'branded', 'home', 'home'])
+  })
+
+  it('takes amounts out of names, so a changed count or a saved food never carries a wrong one', () => {
+    // As the real AI wrote them (23/12/2026).
+    expect(plainName('Fried eggs (3 large)')).toBe('Fried eggs')
+    expect(plainName('Baladi bread (1 loaf, about 20 cm)')).toBe('Baladi bread')
+    expect(plainName('Baladi bread (1/2 loaf, about 20 cm)')).toBe('Baladi bread')
+    expect(plainName('White rice (about 250 g)')).toBe('White rice')
+    expect(plainName('Baladi bread, 1 loaf (90 g)')).toBe('Baladi bread (90 g)')
+    expect(plainName('Koshary, 1 medium box')).toBe('Koshary')
+    expect(plainName('3 boiled eggs', 3)).toBe('Boiled eggs')
+    for (const keep of ["McDonald's Big Mac (Egypt)", 'Milk (3% fat)', 'Minced beef (93/7 lean)', 'Almarai Protein Milk (400 ml)', 'Pizza (4 cheese)', 'Fried eggs (large)', 'Salad (lettuce, tomato, cucumber)', 'Grilled chicken breast, homemade', 'Koshary medium box (علبة وسط)', '7 Up']) expect(plainName(keep, 1)).toBe(keep)
+    expect(buildItems({ name: 'm', items: [ai({ name: 'Fried eggs (3 large)', eatenGrams: 138, gramsPerServing: 46 })] }, [])[0]).toMatchObject({ name: 'Fried eggs', amount: 3 })
+    expect(plainMeal('3 fried eggs and baladi bread')).toBe('Fried eggs and baladi bread')
+    expect(plainMeal('Koshary with 2 eggs, 1 Pepsi and 7 Up')).toBe('Koshary with eggs, 1 Pepsi and 7 Up')
   })
 
   it('keeps the picture you chose when the food is saved', () => {

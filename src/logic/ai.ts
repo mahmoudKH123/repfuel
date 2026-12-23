@@ -77,15 +77,16 @@ async function send(body: string, pass: string): Promise<Response> {
   })
   // A blocked host doesn't fail, it hangs (45 s+ seen), so check the remembered one answers before sending.
   let url = chosen ? await ping(chosen).catch(() => null) : null
-  url ??= await pickServer(chosen ?? undefined)
+  // Too slow once is not blocked: ask them all again, this one too. (Here it is often the only one that isn't blocked.)
+  url ??= await pickServer()
   try {
     return await go(url)
   } catch (e) {
     if (e instanceof DOMException && e.name === 'TimeoutError') throw new Error('AI took too long. Try again, or add it by hand.')
-    // Can't connect: maybe this host got blocked. Try another one that answers.
+    // Can't connect: maybe this host got blocked. Try another one that answers, or this one again when no other does.
     const failed = url
     chosen = null
-    url = await pickServer(AI_URLS.length > 1 ? failed : undefined)
+    url = await pickServer(failed).catch(() => pickServer())
     try {
       return await go(url)
     } catch (e2) {

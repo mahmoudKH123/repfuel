@@ -130,6 +130,25 @@ function inPhoto(i: AiMealItem, pieces: number): Pick<MealItem, 'ask' | 'spot' |
   }
 }
 
+const COUNT = String.raw`(?:\d+(?:\.\d+)?|1\/[234]|3\/4|[½¼¾])`
+const PIECES = String.raw`(?:${COUNT}|half|one|two|three)\s+(?:an?\s+)?(?:large|medium|small|whole|loaf|loaves|pieces?|pcs|eggs?|slices?|cups?|plates?|bowls?|sandwich(?:es)?|servings?|portions?|cans?|box(?:es)?|glass(?:es)?|scoops?|spoons?|tbsp|tsp|bars?|packs?|dates?)\b`
+/** "(3 large)", "(about 250 g)" or ", 1 loaf" at the end of a name. */
+const AMOUNT_IN_NAME = new RegExp(String.raw`\s*\((?:(?:about|approx\.?|around|~|≈)\s*\d|${PIECES})[^()]*\)|\s*,\s*${PIECES}[^,()]*?(?=\s*(?:$|\())`, 'gi')
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * A food's name without the amount the AI sometimes writes in it: "Fried eggs (3 large)" is wrong as soon as the count
+ * changes, and would be saved like that. What says which food it is stays: "(Egypt)", "(3% fat)", "(400 ml)".
+ */
+export function plainName(name: string, count = 0): string {
+  const s = name.replace(AMOUNT_IN_NAME, '').replace(new RegExp(`^(${COUNT})\\s+`), (all, n) => (Number(n) === count ? '' : all)).trim()
+  return s ? capital(s) : name
+}
+
+/** A meal's name without counts, for when an amount is no longer the one in it: "3 fried eggs and bread" -> "Fried eggs and bread". */
+export const plainMeal = (name: string): string =>
+  capital(name.replace(new RegExp(String.raw`(^|,\s*|[+&]\s*|\b(?:and|with)\s+)${COUNT}\s+(?=[a-z])`, 'g'), '$1'))
+
 /** Turns the AI reply into item rows. Matched items use the saved food's own numbers. */
 export function buildItems(meal: AiMeal, foods: Food[]): MealItem[] {
   const byId = new Map(foods.filter((f) => f.id && !f.archived).map((f) => [f.id!, f]))
@@ -156,7 +175,7 @@ export function buildItems(meal: AiMeal, foods: Food[]): MealItem[] {
     const base = { kcal: i.kcal, protein: i.protein, carbs: i.carbs, fat: i.fat }
     const source = i.source?.trim() || undefined
     // Found online = real numbers, not an estimate.
-    const common = { key: `${n}-ai`, name: i.name, base, servingLabel: i.servingLabel || '1 serving', liquid: i.liquid, on: true, save: true, estimate: !source, confidence: i.confidence, note: i.note, source, sourceUrl: i.sourceUrl || undefined, sourceType: i.sourceType || undefined }
+    const common = { key: `${n}-ai`, name: plainName(i.name, i.gramsPerServing && i.gramsPerServing > 0 ? Math.round((i.eatenGrams / i.gramsPerServing) * 4) / 4 : 0), base, servingLabel: i.servingLabel || '1 serving', liquid: i.liquid, on: true, save: true, estimate: !source, confidence: i.confidence, note: i.note, source, sourceUrl: i.sourceUrl || undefined, sourceType: i.sourceType || undefined }
     // No weight: the numbers are taken as one serving.
     if (!(i.eatenGrams > 0)) return { ...common, ...inPhoto(i, 0), baseAmount: 1, baseUnit: 'serving' as Unit, unit: 'serving' as AmountUnit, amount: 1 }
     const w: 'g' | 'ml' = i.liquid ? 'ml' : 'g'

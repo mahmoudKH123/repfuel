@@ -4,7 +4,7 @@ import type { Food } from '../db/types'
 import { undoable } from '../db/undo'
 import { askPhoto, askSearch, photoToBase64, type AiFood, type SearchCtx, type SearchEvent } from '../logic/ai'
 import { PICS, picFor, scanFoods } from '../logic/foodArt'
-import { buildItems, keepChoices, cycleUnit, foodsContext, itemInfo, itemMacros, kindOf, mealTotals, toFood, type AiMeal, type MealItem } from '../logic/meal'
+import { buildItems, keepChoices, cycleUnit, foodsContext, itemInfo, itemMacros, kindOf, mealTotals, toFood, plainMeal, type AiMeal, type MealItem } from '../logic/meal'
 import { foodsFor } from '../logic/shelves'
 import { availableUnits, convert, fmtQty, servingNoun, toStored, unitName, type AmountUnit } from '../logic/units'
 import { FoodPic, PicSheet, picUrl, shownPic, type Look } from '../ui/FoodPic'
@@ -122,7 +122,7 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
     }
     const first = list.find((i) => i.ask) ?? list[0]
     return (m: Meal): Meal => ({
-      ...m, phase: 'done', name: res.name || first.name, items: list, ctx: extra.ctx, cur: first.key, rev: m.rev + 1, note: extra.note ?? '', warn: !!extra.note,
+      ...m, phase: 'done', name: (extra.fixed ? plainMeal(res.name) : res.name) || first.name, items: list, ctx: extra.ctx, cur: first.key, rev: m.rev + 1, note: extra.note ?? '', warn: !!extra.note,
       // Only amounts the AI had to judge from the photo: not a saved food, a weight you wrote, or pieces you counted.
       guess: extra.guessed ? Object.fromEntries(list.filter((i, n) => !i.food && !res.items[n].statedWeight && !res.items[n].photoCount).map((i) => [i.key, { amount: i.amount, unit: i.unit }])) : undefined,
     })
@@ -204,7 +204,7 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
     set(await show(res.meal, { ctx: res.ctx ?? meal.ctx, guessed: false, fixed: true, note: img && !res.photoUsed ? 'The AI could not use that photo, only your words' : undefined }))
   }
 
-  const change = (key: string, patch: Partial<MealItem>) => set((m) => ({ ...m, items: m.items.map((i) => (i.key === key ? { ...i, ...patch } : i)), note: '', warn: false }))
+  const change = (key: string, patch: Partial<MealItem>) => set((m) => ({ ...m, items: m.items.map((i) => (i.key === key ? { ...i, ...patch } : i)), ...(patch.amount === undefined ? {} : { name: plainMeal(m.name) }), note: '', warn: false }))
   const left = target - eaten - sum.kcal
   const asking = on.find((i) => i.ask)
   const empty = on.some((i) => !(i.amount > 0))
