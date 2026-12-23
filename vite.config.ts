@@ -30,7 +30,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,webp,svg,ico,webmanifest}'],
         navigateFallback: 'index.html',
         // Rest-over push notifications (public/push-sw.js).
         importScripts: ['push-sw.js'],

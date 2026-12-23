@@ -23,6 +23,10 @@ export interface Food extends Macros {
   estimate: boolean
   needsReview?: boolean
   note?: string
+  /** The picture you picked: a ready one (logic/foodArt.ts) or 'pack' for the plain pack. Unset = found from the name. */
+  pic?: string
+  /** Your own photo of it (240 px square, data URL). Wins over any ready picture. */
+  photo?: string
   archived?: 0 | 1
   createdAt: number
   updatedAt: number

@@ -329,7 +329,6 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
 /* Type */
 h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 24px 0 10px; }
-.muted { color: var(--text2); font-size: 14px; }
 .warn { color: var(--fat); font-size: 14px; }
 strong { font-weight: 600; }
 
@@ -388,12 +387,6 @@ legend { font-size: 13px; color: var(--text2); padding: 0; float: left; margin-t
 .dayview.next { animation: slideL 0.32s var(--ease) both; }
 .dayview.prev { animation: slideR 0.32s var(--ease) both; }
 .dayview.next .td-row, .dayview.prev .td-row { animation: none; }
-
-.kring { display: block; transform: rotate(-90deg); }
-.kring circle { fill: none; }
-.kring-track { stroke: var(--track); }
-.kring-arc { stroke: var(--kcal); stroke-linecap: round; }
-.kring-arc.over { stroke: var(--fat); }
 .over { color: var(--fat); }
 
 /* Week page: built like Today. The hero is the week's word, the Fuel Bar (the week's calories, training days as
@@ -690,8 +683,6 @@ html.scrolling .td-addrow:active .td-plus { transform: none; }
 
 /* Week */
 
-
-
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes pop { from { opacity: 0; transform: scale(0.6); } }
@@ -731,164 +722,24 @@ button:disabled { opacity: 0.4; }
 .add-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; max-width: 640px; margin: 0 auto; padding: 12px 16px calc(env(safe-area-inset-bottom) + 14px); animation: rise 0.35s var(--ease) 0.1s both; }
 .add-dock .add-go { margin-top: 0; }
 body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
-.add-back { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--solid); color: var(--text); }
-
-.add-box {
-  display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px;
-  background: var(--card2); border-radius: 999px;
-  transition: box-shadow 0.2s; animation: rise 0.35s var(--ease) both;
-}
-.add-box:focus-within { box-shadow: 0 0 0 2px var(--kcal); }
-.add-box-icon { flex: none; color: var(--text2); }
-.add-box input { flex: 1; min-width: 0; background: none; padding: 12px 4px; font-size: 17px; box-shadow: none !important; }
-.add-box input::-webkit-search-cancel-button { display: none; }
-.add-tool { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: none; }
-.add-tool.cam { color: var(--protein); }
-.add-tool.pen { color: var(--carbs); }
-.add-tool.ai { color: var(--kcal); }
-.add-error { margin: 10px 4px 0; }
 
 /* Section labels: Today's "Logged" heading. */
-.add-h.td-loghead { margin: 30px 0 12px; }
-.add-h > span { font-size: 14px; font-weight: 500; color: var(--text2); font-variant-numeric: tabular-nums; }
-.add-chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 4px; scrollbar-width: none; }
-.add-chips::-webkit-scrollbar { display: none; }
-.add-chip {
-  flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px 9px 10px;
-  background: var(--solid); border-radius: 999px; font-size: 14px; font-weight: 600;
-  animation: pop 0.3s var(--ease) both;
-}
-.add-chip i { width: 14px; height: 14px; border-radius: 50%; background: linear-gradient(135deg, var(--protein) var(--s1), var(--carbs) var(--s2), var(--fat) var(--s3)); opacity: 0.85; }
-.add-cats { margin-bottom: 12px; }
-.add-cats button { flex: none; padding: 7px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--solid); }
-.add-cats button[aria-pressed='true'] { background: var(--brand); color: #fff; }
-.add-cats .add-cat-review:not([aria-pressed='true']) { color: var(--fat); }
-.add-edit-saved { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600; color: var(--text2); text-align: left; }
 .add-form { padding: 4px 0 24px; }
 
 /* Add page: no boxes. Each section sits on the page background with a hairline above it, like Today's macros and water. */
 .addpage .card { background: none; box-shadow: none; border-radius: 0; padding: 18px 0; margin: 0; border-top: 0.5px solid var(--line); }
-.addpage .add-fix { padding: 18px 0; margin: 0; }
-/* The macros block already ends with a hairline. */
-.addpage .add-macros + .card { border-top: 0; }
 
-/* Food list: one grouped surface with hairlines, like Today's log */
-.add-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
-.add-card { position: relative; animation: rise 0.35s var(--ease) both; }
-.add-card + .add-card::before { content: ''; position: absolute; top: 0; left: 18px; right: 0; height: 0.5px; background: var(--line); z-index: 1; }
-.add-card > button {
-  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; min-height: 64px;
-  padding: 11px 16px 11px 14px; background: none; border-radius: 0; box-shadow: none; color: var(--text);
-}
-.add-card > button:active { background: color-mix(in srgb, var(--text) 6%, transparent); transform: none; opacity: 1; }
-/* Saved food row: Today's log row (stripe, name, serving, kcal) with the plate circle on the right. */
-.add-card > .add-open { min-height: 62px; padding: 10px 52px 10px 2px; transition: background-color 0.3s ease; }
-.add-card.picked > .add-open { background: color-mix(in srgb, var(--kcal) 8%, transparent); }
-.add-card > .add-pick { position: absolute; right: -8px; top: 0; bottom: 0; z-index: 2; width: 48px; min-height: 0; padding: 0; display: grid; place-items: center; background: none; box-shadow: none; border-radius: 0; color: inherit; }
-.add-card > .add-pick[aria-pressed] { background: none; color: inherit; }
-.add-card > .add-pick:active { transform: none; opacity: 1; background: none; }
-.add-card > .add-pick:active svg { transform: scale(0.86); }
-.add-pick svg { transition: transform 0.25s var(--ease); overflow: visible; }
-.add-pick-ring { fill: none; stroke: var(--track); stroke-width: 2; }
-.add-pick-fill { fill: var(--kcal); transform-origin: 13px 13px; transform: scale(0); transition: transform 0.35s cubic-bezier(0.34, 1.5, 0.6, 1); }
-.add-pick-tick { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 18; stroke-dashoffset: 18; transition: stroke-dashoffset 0.25s var(--ease); }
-.add-card.picked .add-pick-fill { transform: scale(1); }
-.add-card.picked .add-pick-tick { stroke-dashoffset: 0; transition-delay: 0.15s; }
 /* On the food list the app's tab bar is up: leave room for it. */
 .addpage.tabbed { padding-bottom: calc(env(safe-area-inset-bottom) + 110px); }
-.addpage.plated { padding-bottom: calc(env(safe-area-inset-bottom) + 140px); }
 
 /* The plate: a floating card at the bottom while foods are picked. */
-.plate-dock { padding-top: 0; animation: plateIn 0.45s cubic-bezier(0.34, 1.3, 0.6, 1) both; }
-.plate-dock.leaving { animation: plateOut 0.3s var(--ease) both; }
 .plate { padding: 10px 10px 12px; border-radius: 24px; background: var(--solid); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.16), 0 0 0 0.5px var(--line); }
-.plate-bar { display: flex; align-items: center; gap: 10px; }
-.plate-sum { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px 6px; background: none; box-shadow: none; text-align: left; color: var(--text); }
-.plate-sum:active { transform: none; opacity: 0.7; }
-.plate-count { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--kcal) 16%, transparent); color: var(--kcal); font-size: 18px; font-weight: 800; }
-.plate-count .odo { line-height: 1.25; }
-.plate-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.plate-text b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.plate-text small { font-size: 12px; font-weight: 600; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plate-chev { flex: none; color: var(--text2); transition: transform 0.35s var(--ease); }
-.plate-sum[aria-expanded='true'] .plate-chev { transform: rotate(180deg); }
-.plate-go { flex: none; min-width: 104px; padding: 14px 18px; border-radius: 16px; font-size: 16px; font-weight: 700; box-shadow: 0 6px 18px color-mix(in srgb, var(--kcal) 30%, transparent); transition: min-width 0.3s var(--ease); }
-.plate-go span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; animation: fadeIn 0.25s var(--ease) both; }
-.plate-ok svg { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw 0.35s 0.05s var(--ease) forwards; }
-.plate-dock.adding .plate-go { opacity: 0.7; }
-.plate-fuel { position: relative; height: 5px; margin: 10px 6px 0; border-radius: 3px; background: var(--track); overflow: hidden; }
-.plate-fuel span { position: absolute; top: 0; bottom: 0; border-radius: 3px; transition: left 0.6s var(--ease), width 0.6s var(--ease) 0.4s; }
-.plate-fuel-now { left: 0; background: color-mix(in srgb, var(--text) 30%, transparent); }
-.plate-fuel-add { background: var(--kcal); }
-.plate-fuel.over .plate-fuel-add { background: var(--fat); }
-/* Once added, the green part sweeps into the grey: it's now eaten. */
-.plate-dock.added .plate-fuel-add, .plate-dock.leaving .plate-fuel-add { background: color-mix(in srgb, var(--text) 30%, transparent); transition: background-color 0.5s ease; }
-/* Review list opens upward above the bar (grid 0fr -> 1fr animates the height). */
-.plate-list { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.4s var(--ease); }
-.plate-list > div { min-height: 0; overflow: hidden; }
-.plate-list.open { grid-template-rows: 1fr; }
-.plate-list ul { list-style: none; margin: 0; padding: 4px 4px 0; max-height: 42vh; overflow-y: auto; }
-.plate-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px 11px; border-bottom: 0.5px solid var(--line); }
-/* Each item's macros: a P/C/F ribbon (calorie share) over three rolling gram counts. */
-.plate-macros { flex-basis: 100%; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; column-gap: 16px; row-gap: 6px; margin-top: -1px; }
-.plate-ribbon { grid-column: 1 / -1; display: flex; gap: 2px; height: 4px; width: min(100%, 230px); transform-origin: left; animation: grow 0.6s var(--ease) 0.1s both; }
-.plate-ribbon i { display: block; min-width: 0; border-radius: 2px; transition: flex-grow 0.5s var(--ease); }
-.plate-m { display: inline-flex; align-items: baseline; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text2); white-space: nowrap; }
-.plate-m::before { content: ''; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
-.plate-m b { display: inline-flex; color: var(--c); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.plate-list.open li { animation: rise 0.35s var(--ease) both; }
-.plate-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.plate-name strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plate-name small { font-size: 12px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
-.plate-step { display: inline-flex; border-radius: 999px; background: var(--card2); }
-.plate-step button { width: 36px; height: 32px; padding: 0; background: none; box-shadow: none; font-size: 18px; font-weight: 600; color: var(--text); }
-.plate-x { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: none; box-shadow: none; color: var(--text2); }
-.plate button.plate-clear { display: block; margin: 2px auto 6px; font-size: 14px; font-weight: 600; color: var(--fat); }
-.plate-fly { position: fixed; z-index: 50; width: 18px; height: 18px; pointer-events: none; }
-.plate-fly span { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--kcal); box-shadow: 0 2px 8px color-mix(in srgb, var(--kcal) 45%, transparent); }
-@keyframes plateIn { from { opacity: 0; transform: translateY(70%) scale(0.96); } }
-@keyframes plateOut { to { opacity: 0; transform: translateY(60%) scale(0.97); } }
-@media (prefers-reduced-motion: reduce) { .plate-dock, .plate-dock.leaving { animation: none; } .plate-fuel span, .plate-list { transition: none; } }
-.add-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.add-card-text strong { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.add-card-text small { font-size: 12px; color: var(--text2); font-weight: 500; }
-.add-ribbon {
-  display: block; height: 3px; width: 60%; border-radius: 2px; margin-top: 4px;
-  background: linear-gradient(90deg, var(--protein) var(--s1), var(--carbs) var(--s2), var(--fat) var(--s3));
-  opacity: 0.8; transform-origin: left; animation: grow 0.7s var(--ease) 0.15s both;
-}
-.add-kcal { flex: none; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
-.add-kcal small { font-size: 11px; font-weight: 600; color: var(--text2); }
-.add-ai > button { background: none; padding-left: 2px; }
-.add-ai.solo > button { padding: 18px 14px; }
-.add-ai-dot { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--kcal); }
-
-.add-ai-dot.big { width: 56px; height: 56px; animation: pop 0.35s var(--ease) both; }
-.add-describe { animation: fadeIn 0.3s var(--ease) both; }
-.add-describe-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; margin: 8px 0 16px; }
-.add-describe-head h2 { margin: 6px 0 0; font-size: 22px; font-weight: 700; }
-.add-describe-head p { margin: 0; }
-.add-describe textarea { background: var(--card); box-shadow: var(--shadow); font-size: 17px; padding: 14px 16px; border-radius: 16px; }
-.add-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
-.add-examples button { padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--card); color: var(--text2); box-shadow: var(--shadow); animation: pop 0.3s var(--ease) both; }
 /* Working screen (reading a label, estimating): photo + progress sit in the middle of the space under the header. */
-.add-busy { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding-bottom: 6vh;
-  min-height: calc(100dvh - var(--top) - 10px - 54px - env(safe-area-inset-bottom) - 28px); animation: fadeIn 0.3s var(--ease) both; }
-.add-photo { width: 70%; max-height: 46dvh; object-fit: cover; border-radius: 18px; box-shadow: var(--shadow); }
 .add-progress { width: 60%; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .add-progress span { display: block; height: 100%; width: 40%; border-radius: 3px; background: linear-gradient(90deg, var(--protein), var(--carbs), var(--fat)); animation: slide 1.1s ease-in-out infinite; }
-.add-busy p { margin: 0; font-weight: 600; color: var(--text2); }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 /* Photo analysis: the photo with a soft scan, real steps that tick off, and found items as chips. */
-.add-scan { gap: 22px; }
-.add-shot { position: relative; width: 62%; max-width: 300px; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
-.add-shot .add-photo { display: block; width: 100%; max-height: 36dvh; border-radius: 0; box-shadow: none; }
-.add-sweep { position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--brand) 30%, transparent) 48%, color-mix(in srgb, #fff 55%, transparent) 50%, transparent 52%, transparent 100%);
-  background-size: 100% 220%; animation: scanY 2.2s ease-in-out infinite alternate; transition: opacity 0.4s; }
-.add-shot.done .add-sweep { opacity: 0; }
-@keyframes scanY { from { background-position: 0 100%; } to { background-position: 0 0; } }
 .add-steps { list-style: none; margin: 0; padding: 0; width: min(300px, 82%); display: grid; gap: 12px; }
 .add-steps li { display: flex; align-items: flex-start; gap: 11px; font-size: 15px; line-height: 20px; color: var(--text2); transition: opacity 0.3s; }
 .add-steps li.todo { opacity: 0.38; }
@@ -899,85 +750,15 @@ body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; poin
 .add-steps li.did .add-step-dot svg path { stroke-dasharray: 24; animation: draw 0.3s var(--ease) both; }
 .add-step-text { animation: fadeIn 0.3s var(--ease) both; overflow-wrap: anywhere; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.add-retry { margin: -8px 0 0; font-size: 13px; font-weight: 500 !important; }
-.add-found { list-style: none; margin: 0; padding: 0 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.add-found li { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 13px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow);
-  font-size: 14px; font-weight: 600; color: var(--text); animation: pop 0.35s var(--ease) both; }
-.add-found b { font-size: 13px; font-weight: 700; color: var(--brand); animation: fadeIn 0.3s var(--ease) both; }
-.add-nofood { gap: 10px; }
-.add-nofood .add-photo { width: 46%; max-height: 28dvh; margin-bottom: 10px; filter: saturate(0.6); }
-.add-nofood h2 { margin: 0; font-size: 20px; }
-.add-nofood p { max-width: 280px; text-align: center; font-weight: 500; }
-.add-nofood-go { display: grid; gap: 4px; width: min(300px, 82%); margin-top: 12px; }
-.add-nofood-go .primary { padding: 14px; border-radius: 14px; }
-
-.add-detail { animation: fadeIn 0.3s var(--ease) both; }
-.add-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 4px; }
-.add-ring { position: relative; animation: pop 0.4s var(--ease) both; }
-.add-ring-eaten { stroke: color-mix(in srgb, var(--text2) 45%, transparent); stroke-linecap: round; }
-.add-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.add-ring-center strong { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; line-height: 1; }
-.add-ring-center strong.over { color: var(--fat); }
-.add-ring-center span { font-size: 13px; font-weight: 600; color: var(--text2); margin-top: 2px; }
-.add-ring-center small { font-size: 11px; font-weight: 600; color: var(--text2); opacity: 0.8; margin-top: 6px; font-variant-numeric: tabular-nums; }
-h2.add-name { font-size: 20px; font-weight: 700; margin: 14px 0 2px; }
-input.add-name { margin-top: 14px; text-align: center; font-size: 18px; font-weight: 600; background: var(--card); }
-.add-per { margin: 6px 0 0; min-height: 4px; }
-.add-note { margin: 6px 8px 0; font-size: 13px; }
-
-.add-macros { display: flex; flex-direction: column; gap: 12px; margin: 22px 0 18px; padding: 16px 2px; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); animation: rise 0.4s var(--ease) both; }
-.add-mline { display: grid; grid-template-columns: 84px 1fr 54px; align-items: center; gap: 10px; font-size: 14px; }
-.add-mline-label { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--text2); }
-.add-mline-label i { width: 8px; height: 8px; border-radius: 50%; }
-.add-mline-track { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
-.add-mline-track span { display: block; height: 100%; border-radius: 4px; opacity: 0.9; }
-.add-mline b { text-align: right; font-variant-numeric: tabular-nums; }
-
-.add-amount { padding: 14px 16px 16px; }
-.add-amount-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
-.add-amount-head span { font-weight: 700; font-size: 16px; }
-.add-amount-head small { color: var(--text2); font-weight: 600; font-size: 13px; }
-.add-stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 10px; align-items: center; }
-.add-stepper button { height: 56px; padding: 0; border-radius: 16px; font-size: 28px; font-weight: 500; background: color-mix(in srgb, var(--kcal) 14%, var(--card2)); color: var(--kcal); }
-.add-stepper input { text-align: center; font-size: 30px; font-weight: 700; padding: 8px; height: 56px; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
-.add-qchips { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.add-qchips button { flex: 1; min-width: 56px; padding: 9px 6px; border-radius: 12px; font-size: 14px; font-weight: 600; }
 
 /* Meal breakdown: one row per item, tick / amount / save */
-.meal-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
-.meal-row { position: relative; padding: 12px 2px; animation: rise 0.35s var(--ease) both; transition: opacity 0.2s; }
-.meal-row + .meal-row::before { content: ''; position: absolute; top: 0; left: 40px; right: 0; height: 0.5px; background: var(--line); }
-.meal-row.off { opacity: 0.55; }
-.meal-top { display: flex; align-items: center; gap: 12px; }
-.meal-tick { flex: none; width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--kcal); transition: background 0.2s, box-shadow 0.2s; }
-.meal-tick[aria-checked='false'] { background: none; color: transparent; box-shadow: inset 0 0 0 2px var(--text2); }
-.meal-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.meal-text strong, .meal-text input { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meal-text input { background: none; padding: 0; border-radius: 0; box-shadow: none !important; color: var(--text); }
-.meal-text small { font-size: 12px; color: var(--text2); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meal-text small .tag { margin: 0 6px 0 0; }
 .tag.mine { color: var(--kcal); }
-.meal-amount { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 8px; align-items: center; margin-top: 10px; }
-.meal-amount > button { height: 40px; padding: 0; border-radius: 12px; font-size: 22px; font-weight: 500; background: color-mix(in srgb, var(--kcal) 14%, var(--card2)); color: var(--kcal); }
-.meal-qty { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px 0 12px; border-radius: 12px; background: var(--card2); }
-.meal-qty input { flex: 1; min-width: 0; width: 100%; background: none; padding: 0; box-shadow: none !important; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
-.meal-unit { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text2); background: var(--card); }
-button.meal-unit { color: var(--kcal); }
-.meal-equiv { grid-column: 1 / 3; font-size: 12px; font-weight: 500; color: var(--text2); padding-left: 4px; min-height: 1em; }
-.meal-save { grid-column: 3; justify-self: end; gap: 7px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--text2); }
 
 /* Photo guesses: a calm note plus Smaller / As guessed / Bigger */
-.add-guess { margin: 0 0 12px; padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.4; color: var(--text2); background: var(--card2); }
 .add-size { display: flex; gap: 6px; margin-top: 10px; }
-.meal-amount .add-size { grid-column: 1 / -1; order: 1; margin-top: 2px; }
 .add-size button { flex: 1; padding: 7px 4px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--card2); color: var(--text2); }
 .add-size button[aria-pressed='true'] { background: color-mix(in srgb, var(--kcal) 18%, var(--card)); color: var(--kcal); }
-
-.add-edit { padding: 6px 16px 10px; }
-.add-edit-toggle { width: 100%; display: flex; justify-content: space-between; background: none; padding: 10px 0; font-weight: 600; font-size: 15px; }
-.add-edit-grid { margin-bottom: 4px; }
 .add-go { width: 100%; padding: 16px; font-size: 17px; border-radius: 16px; margin-top: 6px; box-shadow: 0 6px 18px color-mix(in srgb, var(--kcal) 30%, transparent); }
-
 
 .add-done { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fadeIn 0.2s ease both; }
 .add-done.out { pointer-events: none; animation: fadeOut 0.25s ease both; }
@@ -1000,21 +781,7 @@ button.meal-unit { color: var(--kcal); }
 }
 .unit-seg button:active { transform: none; }
 .unit-seg button[aria-checked='true'] { color: var(--text); }
-.add-qty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 56px; border-radius: 12px; background: var(--card2); animation: qtyIn 0.35s var(--ease) both; }
-.add-stepper .add-qty input { height: auto; padding: 0; background: none; box-shadow: none !important; font-size: 26px; line-height: 1.1; }
-.add-qty span { font-size: 11px; font-weight: 600; color: var(--text2); margin-top: -1px; }
-.add-equiv { margin: 8px 0 0; text-align: center; font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
-.add-qchips button { animation: pop 0.3s var(--ease) both; }
 @keyframes qtyIn { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
-/* Manual add: optional serving weight (lets g / ml / L work for "1 serving" foods) */
-.add-weight { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 14px; font-weight: 600; }
-.add-weight > span:first-child { flex: 1; }
-.add-weight em { font-style: normal; font-weight: 500; color: var(--text2); font-size: 12px; margin-left: 4px; }
-.add-weight input { width: 76px; height: 40px; padding: 0 10px; text-align: center; }
-.add-weight b { width: 30px; color: var(--text2); }
-.add-weight-units { display: flex; padding: 3px; border-radius: 10px; background: var(--card2); }
-.add-weight-units button { background: none; padding: 6px 9px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--text2); }
-.add-weight-units button[aria-pressed='true'] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 
 /* Train page: cycle strip, progress hero, exercise cards with overload ticks, day-complete burst */
 .tr-edit.on { background: var(--accent); color: #fff; }
@@ -1109,7 +876,6 @@ button.meal-unit { color: var(--kcal); }
 .tr-add { width: 100%; margin-top: 10px; padding: 15px 16px; border-radius: 16px; background: var(--solid); color: var(--accent); font-weight: 600; text-align: left; }
 .tr-add-card { padding-top: 6px; }
 
-
 /* Day complete */
 .tr-done {
   position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px;
@@ -1173,7 +939,6 @@ button.meal-unit { color: var(--kcal); }
 .tr-ex.lvl.down::after { background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--protein) 26%, transparent) 50%, transparent 70%); animation-name: sweepBack; }
 .tr-lvl-badge.down { background: var(--protein); }
 
-
 @keyframes rollDown { from { opacity: 0; transform: translateY(-70%); } }
 @keyframes sweepBack { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
 
@@ -1218,8 +983,6 @@ button.meal-unit { color: var(--kcal); }
 @keyframes flipIn { from { opacity: 0; transform: rotateY(-80deg) scale(0.9); } }
 
 .tr-toast.up { bottom: calc(env(safe-area-inset-bottom) + 172px + var(--lift)); }
-
-
 
 /* Set by set: one dot per set */
 .tr-sets { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0 46px; }
@@ -1570,7 +1333,6 @@ button.meal-unit { color: var(--kcal); }
 .st-step button { width: 32px; height: 32px; padding: 0; border-radius: 9px; font-size: 18px; color: var(--dc); background: var(--card); }
 .st-step b { min-width: 30px; text-align: center; font-size: 17px; font-variant-numeric: tabular-nums; animation: qtyIn 0.25s var(--ease) both; }
 
-
 /* AI */
 .st-status { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 16px; font-weight: 600; font-size: 14px; background: var(--card); box-shadow: var(--shadow); margin-bottom: 12px; }
 .st-status span { flex: none; width: 10px; height: 10px; border-radius: 50%; }
@@ -1697,26 +1459,9 @@ button.meal-unit { color: var(--kcal); }
 
 /* Rows only light up on a real press: the highlight waits a moment, and is dropped as soon as the finger starts to scroll
    (main.tsx sets .scrolling), so a scroll that starts on a row or button doesn't flash it (like iOS). */
-.wk-row:active, .add-card > button:active, .st-row-btn:active { transition: background-color 0s linear 0.09s; }
-:root.scrolling .wk-row:active, :root.scrolling .add-card > button:active, :root.scrolling .st-row-btn:active { background: transparent; transition: none; }
+.wk-row:active, .st-row-btn:active { transition: background-color 0s linear 0.09s; }
+:root.scrolling .wk-row:active, :root.scrolling .st-row-btn:active { background: transparent; transition: none; }
 :root.scrolling button:active { transform: none; opacity: 1; }
-
-/* Fix box: correct an AI result in place */
-.add-fix { padding: 12px 14px 14px; margin-top: 14px; }
-.add-fix-label { display: block; font-size: 13px; font-weight: 600; color: var(--text2); margin: 0 2px 8px; }
-.add-fix-row { display: flex; gap: 8px; }
-.add-fix-row input { flex: 1; min-width: 0; padding: 10px 12px; }
-.add-fix-go { flex: none; background: var(--brand); color: #fff; font-weight: 600; }
-.add-fix-go:disabled { opacity: 0.4; }
-.add-fix .add-progress { width: 100%; margin-top: 10px; }
-.add-fix .warn { margin: 8px 2px 0; font-size: 13px; }
-.add-fix.busy .add-fix-row input { opacity: 0.6; }
-.add-fix-cam { flex: none; padding: 0 12px; display: grid; place-items: center; color: var(--text2); }
-.add-fix-cam:disabled { opacity: 0.4; }
-.add-fix-photo { display: flex; align-items: center; gap: 10px; margin: 0 2px 10px; font-size: 13px; color: var(--text2); }
-.add-fix-photo img { width: 44px; height: 44px; object-fit: cover; border-radius: 10px; }
-.add-fix-photo span { flex: 1; }
-.add-fix-photo button { padding: 4px 10px; font-size: 18px; line-height: 1; background: none; color: var(--text2); }
 
 /* Settings > Training: workout options */
 .st-toggle.st-toggle-first { margin-top: 6px; }
@@ -1786,7 +1531,6 @@ button.sp-val:active { transform: none; opacity: 0.7; }
 .sp-mid .sp-val { font-size: 24px; }
 .sp-mid .sp-val small { font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .sp-n { animation: none; } }
-
 
 /* Heavier goal: one slim line under a hairline */
 .tr-now .tr-ol { margin: 16px 0 0; padding-top: 14px; border-top: 0.5px solid var(--line); display: flex; align-items: center; gap: 10px; }
@@ -2076,21 +1820,12 @@ body:has(.gd) .ud-pill { bottom: calc(max(12px, calc(env(safe-area-inset-bottom)
 body:has(.addpage) .ud-pill, body:has(.st-panel) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 18px + var(--lift)); }
 body:has(.addpage.tabbed) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 84px + var(--lift)); }
 body:has(.add-dock) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 96px + var(--lift)); }
-body:has(.plate-dock) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 118px + var(--lift)); }
 body:has(.ud-pill) .tr-toast { bottom: calc(env(safe-area-inset-bottom) + 146px + var(--lift)); }
 @media (prefers-reduced-motion: reduce) {
   .ud-pill, .ud-done { animation: none; }
   .ud-left { animation: none; }
   .ud-icon { transition: none; }
 }
-
-/* Typed search: what you typed, then the same live steps as the photo screen. */
-.add-query { max-width: min(320px, 86%); margin: 0 !important; padding: 12px 16px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow);
-  font-size: 16px; font-weight: 600 !important; color: var(--text) !important; text-align: center; overflow-wrap: anywhere; }
-
-/* Fix box: what the AI is doing right now, one line. */
-.add-fix-live { display: flex; align-items: center; gap: 9px; margin: 10px 2px 0; font-size: 13px; font-weight: 600; color: var(--text2); }
-.add-fix-live .add-step-dot { width: 14px; height: 14px; border-width: 2px; border-color: var(--brand); border-right-color: transparent; animation: spin 0.8s linear infinite; }
 
 /* Source line: where the numbers came from. Type icon + label + site (links to the page), what was used underneath. */
 .src { display: flex; flex-direction: column; gap: 2px; margin: 8px 8px 0; min-width: 0; }
@@ -2112,18 +1847,6 @@ a.src-head { color: var(--brand); }
 .tr-remove, .tr-ol-step { display: grid; place-items: center; }
 
 /* ===== Find by macros (screens/FitFinder.tsx): what's left in, foods that fit out ===== */
-.fit-entry {
-  width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px 12px 12px;
-  border-radius: 16px; background: var(--solid); color: var(--text); text-align: left; box-shadow: var(--shadow);
-  animation: rise 0.35s var(--ease) 0.05s both;
-}
-.fit-entry:active { transform: scale(0.985); }
-.fit-entry-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--card2); }
-.fit-entry-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fit-entry-text strong { font-size: 16px; font-weight: 600; }
-.fit-entry-text small { font-size: 13px; color: var(--text2); font-weight: 500; font-variant-numeric: tabular-nums; }
-.fit-entry-text small b { font-weight: 700; margin-right: 6px; }
-.fit-entry-go { flex: none; color: var(--text2); }
 b.protein, .fit-mac b.protein { color: var(--protein); }
 b.carbs, .fit-mac b.carbs { color: var(--carbs); }
 b.fat, .fit-mac b.fat { color: var(--fat); }
@@ -2166,11 +1889,6 @@ b.fat, .fit-mac b.fat { color: var(--fat); }
 .fit-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .fit-count { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--card2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .fit-pane { animation: fadeIn 0.25s var(--ease) both; }
-
-.fit-row > .add-open { padding-right: 4px; align-items: center; }
-.fit-row .td-mark { height: 38px; }
-.fit-row .td-text { gap: 1px; }
-.fit-amt { font-weight: 600; color: var(--text) !important; font-size: 14px !important; }
 .fit-mac { display: flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .fit-mac b { font-weight: 600; }
 .fit-mac b.over { text-decoration: underline wavy color-mix(in srgb, var(--fat) 60%, transparent); text-underline-offset: 3px; }
@@ -2196,7 +1914,7 @@ b.fat, .fit-mac b.fat { color: var(--fat); }
 .fit-list { margin-top: 12px; }
 .fit-list.stale { opacity: 0.5; }
 .fit-foot { margin: 10px 4px 0; font-size: 12px; color: var(--text2); text-align: center; }
-@media (prefers-reduced-motion: reduce) { .fit, .fit-pane, .fit-macro, .fit-entry { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fit, .fit-pane, .fit-macro { animation: none; } }
 
 /* Week: the card that opens this week's report (flat row, like the days under it). */
 .wk-report {

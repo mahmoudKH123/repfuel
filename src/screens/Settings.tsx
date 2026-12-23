@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { addExerciseToDay, deleteWeight, logWeight, removeExerciseFromDay, renamePlanDay, reorderDay, saveExercise, saveSettings, saveTrainingWeek, setSuperset } from '../db/repo'
 import { dayList, partnerOf, type DayExercise } from '../logic/plan'
-import { parseBackup, restoreBackup } from '../db/backup'
+import { hasTraining, parseBackup, restoreBackup } from '../db/backup'
 import { shareBackup, useBackupStamp } from '../ui/backupStamp'
 import { backupAgo } from '../logic/backupDue'
 import type { DayType, Exercise, Macros, PlanDay, Settings as SettingsT } from '../db/types'
@@ -1131,9 +1131,13 @@ function BackupPanel() {
     if (!file) return
     try {
       const backup = parseBackup(await file.text())
-      if (!window.confirm(`Replace everything in RepFuel with the backup from ${backup.exportedAt.slice(0, 10)}? You can undo it right after.`)) return
+      const training = hasTraining(backup)
+      const day = backup.exportedAt.slice(0, 10)
+      if (!window.confirm(training
+        ? `Replace everything in RepFuel with the backup from ${day}? You can undo it right after.`
+        : `Replace your food, weight and settings with the backup from ${day}? This file has no training data, so your training stays as it is now. You can undo it right after.`)) return
       await undoable('Backup restored', () => restoreBackup(backup))
-      setMsg(`Backup imported: ${backup.entries.length} logged items, ${backup.foods.length} foods`)
+      setMsg(`Backup imported: ${backup.entries.length} logged items, ${backup.foods.length} foods, ${training ? `${backup.sessions!.length} workouts` : 'training left as it was'}`)
     } catch (err) {
       setMsg((err as Error).message)
     }

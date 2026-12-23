@@ -1,5 +1,9 @@
 import type { Macros, Unit } from '../db/types'
+import { PICS } from './foodArt'
 import type { AiMeal } from './meal'
+
+/** The ready food pictures, so the AI can point at one for a food whose name we don't recognise. */
+const pics = Object.entries(PICS).map(([key, p]) => `${key}=${p.name}`).join(', ')
 
 /**
  * The RepFuel AI server, same code on two hosts: Cloudflare first, Vercel as the backup when one is blocked
@@ -73,15 +77,16 @@ async function send(body: string, pass: string): Promise<Response> {
   })
   // A blocked host doesn't fail, it hangs (45 s+ seen), so check the remembered one answers before sending.
   let url = chosen ? await ping(chosen).catch(() => null) : null
-  url ??= await pickServer(chosen ?? undefined)
+  // Too slow once is not blocked: ask them all again, this one too. (Here it is often the only one that isn't blocked.)
+  url ??= await pickServer()
   try {
     return await go(url)
   } catch (e) {
     if (e instanceof DOMException && e.name === 'TimeoutError') throw new Error('AI took too long. Try again, or add it by hand.')
-    // Can't connect: maybe this host got blocked. Try another one that answers.
+    // Can't connect: maybe this host got blocked. Try another one that answers, or this one again when no other does.
     const failed = url
     chosen = null
-    url = await pickServer(AI_URLS.length > 1 ? failed : undefined)
+    url = await pickServer(failed).catch(() => pickServer())
     try {
       return await go(url)
     } catch (e2) {
@@ -157,21 +162,24 @@ export type SearchEvent =
  * Like askMeal, but the Worker first searches the web for the items (real numbers when found, high-end estimate when not),
  * reporting each step as it goes. With `fix`, the AI corrects the current result (`current` = what the screen shows now)
  * in the same conversation (`ctx`), so it keeps the pages it read and only searches for what's new.
+ * With `photo` (and no fix), the AI reads your words and the photo together. `photoUsed` = the server really looked at it
+ * (one that hasn't been updated yet ignores it), so the page can say so instead of quietly dropping your photo.
  */
 export async function askSearch(
   text: string,
   foods: string,
   onEvent: (e: SearchEvent) => void,
   fix?: { text: string; current: string; photo?: { image: string; mimeType: string }; ctx?: SearchCtx },
-): Promise<{ meal: AiMeal; ctx?: SearchCtx }> {
-  if (isMock()) return mockSearch(text, onEvent, fix?.text)
+  photo?: { image: string; mimeType: string },
+): Promise<{ meal: AiMeal; ctx?: SearchCtx; photoUsed: boolean }> {
+  if (isMock()) return { ...await mockSearch(text, onEvent, fix?.text), photoUsed: !!photo }
   const done = await streamPost(
-    { mode: 'search', stream: true, text, foods, ...(fix ? { fix: fix.text, current: fix.current, ctx: fix.ctx, ...fix.photo } : {}) },
+    { mode: 'search', stream: true, v: 2, text, foods, pics, ...(fix ? { fix: fix.text, current: fix.current, ctx: fix.ctx, ...fix.photo } : photo) },
     (e) => { if (e.t !== 'kind' && e.t !== 'seen') onEvent(e as SearchEvent) },
   )
   const meal = done.meal as AiMeal | undefined
   if (!meal?.items?.length) throw new Error('AI found no food in that. Try describing it differently.')
-  return { meal, ctx: done.ctx as SearchCtx | undefined }
+  return { meal, ctx: done.ctx as SearchCtx | undefined, photoUsed: done.photo === true }
 }
 
 /** POSTs a streamed request and passes each progress event on. Resolves with the final `done` event; an `error` event throws. */
@@ -229,7 +237,7 @@ export type PhotoResult = { kind: 'label'; food: AiFood } | { kind: 'food'; meal
 /** Any photo: the AI decides if it is a nutrition label, food, or neither, and reports each step as it goes. */
 export async function askPhoto(img: { image: string; mimeType: string }, foods: string, onEvent: (e: PhotoEvent) => void): Promise<PhotoResult> {
   if (isMock()) return mockPhoto(onEvent)
-  const e = await streamPost({ mode: 'photo', ...img, foods }, (ev) => onEvent(ev as PhotoEvent))
+  const e = await streamPost({ mode: 'photo', v: 2, ...img, foods, pics }, (ev) => onEvent(ev as PhotoEvent))
   if (e.kind === 'label' && e.food) return { kind: 'label', food: e.food as AiFood }
   if (e.kind === 'food' && (e.meal as AiMeal | undefined)?.items?.length) return { kind: 'food', meal: e.meal as AiMeal }
   return { kind: 'none', note: String(e.note ?? 'No food or nutrition label found in this photo.') }
