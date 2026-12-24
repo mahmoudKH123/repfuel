@@ -1,6 +1,6 @@
 import {
-  BIG, PI, SMALL, UNIT, canvas, clamp, disc, engrave, font, gl, inOut, lay, lengthOf, letters, motion, mul, pageWidth, paints, reach, rimText, sheet, turnX, turnY,
-  turnZ, wipe, type Pen, type Sheet, type Spring,
+  PI, SMALL, UNIT, bigLine, canvas, clamp, disc, engrave, font, gl, inOut, lay, letters, motion, mul, pageWidth, paints, reach, rimText, sheet, turnX, turnY,
+  turnZ, wipe, type Sheet, type Spring,
 } from './plateGL'
 
 /* Train's hero: Home's plate (ui/plateGL.ts) holding one lift. The weight is bent over the hub and the reps under it, the
@@ -41,25 +41,6 @@ export interface Lift {
 
 const faces: [Sheet, Sheet] = [sheet(), sheet()]
 const small: [Sheet, Sheet] = [sheet(), sheet()]
-
-/** A number `high` radii tall bent over the hub, with its unit right after it on the same curve. */
-function bigLine(x: Pen, big: string, unit: string | undefined, over: number, high: number) {
-  const gap = 0.012 * UNIT, unitGap = 0.02 * UNIT, space = 0.055 * UNIT, unitSize = high * 0.46 * UNIT
-  x.font = font(100, BIG)
-  let size = (high * 100 * UNIT) / x.measureText('0').actualBoundingBoxAscent
-  x.font = font(size, BIG)
-  size *= Math.min(1, (1.35 * UNIT) / lengthOf(x, big, gap))
-  x.font = font(size, BIG)
-  const a = lengthOf(x, big, gap)
-  x.font = font(unitSize, SMALL)
-  const b = unit ? lengthOf(x, unit, unitGap) + space : 0
-  const bend = (o: number) => { x.rotate(o / (over + 0.05 * UNIT)); x.translate(0, -over) }
-  x.font = font(size, BIG)
-  letters(x, big, size, gap, 1, (o) => bend(o - b / 2))
-  if (!unit) return
-  x.font = font(unitSize, SMALL)
-  letters(x, unit, unitSize, unitGap, 1, (o) => bend(o + (a + space) / 2))
-}
 
 function drawSide(i: 0 | 1, d: Side, lit: boolean) {
   engrave(faces[i], JSON.stringify([d, lit]), (x) => {

@@ -1,3 +1,4 @@
+import { FOOD_PLATE } from './foodPlateShader'
 import { FRAGMENT, VERTEX } from './plateShader'
 
 /* What every plate in the app is drawn with: one WebGL canvas with one shader (ui/plateShader.ts), the lettering, and the
@@ -21,7 +22,11 @@ const TEX = 1280 // lettering texture, px
 export const UNIT = TEX / 2 / 1.02 // texture px per plate radius
 export let gl: WebGL2RenderingContext | null = null
 export let canvas: HTMLCanvasElement
-let at: Record<string, WebGLUniformLocation | null> = {}
+type Spots = Record<string, WebGLUniformLocation | null>
+let at: Spots = {}
+let main: WebGLProgram | null = null
+/** Add food's own plate; made when it is first needed (or a little before: `foodPlateReady`). */
+let dinner: { program: WebGLProgram; at: Spots } | null = null
 let dead = false // this phone can't draw it: Today shows the flat Fuel Bar and Train a flat plate instead
 let lost = false // iOS took the GPU away while the app was in the background
 
@@ -40,24 +45,33 @@ const painters: Painter[] = []
 export const paints = (p: Painter) => { painters.push(p) }
 const redrawAll = () => painters.forEach((p) => p.redraw())
 
-/** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
-function build(g: WebGL2RenderingContext): boolean {
+function compile(g: WebGL2RenderingContext, fragment: string): { program: WebGLProgram; at: Spots } | null {
   const program = g.createProgram()
-  for (const [type, source] of [[g.VERTEX_SHADER, VERTEX], [g.FRAGMENT_SHADER, FRAGMENT]] as const) {
+  for (const [type, source] of [[g.VERTEX_SHADER, VERTEX], [g.FRAGMENT_SHADER, fragment]] as const) {
     const s = g.createShader(type)
-    if (!s) return false
+    if (!s) return null
     g.shaderSource(s, source)
     g.compileShader(s)
     g.attachShader(program, s)
   }
   g.linkProgram(program)
-  if (!g.getProgramParameter(program, g.LINK_STATUS)) return false
-  g.useProgram(program)
-  at = {}
+  if (!g.getProgramParameter(program, g.LINK_STATUS)) return null
+  const spots: Spots = {}
   for (let i = 0; i < g.getProgramParameter(program, g.ACTIVE_UNIFORMS); i++) {
     const { name } = g.getActiveUniform(program, i)!
-    at[name.replace('[0]', '')] = g.getUniformLocation(program, name)
+    spots[name.replace('[0]', '')] = g.getUniformLocation(program, name)
   }
+  return { program, at: spots }
+}
+
+/** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
+function build(g: WebGL2RenderingContext): boolean {
+  const made = compile(g, FRAGMENT)
+  dinner = null
+  if (!made) return false
+  main = made.program
+  at = made.at
+  g.useProgram(main)
   for (const s of sheets) {
     s.tex = g.createTexture()
     s.key = ''
@@ -111,6 +125,17 @@ export function lay(host: HTMLElement | null, minHeight: number, opacity = 1): {
     canvas.height = Math.round(height * d)
   }
   return { x: W / 2, y, R }
+}
+
+/** Lays the canvas over any box: top, left, width and height in its parent's px. */
+export function layBox(top: number, left: number, width: number, height: number) {
+  W = width
+  const d = Math.min(devicePixelRatio, 3)
+  canvas.style.cssText = `top:${top}px;left:${left}px;width:${width}px;height:${height}px`
+  if (canvas.width !== Math.round(width * d) || canvas.height !== Math.round(height * d)) {
+    canvas.width = Math.round(width * d)
+    canvas.height = Math.round(height * d)
+  }
 }
 
 /* ---------- drawing ---------- */
@@ -195,6 +220,31 @@ export function disc(o: Disc) {
   gl.drawArrays(gl.TRIANGLES, 0, 3)
 }
 
+/** Gets Add food's plate ready before it is first shown, so it doesn't stutter then. */
+export function foodPlateReady() { if (plateWorks() && gl && !lost) dinner ??= compile(gl, FOOD_PLATE) }
+
+/** Add food's black dinner plate. Its letters are glazed in cream, the hot ones in `hot`. */
+export function dinnerPlate(o: { x: number; y: number; R: number; turn: Mat; faces: [Sheet, Sheet]; sheen: number; text: number; hot: RGB }) {
+  if (!gl) return
+  foodPlateReady()
+  if (!dinner) return
+  const d = canvas.width / W, px = o.x * d, py = o.y * d, q = o.R * 1.6 * d, u = dinner.at
+  gl.enable(gl.SCISSOR_TEST)
+  gl.scissor(Math.floor(px - q), Math.floor(canvas.height - py - q), Math.ceil(q * 2), Math.ceil(q * 2))
+  gl.useProgram(dinner.program)
+  gl.uniform1i(u.uA, o.faces[0].unit)
+  gl.uniform1i(u.uB, o.faces[1].unit)
+  gl.uniform2f(u.uRes, canvas.width, canvas.height)
+  gl.uniform2f(u.uP, px, py)
+  gl.uniform1f(u.uR, o.R * d)
+  gl.uniform1f(u.uTx, o.text)
+  gl.uniform1f(u.uSh, o.sheen)
+  gl.uniform3fv(u.uHot, o.hot)
+  gl.uniformMatrix3fv(u.uM, false, o.turn)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.useProgram(main)
+}
+
 /* ---------- lettering ---------- */
 
 export type Pen = CanvasRenderingContext2D
@@ -225,8 +275,9 @@ export function engrave(s: Sheet, key: string, write: (x: Pen) => void) {
 }
 
 /** Writes `text` letter by letter where `place` puts them, in the pen's font. `painted` (0 to 1) is how much of the word
- *  is painted, from the left: a macro's name fills up as you eat it. */
-export function letters(x: Pen, text: string, size: number, gap: number, painted: number, place: (o: number) => void) {
+ *  is painted, from the left: a macro's name fills up as you eat it. `hot` (blue) = in the warning colour, on Add food's
+ *  plate only. */
+export function letters(x: Pen, text: string, size: number, gap: number, painted: number, place: (o: number) => void, hot = false) {
   const total = lengthOf(x, text, gap)
   let s = 0
   for (const c of text) {
@@ -237,7 +288,7 @@ export function letters(x: Pen, text: string, size: number, gap: number, painted
     x.fillText(c, 0, 0)
     if (p > 0) {
       if (p < 1) { x.beginPath(); x.rect(-w / 2 - 2, -size, w * p + 2, size * 2); x.clip() }
-      x.fillStyle = '#0f0'
+      x.fillStyle = hot ? '#0ff' : '#0f0'
       x.fillText(c, 0, 0)
     }
     x.restore()
@@ -245,26 +296,51 @@ export function letters(x: Pen, text: string, size: number, gap: number, painted
   }
 }
 
-export type Part = [text: string, painted: number]
-export interface Rim { parts: Part[]; deg: number; top?: boolean }
+/** A number `high` radii tall bent over the hub, with its unit right after it on the same curve. */
+export function bigLine(x: Pen, big: string, unit: string | undefined, over: number, high: number) {
+  const gap = 0.012 * UNIT, unitGap = 0.02 * UNIT, space = 0.055 * UNIT, unitSize = high * 0.46 * UNIT
+  x.font = font(100, BIG)
+  let size = (high * 100 * UNIT) / x.measureText('0').actualBoundingBoxAscent
+  x.font = font(size, BIG)
+  size *= Math.min(1, (1.35 * UNIT) / lengthOf(x, big, gap))
+  x.font = font(size, BIG)
+  const a = lengthOf(x, big, gap)
+  x.font = font(unitSize, SMALL)
+  const b = unit ? lengthOf(x, unit, unitGap) + space : 0
+  const bend = (o: number) => { x.rotate(o / (over + 0.05 * UNIT)); x.translate(0, -over) }
+  x.font = font(size, BIG)
+  letters(x, big, size, gap, 1, (o) => bend(o - b / 2))
+  if (!unit) return
+  x.font = font(unitSize, SMALL)
+  letters(x, unit, unitSize, unitGap, 1, (o) => bend(o + (a + space) / 2))
+}
 
+export type Part = [text: string, painted: number, hot?: boolean]
+/** `scale`: smaller letters than usual. */
+export interface Rim { parts: Part[]; deg: number; top?: boolean; scale?: number }
+
+/** How long one word is on the rim, in radians of its arc. */
+export function rimArc(x: Pen, text: string, top: boolean) {
+  x.font = font(0.125 * UNIT, SMALL)
+  return lengthOf(x, text, 0.018 * UNIT) / ((top ? 0.846 : 0.93) * UNIT)
+}
 /** Words round the rim, centred on `deg` (0 = right, 90 = bottom). Too long for its arc: the letters get smaller. */
-export function rimText(x: Pen, { parts, deg, top = false }: Rim) {
+export function rimText(x: Pen, { parts, deg, top = false, scale = 1 }: Rim) {
   const r = (top ? 0.846 : 0.93) * UNIT
-  let size = 0.125 * UNIT, gap = 0.018 * UNIT, space = 0.07 * UNIT
+  let size = 0.125 * scale * UNIT, gap = 0.018 * scale * UNIT, space = 0.07 * scale * UNIT
   const measure = () => { x.font = font(size, SMALL); return parts.map(([t]) => lengthOf(x, t, gap)) }
   let widths = measure()
   const whole = widths.reduce((a, b) => a + b, 0) + space * (parts.length - 1)
   const fit = Math.min(1, (r * (top ? 2.7 : 2)) / whole)
   if (fit < 1) { size *= fit; gap *= fit; space *= fit; widths = measure() }
   let s = -(whole * fit) / 2
-  parts.forEach(([text, painted], i) => {
+  parts.forEach(([text, painted, hot], i) => {
     const mid = s + widths[i] / 2
     letters(x, text, size, gap, painted, (o) => {
       const a = (mid + o) / r
       x.rotate((deg * PI) / 180 + (top ? a : -a) + (top ? PI / 2 : -PI / 2))
       x.translate(0, top ? -r : r)
-    })
+    }, hot)
     s += widths[i] + space
   })
 }

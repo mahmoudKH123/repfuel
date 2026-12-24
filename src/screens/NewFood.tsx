@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { logQuick } from '../db/repo'
-import type { Food } from '../db/types'
+import type { Food, Macros } from '../db/types'
 import { undoable } from '../db/undo'
 import { norm } from '../logic/foodArt'
 import { kcalFromMacros, scaleFood } from '../logic/macros'
 import { availableUnits, convert, labelWithWeight, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
 import { FoodPic, PackPrint, PicSheet, picUrl, shownPic } from '../ui/FoodPic'
-import { AmountStep, Dock, SwitchLine, cleanNum, k, leftAfter, saveNew, short } from '../ui/addParts'
+import { AmountStep, Dock, GoButton, SwitchLine, cleanNum, k, leftAfter, saveNew, short, type Day } from '../ui/addParts'
 import { NUM, WORD } from '../ui/keys'
 
 type Per = 'serving' | 'g' | 'ml'
@@ -39,10 +39,11 @@ const FIELDS: { key: Num; label: string; unit: string }[] = [
   { key: 'kcal', label: 'Calories', unit: 'kcal' }, { key: 'protein', label: 'Protein', unit: 'g' }, { key: 'carbs', label: 'Carbs', unit: 'g' }, { key: 'fat', label: 'Fat', unit: 'g' },
 ]
 
-export function NewFood({ food: f, set, foods, date, eaten, target, onDone }: {
+export function NewFood({ food: f, set, foods, date, day, onHold, onDone }: {
   food: NewFoodState; set: (f: (s: NewFoodState) => NewFoodState) => void
-  foods: Food[]; date: string; eaten: number; target: number; onDone: () => void
+  foods: Food[]; date: string; day: Day; onHold: (on: boolean) => void; onDone: (m: Macros) => void
 }) {
+  const eaten = day.eaten.kcal, target = day.target.kcal
   const [sheet, setSheet] = useState(false)
   const [error, setError] = useState('')
   const [turn, setTurn] = useState(0)
@@ -89,16 +90,12 @@ export function NewFood({ food: f, set, foods, date, eaten, target, onDone }: {
     return next.per === s.per && can.includes(next.unit) ? next : { ...next, unit: can.includes(next.per) ? next.per : can[0], amount: next.per === 'serving' ? 1 : 100 }
   })
 
-  // The page takes the colour of the biggest macro.
-  const top = ([['protein', val.protein * 4], ['carbs', val.carbs * 4], ['fat', val.fat * 9]] as const).reduce((a, b) => (b[1] > a[1] ? b : a))
-  const tint = top[1] > 0 ? { protein: '#5f86c9', carbs: '#c08a3a', fat: '#c06079' }[top[0]] : ''
-  useEffect(() => { document.documentElement.style.setProperty('--food', tint) }, [tint])
-
   const add = async () => {
     if (busy.current || !name || wrong) return
     if (!(val.kcal > 0) && !(heavy > 0)) return setError('Fill in the calories.')
     if (!(f.amount > 0)) return setError('Set how much you had.')
     busy.current = true
+    onHold(true)
     try {
       // Saved before (and outside) the undo step: Undo takes it off the day but keeps the food in Your foods.
       const foodId = f.save ? await saveNew({
@@ -108,9 +105,10 @@ export function NewFood({ food: f, set, foods, date, eaten, target, onDone }: {
       await undoable(`Added ${f.save ? 'and saved ' : ''}${short(name)}`, () => logQuick(date, { name, foodId, estimate: false, ...toStored(f.amount, unit), ...portion }), { detail: leftAfter(target, eaten, portion.kcal) })
     } catch {
       busy.current = false
+      onHold(false)
       return setError('Could not save. Try again.')
     }
-    onDone()
+    onDone(portion)
   }
 
   const look = { ...val, name: f.name, pic: f.pic, photo: f.photo, unit: f.per as Food['unit'] }
@@ -193,7 +191,7 @@ export function NewFood({ food: f, set, foods, date, eaten, target, onDone }: {
       {sheet && <PicSheet food={look} onClose={() => setSheet(false)} onPick={(l) => { patch({ pic: l.pic, photo: l.photo }); setSheet(false) }} />}
       <Dock className="fa-dock">
         {error && <p className="fa-note warn" role="alert">{error}</p>}
-        <button type="submit" form="new-food" className="primary add-go" disabled={!name || !!wrong || !(val.kcal > 0 || heavy > 0) || !(f.amount > 0)}>{label}</button>
+        <GoButton form="new-food" disabled={!name || !!wrong || !(val.kcal > 0 || heavy > 0) || !(f.amount > 0)} small={name && !wrong && portion.kcal > 0 && target > 0 ? `${k(Math.abs(target - eaten - portion.kcal))} kcal ${target - eaten - portion.kcal < 0 ? 'over' : 'left'} after this` : undefined}>{label}</GoButton>
       </Dock>
     </form>
   )

@@ -7,14 +7,11 @@ import { fmtQty, servingNoun, unitName } from '../logic/units'
 import { fmtAmount } from '../ui/format'
 import { FoodPic, type Look } from '../ui/FoodPic'
 import { Steps } from '../ui/Steps'
-import { IconAi } from '../ui/icons'
 import { NUM, SENTENCE } from '../ui/keys'
 
 const askedKey = (t: FitTarget, craving: string) => `${FIT_KEYS.map((k) => t[k] ?? '-').join('/')}|${craving.trim().toLowerCase()}`
 
 const NAME: Record<FitKey, string> = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' }
-const LETTER: Record<FitKey, string> = { protein: 'P', carbs: 'C', fat: 'F' }
-const g1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-US')
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
 
 interface Props {
@@ -69,7 +66,7 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
       <div className="fit-macros">
         {FIT_KEYS.map((key, i) => (
           <label key={key} className={`fit-macro ${key}${state.values[key] === '' ? ' free' : ''}`} style={{ animationDelay: `${0.04 * i}s` }}>
-            <span className="fit-macro-name"><i aria-hidden="true" />{NAME[key]}</span>
+            <span className="fit-macro-name">{NAME[key]}</span>
             <span className="fit-macro-num">
               <input
                 {...NUM} type="text" placeholder="Any"
@@ -105,7 +102,7 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
       {state.tab === 'mine' && (
         <div key="mine" className="fit-pane">
           {!any ? null : mine.length ? (
-            <ul className="fa-card fit-list">
+            <ul className="fa-list fit-list">
               {mine.map((fit, i) => (
                 <FitRow
                   key={fit.food.id} index={i} food={fit.food} estimate={fit.food.estimate}
@@ -130,8 +127,8 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
               value={state.craving} onChange={(e) => set((s) => ({ ...s, craving: e.target.value.slice(0, 120) }))}
               aria-label="What you feel like eating (optional)" disabled={state.busy}
             />
-            <button type="submit" className="primary fit-go" disabled={!any || state.busy}>
-              <IconAi size={20} />{state.ideas && !stale ? 'More ideas' : stale ? 'Refresh ideas' : 'Get ideas'}
+            <button type="submit" className="lf-log fit-go" disabled={!any || state.busy}>
+              {state.ideas && !stale ? 'More ideas' : stale ? 'Refresh ideas' : 'Get ideas'}
             </button>
           </form>
           {state.error && <p className="warn fit-error">{state.error}</p>}
@@ -143,7 +140,7 @@ export function FitFinder({ state, set, foods, onFood, onIdea }: Props) {
             <>
               {stale && <p className="fit-stale">These ideas were for different numbers.</p>}
               {!ideas.length && <p className="fit-hint">None of these ideas fit your numbers. Tap More ideas to try again.</p>}
-              <ul className={`fa-card fit-list${stale ? ' stale' : ''}`} hidden={!ideas.length}>
+              <ul className={`fa-list fit-list${stale ? ' stale' : ''}`} hidden={!ideas.length}>
                 {ideas.map(({ item, macros, fit }, i) => (
                   <FitRow
                     key={item.key + state.ideas!.asked} index={i} food={{ ...macros, name: item.name, category: kindOf(item), unit: item.gramsPerServing ? 'serving' : item.baseUnit, servingLabel: item.servingLabel }}
@@ -202,18 +199,17 @@ function FitRow({ index, food, estimate, amount, macros, fit, note, onOpen }: {
         <span className="fa-pic"><FoodPic food={food} /></span>
         <span className="fa-tx">
           <b>{food.name}</b>
-          <small>{estimate && 'est. '}{amount}</small>
+          <small>{estimate && 'est. '}{amount}, {k(macros.kcal)} kcal</small>
           <span className="fit-mac">
             {FIT_KEYS.map((key) => {
               const over = fit.over.find((o) => o.key === key)
-              return <b key={key} className={`${key}${over ? ' over' : ''}`}>{g1(macros[key])}{LETTER[key]}{over && <small> +{over.by}</small>}</b>
+              return <span key={key} className={over ? 'over' : ''}>{k(macros[key])} {key}{over && <em>+{over.by}</em>}</span>
             })}
           </span>
           {note && <span className="fit-note">{note}</span>}
         </span>
         <span className="fit-right">
-          <span className={`fit-pct${pct >= 85 ? ' great' : pct >= 65 ? ' good' : ''}`}>{pct}%</span>
-          <small>{k(macros.kcal)} kcal</small>
+          <b>{pct}%</b><small>fit</small>
         </span>
       </button>
     </li>

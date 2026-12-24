@@ -13,9 +13,9 @@
 
 /* ---------- the stage: the light that also lights the plate ---------- */
 .stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s ease; }
-:root:is([data-world='today'], [data-world='train']) .stage { opacity: 1; }
-:root:is([data-world='today'], [data-world='train']) .aurora::before { opacity: 0; }
-:root:is([data-world='today'], [data-world='train']) .aurora::after { opacity: 0.09; }
+:root:is([data-world='today'], [data-world='train'], [data-world='add']) .stage { opacity: 1; }
+:root:is([data-world='today'], [data-world='train'], [data-world='add']) .aurora::before { opacity: 0; }
+:root:is([data-world='today'], [data-world='train'], [data-world='add']) .aurora::after { opacity: 0.09; }
 .stage i { position: absolute; inset: 0; transition: opacity 0.7s ease; }
 .stage-train { background: radial-gradient(125% 66% at 27% 20%, #3a7a58 0, #2b5f47 22%, #1c412f 50%, #11291d 77%, #0a1a12 100%); }
 .stage-rest { opacity: 0; background: radial-gradient(125% 66% at 27% 20%, #536a79 0, #415463 22%, #2b3943 50%, #1b242b 77%, #11171b 100%); }
@@ -24,7 +24,7 @@
 .stage .stage-pool { inset: auto; left: -34%; top: -60px; width: 150%; height: 640px; transition: none; background: radial-gradient(closest-side, rgba(182, 240, 206, 0.36), rgba(150, 215, 178, 0.15) 46%, transparent); }
 :root[data-day='rest'] .stage-pool { background: radial-gradient(closest-side, rgba(196, 220, 236, 0.26), rgba(170, 196, 214, 0.11) 46%, transparent); }
 /* iOS blurs the strip under the clock with the page's own colour, so it takes the light's. */
-:root:is([data-world='today'], [data-world='train']):not([data-kb]), :root:is([data-world='today'], [data-world='train']):not([data-kb]) body { background: var(--hm-clock); }
+:root:is([data-world='today'], [data-world='train'], [data-world='add']):not([data-kb]), :root:is([data-world='today'], [data-world='train'], [data-world='add']):not([data-kb]) body { background: var(--hm-clock); }
 /* Dark until the intro's dumbbell turns, then the light comes up with the page. */
 :root[data-intro]:not([data-kb]), :root[data-intro]:not([data-kb]) body { transition: background-color 0.6s ease; }
 :root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]), :root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]) body { background: #0a1c12; transition: none; }
