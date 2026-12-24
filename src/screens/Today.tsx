@@ -4,11 +4,11 @@ import { backupAgo, backupDue } from '../logic/backupDue'
 import { shareBackup, snoozeBackupReminder, useBackupStamp } from '../ui/backupStamp'
 import { db } from '../db/db'
 import type { Entry, Food } from '../db/types'
-import { copyDay, deleteEntry, patchReport, setDayType, updateEntryAmount, updateEntryTime } from '../db/repo'
+import { copyDay, deleteEntry, patchReport, updateEntryAmount, updateEntryTime } from '../db/repo'
 import { undoable } from '../db/undo'
 import { addDays, formatDay, weekStart } from '../logic/dates'
 import { reportDue } from '../logic/report'
-import { defaultDayType, type WeekSummary } from '../logic/budget'
+import type { WeekSummary } from '../logic/budget'
 import { DEFAULT_WEEK, dayIndex, weekOf } from '../logic/schedule'
 import { fmtWeight } from '../logic/train'
 import { useNow, useSettings, useWeek } from '../ui/hooks'
@@ -22,6 +22,7 @@ import { Plate } from '../ui/Plate'
 import type { PlateData } from '../ui/plateEngine'
 import { plateWorks } from '../ui/plateGL'
 import { Water } from '../ui/Water'
+import { useWeekPlan } from '../ui/weekPlan'
 import { greetingFor, skyAt } from '../logic/sun'
 import { waterGoalMl } from '../logic/water'
 import { NUM } from '../ui/keys'
@@ -46,6 +47,7 @@ const TIMES = [
 
 export function Today({ date, today, onDateChange, onOpenReport }: Props) {
   const settings = useSettings()
+  const schedule = useWeekPlan(today)
   const now = useNow()
   const name = settings.name || 'Mahmoud'
   const week = useWeek(date, today)
@@ -113,11 +115,6 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
   const workout = planDays?.find((d) => d.id === (doneId ?? plan?.days[dayIndex(planWeek, date)]))
   const word = (training ? workout?.short || 'Train' : 'Rest').toUpperCase()
   const lifts: Lift[] = (workout?.exerciseIds ?? []).flatMap((id) => (exercises?.some((e) => e.id === id) ? [{ id, done: !!session?.done.includes(id) }] : []))
-  const toggleType = () => undoable(
-    `${formatDay(date)}: ${training ? 'Training → Rest' : 'Rest → Training'}`,
-    () => setDayType(date, training ? 'rest' : 'training', defaultDayType(date, settings)),
-  )
-
   // The back of the plate: the workout, what's done and what's next.
   const done = lifts.filter((l) => l.done).length
   const open = lifts.find((l) => !l.done)
@@ -192,7 +189,7 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
           {date !== today && <button className="td-back" onClick={() => onDateChange(today)}>Today</button>}
         </small>
         <div className="hm-line">
-          <DayWord word={word} rest={!training} onToggle={toggleType} />
+          <DayWord word={word} rest={!training} onToggle={() => void schedule.switchDay(date, training ? 'rest' : 'training')} />
           <span key={date} className={`hm-day ${shown.dir}`} aria-hidden="true">{weekday}</span>
         </div>
       </header>
@@ -226,6 +223,7 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
       </div>
 
       <WeekLine week={week} today={today} />
+      {schedule.sheets}
     </section>
   )
 }

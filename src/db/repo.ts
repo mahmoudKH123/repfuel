@@ -4,7 +4,7 @@ import type { DayType, Entry, Exercise, Food, LoggedSet, Settings, TrainSession,
 import { linkPair, unlink, type DayExercise } from '../logic/plan'
 import { defaultDayType } from '../logic/budget'
 import { addDays, weekStart } from '../logic/dates'
-import { DEFAULT_WEEK, dayIndex, weekOf, newWeek, restWeekdays } from '../logic/schedule'
+import { DEFAULT_WEEK, dayIndex, weekOf, newWeek, openFrom, missedDays, reshuffle, restWeekdays, trainedDays, type Reshuffle } from '../logic/schedule'
 import { scaleFood } from '../logic/macros'
 
 /** All reads and writes the screens need. Screens never touch Dexie tables directly. */
@@ -196,6 +196,14 @@ export async function ensureWeek(week: string, today: string): Promise<WeekPlan>
   return plan
 }
 
+/** A week as it stands: its plan (your normal week if it was never opened; nothing is saved) and what was trained on which day. */
+export async function weekState(week: string, today: string): Promise<{ plan: WeekPlan; trained: Map<number, string> }> {
+  const [have, settings, sessions] = await Promise.all([
+    db.weeks.get(week), getSettings(), db.sessions.where('date').between(week, addDays(week, 6), true, true).toArray(),
+  ])
+  return { plan: have ?? newWeek(week, today, settings.trainingWeek), trained: trainedDays(sessions, week, today) }
+}
+
 /**
  * Saves the week and makes Today/Week calorie targets follow it: rest in the plan = rest-day targets.
  * Only today and later are touched, so past days keep the targets they were logged against.
@@ -209,6 +217,25 @@ export async function saveWeek(plan: WeekPlan, today: string): Promise<void> {
       if (date < today) continue
       await setDayType(date, plan.days[i] === 'rest' ? 'rest' : 'training', defaultDayType(date, settings))
     }
+  })
+}
+
+/**
+ * Training days of this week that passed with nothing ticked: their workouts are fitted into the days left and saved.
+ * When they don't all fit nothing is saved (`r.drop`: what to skip, for you to answer). Null when nothing was missed,
+ * or you chose to sort the week out yourself.
+ */
+export async function fitMissed(today: string): Promise<{ missed: string[]; plan: WeekPlan; r: Reshuffle } | null> {
+  return db.transaction('rw', db.weeks, db.days, db.sessions, db.settings, async () => {
+    const week = weekOf(today), ti = dayIndex(week, today)
+    await ensureWeek(week, today)
+    const { plan: wp, trained } = await weekState(week, today)
+    const missed = wp.declined ? [] : missedDays(wp, ti, trained)
+    if (!missed.length) return null
+    const plan = { ...wp, missed: [...wp.missed, ...missed] }
+    const r = reshuffle(plan, openFrom(ti, trained), trained)
+    if (!r.drop.length) await saveWeek({ ...plan, days: r.days }, today)
+    return { missed: missed.map((i) => wp.days[i]), plan, r }
   })
 }
 
@@ -240,6 +267,12 @@ export async function removeExerciseFromDay(dayId: string, exerciseId: string): 
 export async function saveTrainingWeek(days: string[], thisWeek: boolean, today: string): Promise<void> {
   const settings = await setRestDays(restWeekdays(days), today)
   await saveSettings({ ...settings, trainingWeek: days })
+  // Later weeks you already changed start again from the new normal week, keeping the days you can't train.
+  for (const w of await db.weeks.where('week').above(weekOf(today)).toArray()) {
+    const fresh = { ...newWeek(w.week, w.startedOn, days), blocked: w.blocked }
+    const r = w.blocked.length ? reshuffle(fresh, 0, new Map()) : null
+    await saveWeek(r ? { ...fresh, days: r.days, dropped: r.drop } : fresh, today)
+  }
   if (!thisWeek) return
   const week = weekOf(today)
   const plan = await ensureWeek(week, today)

@@ -6,6 +6,7 @@ import { Report } from './screens/Report'
 import { Settings } from './screens/Settings'
 import { AddFood } from './screens/AddFood'
 import { Train } from './screens/Train'
+import { Missed } from './ui/Missed'
 import { UndoPill } from './ui/UndoPill'
 import { IconPlus, IconSettings, IconToday, IconTrain, IconWeek } from './ui/icons'
 import { useTabBubble } from './ui/tabBubble'
@@ -109,6 +110,6 @@ export default function App() {
       </main>
       </div>
       {tabBar}
-    </div><UndoPill /></>
+    </div><UndoPill /><Missed today={today} canAsk={tab === 'today' || tab === 'train'} /></>
   )
 }

@@ -609,7 +609,7 @@ body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; poin
 }
 @keyframes flipIn { from { opacity: 0; transform: rotateY(-80deg) scale(0.9); } }
 
-.tr-toast.up { bottom: calc(env(safe-area-inset-bottom) + 172px + var(--lift)); }
+body:has(.lf-dock) .tr-toast { bottom: calc(env(safe-area-inset-bottom) + 172px + var(--lift)); }
 
 /* Profile picture: photo, built-in avatar or initial (same circle everywhere) */
 .av { display: grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; transition: transform 0.15s var(--ease); }
