@@ -65,6 +65,7 @@ describe('database', () => {
     await d.weeks.put({ week: '2026-12-19', startedOn: '2026-12-19', days: ['push', 'rest', 'legs', 'pull', 'rest', 'arms', 'rest'], owed: [tag], dropped: [], blocked: [], missed: [] })
     await d.water.put({ date: '2026-12-21', ml: 2500, sips: [500, 2000] })
     await d.reports.put({ week: '2026-12-19', photos: { front: 'data:image/jpeg;base64,AAAA' }, oldDiet: tag, sleep: [], cardio: [], toilet: {}, questions: ['q'], updatedAt: 1 })
+    await d.changes.put({ date: '2026-12-21', change: { workEnd: tag === 'a' ? 1140 : 1200 }, at: 900, before: [{ id: 'wake', start: 420, end: 420, name: 'Wake up' }] })
   }
   const everything = async (d: RepFuelDB) => Object.fromEntries(await Promise.all(d.tables.map(async (t) => [t.name, await t.toArray()])))
 

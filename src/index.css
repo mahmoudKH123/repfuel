@@ -129,7 +129,7 @@ body { position: relative; background: var(--bg); color: var(--text); }
 
 /* App bar */
 .appbar { padding: calc(var(--top) + 12px) 16px 4px; }
-/* The masthead (ui/PageTitle.tsx) on every tab: kicker, big word, the page's button. Today's hello on the kicker line
+/* The masthead on every tab: kicker, big word, the page's button. Today's hello on the kicker line
    is tinted by the light outside. Right-side buttons share one height, so the word sits the same on every page. */
 .pt-hello { --sky: #ffc53d; color: var(--sky); }
 .pt-hello[data-phase='dawn'] { --sky: #ff8f5e; }
@@ -263,9 +263,7 @@ legend { font-size: 13px; color: var(--text2); padding: 0; float: left; margin-t
 .dayview.next .td-row, .dayview.prev .td-row { animation: none; }
 .over { color: var(--fat); }
 
-/* Week page: built like Today. The hero is the week's word, the Fuel Bar (the week's calories, training days as
-   plates) and the macros; the days are flat rows straight on the page, like Add food's list (no card). */
-.wk-body { touch-action: pan-y; animation: fadeIn 0.28s var(--ease) both; }
+/* The report's masthead: its kicker, big word and buttons. */
 .wk-head.td-tag { grid-area: tag; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'kick kick' 'word nav';
   align-items: end; column-gap: 12px; row-gap: 4px; justify-self: stretch; }
 .wk-head.td-tag:active { transform: none; }
@@ -279,35 +277,8 @@ legend { font-size: 13px; color: var(--text2); padding: 0; float: left; margin-t
   width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center;
   background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text);
 }
-.wk-per { margin-top: 22px; }
 /* Week's Fuel Bar wears the Week colours (indigo into sky), as Today's wears its green. */
 .wk { --logo-plate: #dcdffa; --logo-cell: #0c1031; --logo-ch2: #6366f1; --logo-ch1: #38bdf8; --fb-ink: #050a26; }
-.wk-list { list-style: none; margin: 12px 0 0; padding: 0; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
-.wk-row {
-  position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 11px 2px; cursor: pointer;
-  animation: rise 0.35s var(--ease) both; transition: background-color 0.15s;
-}
-.wk-row + .wk-row::before { content: ''; position: absolute; top: 0; left: 48px; right: 0; height: 0.5px; background: var(--line); }
-.wk-row:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.wk-row.future { opacity: 0.55; }
-.wk-date { flex: none; width: 34px; display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
-.wk-date b { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
-.wk-date small { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
-.wk-row.now .wk-date b, .wk-row.now .wk-date small { color: var(--accent); }
-.wk-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.wk-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.wk-top strong { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wk-type { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--card2); color: var(--text2); }
-.wk-type i { width: 6px; height: 6px; border-radius: 50%; background: var(--kcal); }
-.wk-type.rest i { background: var(--protein); }
-.wk-bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
-.wk-bar span { display: block; height: 100%; border-radius: 2px; background: var(--kcal); transition: width 0.8s var(--ease); }
-.wk-macros { display: flex; gap: 12px; font-size: 12px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
-.wk-macros span { display: inline-flex; align-items: center; gap: 5px; }
-.wk-macros i { width: 6px; height: 6px; border-radius: 50%; }
-.wk-kcal { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.wk-kcal small { font-size: 12px; font-weight: 500; color: var(--text2); }
-.wk-kcal.over { color: var(--fat); }
 
 .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2); }
 
@@ -707,8 +678,6 @@ body:has(.lf-dock) .tr-toast { bottom: calc(env(safe-area-inset-bottom) + 172px 
 
 /* Rows only light up on a real press: the highlight waits a moment, and is dropped as soon as the finger starts to scroll
    (main.tsx sets .scrolling), so a scroll that starts on a row or button doesn't flash it (like iOS). */
-.wk-row:active { transition: background-color 0s linear 0.09s; }
-:root.scrolling .wk-row:active { background: transparent; transition: none; }
 :root.scrolling button:active { transform: none; opacity: 1; }
 
 /* Loading the bar (tap the weight): − / + either side of the number, plate chips, then Save or ×. Nothing saves until
@@ -836,20 +805,14 @@ b.fat, .fit-mac b.fat { color: var(--fat); }
 .fit-foot { margin: 10px 4px 0; font-size: 12px; color: var(--text2); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .fit, .fit-pane, .fit-macro { animation: none; } }
 
-/* Week: the card that opens this week's report (flat row, like the days under it). */
+/* The report-day reminder on Today: a card. */
 .wk-report {
   display: flex; align-items: center; gap: 14px; width: 100%; margin: 26px 0 0; padding: 12px 14px 12px 12px; border-radius: var(--radius);
   background: var(--card); box-shadow: var(--shadow); text-align: left; animation: rise 0.4s var(--ease) 0.15s both;
 }
-.wk-report-ring { position: relative; flex: none; width: 40px; height: 40px; display: grid; place-items: center; }
-.wk-report-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 3.5; stroke-linecap: round; }
-.wk-report-ring circle:first-child { stroke: var(--track); }
-.wk-report-ring circle + circle { stroke: var(--accent); transition: stroke-dashoffset 0.9s var(--ease) 0.25s; }
-.wk-report-ring b { font-size: 15px; font-weight: 800; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
 .wk-report-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .wk-report-mid strong { font-size: 16px; font-weight: 600; }
 .wk-report-mid small { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wk-report-go { flex: none; color: var(--text2); }
 /* Report-day reminder on Today (Thursday): the report card's look, with a close button on its corner. */
 .td-report { position: relative; margin: 4px 0 18px; }
 .td-report .wk-report { margin: 0; padding-right: 48px; }
@@ -971,7 +934,7 @@ textarea.rp-diet { min-height: 120px; padding: 14px 16px; border-radius: 16px; b
   .rp-sec, .rp-score, .rp-photo { opacity: 1; transform: none; transition: none; }
   .rp-sec.in .rp-photo, .rp-sec.in .rp-wrow, .rp-q, .rp-photo-btn img, .rp-chip.on, .rp-score.full .rp-ring, .rp-sec.in .rp-head h2 i,
   .wc.on .wc-body, .wc.on .wc-lid, .wc.on .wc-drops circle, .wk-report { animation: none; }
-  .rp-ring-fill, .wk-report-ring circle + circle { transition: none; }
+  .rp-ring-fill { transition: none; }
 }
 
 /* Old diet: a long one folds to a few lines (fading out) until opened; a switch decides if it goes in the export. */

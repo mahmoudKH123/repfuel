@@ -259,7 +259,7 @@ export function dialWorks(): boolean {
 const INKS = ['#1a8a4a', '#2a5a41', '#4c9a72'].flatMap((c) => rgb(c))
 /** Settings' plate (ui/dialShader.ts). Per side: how far its ring has turned (radians, clockwise), how many pieces the
  *  ring is cut into, 14 lights for those pieces, whether it is divided into portions, and where the three portions end. */
-export function dialPlate(o: { x: number; y: number; R: number; turn: Mat; faces: [Sheet, Sheet]; reach: [number, number]; sheen: number; text: number; spin: [number, number]; pieces: [number, number]; on: number[]; wedge: [number, number]; cuts: number[] }) {
+export function dialPlate(o: { x: number; y: number; R: number; turn: Mat; faces: [Sheet, Sheet]; reach: [number, number]; sheen: number; text: number; spin: [number, number]; pieces: [number, number]; on: number[]; wedge: [number, number]; cuts: number[]; day: [number, number] }) {
   if (!gl || !dialWorks() || !dial) return
   const d = canvas.width / W, px = o.x * d, py = o.y * d, q = o.R * 1.6 * d, u = dial.at
   gl.enable(gl.SCISSOR_TEST)
@@ -281,6 +281,7 @@ export function dialPlate(o: { x: number; y: number; R: number; turn: Mat; faces
   gl.uniform1fv(u.uOn, o.on)
   gl.uniform1fv(u.uWedge, o.wedge)
   gl.uniform1fv(u.uCut, o.cuts)
+  gl.uniform1fv(u.uDay, o.day)
   gl.uniform3fv(u.uInk, INKS)
   gl.uniform3fv(u.uCore, [...CORE, ...CORE])
   gl.uniform3fv(u.uBody, RUBBER.body)

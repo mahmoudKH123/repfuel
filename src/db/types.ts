@@ -1,3 +1,5 @@
+import type { Life } from '../logic/day'
+
 export type Unit = 'serving' | 'g' | 'ml' | 'spray'
 export type FoodCategory = 'branded' | 'home' | 'combo' | 'restaurant' | 'custom'
 export type DayType = 'training' | 'rest'
@@ -82,6 +84,8 @@ export interface Settings {
   activity?: Activity
   /** Water goal follows the suggestion (updates with your weight); off once you type your own amount. */
   waterAuto?: boolean
+  /** My day: your work, sleep, gym and meals (logic/day.ts). Unset until you've answered the first questions. */
+  life?: Life
 }
 
 export type Gender = 'male' | 'female'

@@ -16,6 +16,8 @@ export interface Dial {
   every: number
   min: number
   clock?: boolean
+  /** Its numbers are times of day. */
+  time?: boolean
   /** A green-to-cream mark on the ring: where you were. */
   mark?: number
 }
@@ -38,6 +40,10 @@ export interface Look {
   marks?: boolean
   /** How far the green reaches, 0 to 1. */
   core?: number
+  /** A day on the ring (24 hours, turned by `dial`): stretches of it in green (tone 0 to 1), and small marks for the meals. */
+  day?: { arcs: { from: number; to: number; tone: number; name?: string }[]; dots: { at: number; full: boolean }[] }
+  /** The number of the question it belongs to. Another question is another plate: this one rolls off, the new one rolls in. */
+  page?: number
   /** The list: the row it points at, of how many, and how tall a row is. */
   list?: { at: number; of: number; row: number }
 }
@@ -45,7 +51,7 @@ export interface Look {
 /* ---------- state ---------- */
 
 type Key = 'flip' | 'tiltX' | 'tiltY' | 'turn' | 'spin0' | 'spin1' | 'core0' | 'core1' | 'c0' | 'c1' | 'c2' | 'c3' | 'c4' | 'c5'
-const S = { at: 0, flip: 0, tiltX: 0, tiltY: 0, turn: 0, spin0: 0, spin1: 0, core0: 0, core1: 0, c0: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, sheen: -3, text: 1 }
+const S = { slide: 0, at: 0, flip: 0, tiltX: 0, tiltY: 0, turn: 0, spin0: 0, spin1: 0, core0: 0, core1: 0, c0: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, sheen: -3, text: 1 }
 const soft = (): Spring => [0, 0, 260, 27]
 const spring: Record<Key, Spring> = {
   flip: [0, 0, 74, 13], tiltX: [0, 0, 190, 17], tiltY: [0, 0, 190, 17], turn: [0, 0, 230, 23], spin0: soft(), spin1: soft(),
@@ -60,6 +66,9 @@ let host: HTMLElement | null = null
 let pool: HTMLElement | null = null
 let home = { x: 0, y: 0, R: 0 }
 let waiting = false // the plate is rolling and hasn't changed its lettering yet
+let passing: number | null = null // the question whose plate is rolling in
+let ghost: { side: 0 | 1; slide: number } | null = null // the plate rolling off meanwhile
+let entering = -1e9 // when the page asked for the next plate to roll in
 let held = false // a finger is turning the ring: it follows the finger, not the number
 const watch = new ResizeObserver(() => place())
 
@@ -104,11 +113,45 @@ function bar(x: Pen, deg: number, from: number, to: number, wide: number, painte
 const clockText = (v: number) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`
 const tidy = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1))
 
+const hourText = (v: number) => { const h = ((Math.round(v / 60) % 24) + 24) % 24; return String(h % 12 || 12) }
+/** The 24 hours of a day round the ring, midnight at the top before it turns. */
+function writeDay(x: Pen, day: NonNullable<Look['day']>) {
+  const r = 0.885 * UNIT, turn = (t: number) => (t / 1440) * 2 * PI
+  for (const a of day.arcs) {
+    x.save()
+    x.strokeStyle = `rgb(0,0,${Math.round(a.tone * 255)})`
+    x.lineWidth = 0.128 * UNIT
+    x.beginPath()
+    x.arc(0, 0, r, turn(a.from) - PI / 2 + 0.008, turn(a.to) - PI / 2 - 0.008)
+    x.stroke()
+    x.restore()
+    if (!a.name) continue
+    // The name goes in the longest stretch without a meal on it.
+    const cuts = [a.from - 12, ...day.dots.map((m) => m.at).filter((t) => t > a.from - 12 && t < a.to + 12).sort((p, q) => p - q), a.to + 12]
+    const [from, to] = cuts.slice(1).map((t, i) => [cuts[i], t]).reduce((m, c) => (c[1] - c[0] > m[1] - m[0] ? c : m))
+    const scale = Math.min(0.82, (turn(to - from) - 0.17) / rimArc(x, a.name, true))
+    if (scale > 0.42) rimText(x, { parts: [[a.name, 1]], deg: ((from + to) / 2 / 1440) * 360 - 90, top: true, scale })
+  }
+  for (const m of day.dots) {
+    x.save()
+    x.rotate(turn(m.at))
+    x.translate(0, -r)
+    x.beginPath()
+    x.arc(0, 0, (m.full ? 0.03 : 0.024) * UNIT, 0, 2 * PI)
+    if (m.full) { x.fillStyle = '#ff0'; x.fill() } else { x.strokeStyle = '#ff0'; x.lineWidth = 0.013 * UNIT; x.stroke() }
+    x.restore()
+  }
+  for (let h = 0; h < 24; h++) {
+    if (h % 3) bar(x, h * 15, 0.7, 0.722, 0.009)
+    else arc(x, `${h % 12 || 12}${h < 12 ? 'AM' : 'PM'}`, 0.058, 0.69 * UNIT, h * 15, 1)
+  }
+}
+
 function write(i: 0 | 1) {
   const s = sides[i]
   if (!s) return
   const d = s.dial, near = d ? Math.round(d.value / d.every) : 0
-  const key = JSON.stringify([s.key, s.big, s.unit, s.caption, s.top, s.bottom, s.pieces?.map((p) => [p.label, p.sub]), d && [near, d.mark, d.per], s.wedge, s.chars, s.marks, !!s.list])
+  const key = JSON.stringify([s.key, s.big, s.unit, s.caption, s.top, s.bottom, s.pieces?.map((p) => [p.label, p.sub]), s.day, d && [s.day ? 0 : near, d.mark, d.per], s.wedge, s.chars, s.marks, !!s.list])
   engrave(faces[i], key, (x) => {
     if (s.list) {
       // The knob: the painted mark, and the name moulded round it in plain rubber.
@@ -116,7 +159,7 @@ function write(i: 0 | 1) {
       for (const a of [-146, -34, 34, 146]) arc(x, 'REPFUEL', 0.1, (Math.abs(a) > 90 ? 0.914 : 0.843) * UNIT, a, 0, Math.abs(a) > 90)
       return
     }
-    const tight = s.pieces?.some((p) => p.sub) // the days' names stand round it
+    const tight = s.day || s.pieces?.some((p) => p.sub) // the days' names (or the hours) stand round it
     if (s.big) bigLine(x, s.big, s.unit, 0.372 * UNIT, tight ? 0.24 : 0.3)
     if (s.caption) {
       const r = 0.55 * UNIT, size = 0.15 * UNIT * Math.min(1, 9 / s.caption.length)
@@ -131,7 +174,8 @@ function write(i: 0 | 1) {
       rimText(x, { parts: [[p.label, 1]], deg: c - 90, top: up, scale })
       if (p.sub) arc(x, p.sub, 0.078, (up ? 0.695 : 0.75) * UNIT, c, 1, !up)
     })
-    if (d) {
+    if (s.day) writeDay(x, s.day)
+    else if (d) {
       for (let v = 0; v < d.per - d.step / 2; v += d.step) {
         const long = Math.abs(v / d.every - Math.round(v / d.every)) < 1e-6
         bar(x, (v / d.per) * 360, long ? 0.902 : 0.916, 0.945, long ? 0.013 : 0.008)
@@ -139,8 +183,8 @@ function write(i: 0 | 1) {
       const n = Math.round(d.per / d.every)
       for (let k = near - Math.ceil(n / 2) + 1; k <= near + Math.floor(n / 2); k++) {
         const v = k * d.every
-        if (v < d.min) continue
-        arc(x, d.clock ? clockText(v) : tidy(v), 0.085, RING, ((v / d.per) * 360) % 360, 1)
+        if (v < d.min && !d.time) continue
+        arc(x, d.time ? hourText(v) : d.clock ? clockText(v) : tidy(v), 0.085, RING, ((v / d.per) * 360) % 360, 1)
       }
       if (d.mark !== undefined && Math.abs(d.mark - d.value) < d.per / 2) bar(x, ((d.mark / d.per) * 360) % 360, 0.888, 0.95, 0.024)
     }
@@ -181,13 +225,18 @@ function place() {
 function render() {
   if (!host || !cur || !wipe()) return
   const e = S.at, k = spot(), of = (s: Look | null) => s?.pieces?.length ?? 0
-  dialPlate({
-    x: k.x + (home.x - k.x) * e, y: k.y + (home.y - k.y) * e, R: k.R + (home.R - k.R) * e,
-    turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.turn)), faces, reach: [reach(S.core0), reach(S.core1)], sheen: S.sheen, text: S.text,
+  // `slide`: how far it has rolled along the floor, in radii. It turns by exactly as much.
+  const draw = (slide: number, flip: number) => dialPlate({
+    x: k.x + (home.x - k.x) * e + slide * home.R, y: k.y + (home.y - k.y) * e, R: k.R + (home.R - k.R) * e,
+    turn: mul(turnZ(-slide), mul(mul(turnX(S.tiltX), turnY(S.tiltY + flip)), turnZ(-S.turn))), faces, reach: [reach(S.core0), reach(S.core1)], sheen: S.sheen, text: S.text,
     spin: [S.spin0, S.spin1], pieces: [of(sides[0]), of(sides[1])], on: sides.flatMap((s) => Array.from({ length: 14 }, (_, i) => s?.pieces?.[i]?.on ?? 0)),
-    wedge: [sides[0]?.wedge ? 1 : 0, sides[1]?.wedge ? 1 : 0], cuts: [S.c0, S.c1, S.c2, S.c3, S.c4, S.c5],
+    wedge: [sides[0]?.wedge ? 1 : 0, sides[1]?.wedge ? 1 : 0], cuts: [S.c0, S.c1, S.c2, S.c3, S.c4, S.c5], day: [sides[0]?.day ? 1 : 0, sides[1]?.day ? 1 : 0],
   })
-  if (pool) pool.style.opacity = (0.55 + 0.45 * e).toFixed(3)
+  if (ghost) draw(ghost.slide, ghost.side * PI)
+  draw(S.slide, S.flip)
+  // The light on the page follows the plate: it dims as it rolls away.
+  const away = Math.min(Math.abs(S.slide), Math.abs(ghost?.slide ?? 9))
+  if (pool) pool.style.opacity = ((0.55 + 0.45 * e) * (1 - 0.5 * Math.min(1, away / 1.6))).toFixed(3)
 }
 paints({ render, redraw: () => { if (!host) return; write(0); write(1); render() } })
 const { play, stop, clear, kick } = motion(S, spring, render)
@@ -235,17 +284,70 @@ function roll(to: 0 | 1, l: Look) {
   }, (x) => 1 - (1 - x) ** 2.7, () => { swap(); S.at = to; S.text = 1; S.turn = spring.turn[0] = rest; if (to) sweep(800) })
 }
 
+/** Off the page, in radii from where it rests. Two plates this far apart just don't touch. */
+const far = () => (pageWidth() / 2 + home.R * 1.12) / home.R
+/** Starts slowly, runs, goes a touch too far and rocks back: a heavy plate coming to rest. */
+const settle = (x: number) => { const u = x ** 1.35; return 1 + 1.8 * (u - 1) ** 3 + 0.8 * (u - 1) ** 2 }
+/** A question is answered: its plate rolls off one side and the next one rolls in from the other. */
+function pass(l: Look, dir: 1 | -1, alone = false) {
+  const old = vis, k = `spin${vis ? 0 : 1}` as const, run = far()
+  passing = l.page ?? 0
+  held = false
+  vis = vis ? 0 : 1
+  S.flip = spring.flip[0] = vis * PI
+  spring.flip[1] = spring.tiltX[0] = spring.tiltY[0] = 0
+  put(vis, l, true)
+  if (!reduced()) {
+    if (l.core) S[`core${vis}`] = 0
+    // A day on its ring goes round once before it stops; any other ring just comes in turning.
+    if (l.day) { const to = spring[k][0]; play('ring', 1700, (e) => { S[k] = spring[k][0] = to + PI * 1.5 * (1 - e); spring[k][1] = 0 }) } else if (l.dial) S[k] += 1.6
+  }
+  play('pass', 860, (e) => {
+    S.slide = dir * run * (1 - e)
+    ghost = alone || e >= 1 ? null : { side: old, slide: -dir * run * e }
+  }, settle, () => {
+    ghost = null
+    S.slide = 0
+    const on = passing
+    passing = null
+    spring.tiltY[1] = -dir * 0.9
+    // Answered faster than it rolls: straight on to the newest question.
+    if (cur?.page !== undefined && cur.page !== on) pass(cur, cur.page > on! ? 1 : -1)
+    else sweep(800)
+  })
+}
+/** The last question is answered: its plate rolls off, then `then`. */
+export function leave(then: () => void) {
+  if (!gl || !host || passing !== null) { then(); return }
+  const run = far()
+  play('pass', 300, (e) => { S.slide = -run * e }, (x) => x * x * 0.4 + x * 0.6, then)
+}
+/** The next plate shown on a new page rolls in instead of being there. */
+export const rollsIn = () => { entering = performance.now() }
+
 export function show(l: Look) {
   if (l.list) lastList = l.list
   if (!gl) { cur = l; return }
   const was = cur
   cur = l
-  if (!was || !host) { S.at = l.list ? 0 : 1; S.turn = spring.turn[0] = l.list ? pointAt(l.list) : 0; put(vis, l, true); render(); return }
+  if (!was || !host) {
+    S.at = l.list ? 0 : 1; S.turn = spring.turn[0] = l.list ? pointAt(l.list) : 0; put(vis, l, true)
+    const wait = performance.now() - entering
+    if (wait < 1500 && !reduced() && host) {
+      entering = Math.min(entering, performance.now() - 1400) // used up in a moment: the page may be set up twice at once
+      pass(l, 1, true)
+    }
+    render()
+    return
+  }
+  if (passing !== null) { if ((l.page ?? 0) === passing) put(vis, l, false); return }
+  if (was.page !== undefined && l.page !== undefined && was.page !== l.page) { pass(l, l.page > was.page ? 1 : -1); return }
   if (!!was.list !== !!l.list) { roll(l.list ? 0 : 1, l); return }
   if (waiting) return // it shows the newest look when the lettering changes
   if (l.list) { if (!held) spring.turn[0] = pointAt(l.list); sides[vis] = l; kick(); return }
   if (was.key !== l.key) {
     held = false
+    stop('ring')
     vis = vis ? 0 : 1
     put(vis, l, true)
     if (l.dial && !reduced()) S[`spin${vis}`] += 0.7
@@ -276,6 +378,7 @@ export function hold(value: number) {
   const d = cur?.dial, k = `spin${vis}` as const
   held = true
   if (!d) return
+  stop('ring')
   S[k] = spring[k][0] = ringAt(d, value)
   spring[k][1] = 0
   kick()
@@ -331,10 +434,11 @@ export function detach() {
   watch.disconnect()
   clear()
   held = waiting = false
+  passing = ghost = null
   cur = null
   sides = [null, null]
   vis = 0
-  Object.assign(S, { at: 0, flip: 0, tiltX: 0, tiltY: 0, sheen: -3, text: 1 })
+  Object.assign(S, { slide: 0, at: 0, flip: 0, tiltX: 0, tiltY: 0, sheen: -3, text: 1 })
   for (const k of ['flip', 'tiltX', 'tiltY'] as const) spring[k][0] = spring[k][1] = 0
   if (gl) canvas.remove()
   if (pool) pool.style.opacity = ''

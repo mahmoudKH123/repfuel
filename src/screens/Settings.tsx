@@ -27,16 +27,18 @@ import { click, holdKnob, knob, knobTurn, letGo, MARK, pull, thump, unpull } fro
 import { SetPlate, seatStyle, useDial, usePlate, type Grab } from '../ui/SetPlate'
 import { Choice, Go, Sides, Step, whole } from '../ui/setParts'
 import { TrainingPages } from './SettingsTraining'
+import { LIFE, LifePages, type LifeStep } from './DaySetup'
 
 /* Settings: one black plate. On the list it stands half off the page, a knob that points at a row (turn it, or tap a row).
    Open a row and it rolls in and is that page's tool. Drawn by ui/dialEngine.ts. */
 
-type PageId = 'targets' | 'training' | 'weight' | 'ai' | 'backup' | 'me'
+type PageId = 'life' | 'targets' | 'training' | 'weight' | 'ai' | 'backup' | 'me'
 export interface Nav { id: PageId; day?: string; lift?: string }
 
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
-const WORDS: Record<PageId, string> = { targets: 'Targets', training: 'Training', weight: 'Weight', ai: 'AI', backup: 'Backup', me: 'Profile' }
+const WORDS: Record<PageId, string> = { life: 'My day', targets: 'Targets', training: 'Training', weight: 'Weight', ai: 'AI', backup: 'Backup', me: 'Profile' }
 const ICONS: Record<string, ReactNode> = {
+  life: <><path d="M5 4.5v15M10 6h9M10 12h6M10 18h9" /><circle cx="5" cy="12" r="2.1" fill="currentColor" /></>,
   targets: <path d="M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1" />,
   training: <path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" />,
   weight: <><rect x="3.5" y="4" width="17" height="16" rx="4" /><path d="M8.5 9.5a5 5 0 0 1 7 0L12 13" /></>,
@@ -65,6 +67,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   const trainDays = (wp?.days ?? DEFAULT_WEEK).filter((d) => d !== 'rest').length
   const done = new Set(sessions.filter((s) => s.finishedAt).map((s) => dayIndex(week, s.date))).size
   const rows: { id: PageId | 'foods'; title: string; value?: string }[] = [
+    { id: 'life', title: 'My day' },
     { id: 'targets', title: 'Targets' },
     { id: 'training', title: 'Training', value: `${done}/${trainDays}` },
     { id: 'weight', title: 'Weight', value: latest ? `${fmtWeight(latest.kg)} kg` : undefined },
@@ -74,7 +77,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   ]
 
   /* ---------- the knob ---------- */
-  const row = Math.max(56, Math.min(74, (window.innerHeight - 330) / rows.length))
+  const row = Math.max(54, Math.min(74, (window.innerHeight - 330) / rows.length))
   const width = scroller()?.clientWidth || window.innerWidth
   const spot = knob(width, row, rows.length)
   /** Where a row ends: at the plate's edge. */
@@ -164,14 +167,14 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   const day = plan.find((p) => p.id === nav?.day)
   const on = day ? (settings.trainingWeek ?? DEFAULT_WEEK).flatMap((d, i) => (d === day.id ? [WEEKDAYS[i]] : [])).join(' · ') : ''
   const [restSide, setRestSide] = useState(false)
-  const word = day ? day.short : nav ? WORDS[nav.id] : 'Settings'
+  const word = nav?.id === 'life' && nav.day ? LIFE[nav.day as LifeStep].word : day ? day.short : nav ? WORDS[nav.id] : 'Settings'
   return (
     <section ref={section} className={`td hm sx${nav ? ' in' : ''}`}>
       <header className="hm-head">
         <h1 className="visually-hidden">{word}</h1>
         <small className="hm-kick">
           {nav
-            ? <button type="button" className="sx-back" {...onTapUp(back)}><svg width="9" height="14" viewBox="0 0 8 13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 1.5l-5 5 5 5" /></svg>{nav.lift === 'from' ? 'New lift' : nav.lift ? day?.name : nav.day ? 'Training' : 'Settings'}</button>
+            ? <button type="button" className="sx-back" {...onTapUp(back)}><svg width="9" height="14" viewBox="0 0 8 13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 1.5l-5 5 5 5" /></svg>{nav.lift === 'from' ? 'New lift' : nav.lift ? day?.name : nav.day ? (nav.id === 'life' ? 'My day' : 'Training') : 'Settings'}</button>
             : <span>{name}</span>}
         </small>
         <div className="hm-line">
@@ -197,6 +200,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
       </div>
       {!nav && <p className="sx-foot">RepFuel · your data stays on this phone</p>}
 
+      {nav?.id === 'life' && <LifePages step={nav.day as LifeStep | undefined} open={(d) => go({ id: 'life', day: d })} back={back} />}
       {nav?.id === 'targets' && <TargetsPage settings={settings} onSide={setRestSide} />}
       {nav?.id === 'weight' && <WeightPage today={today} settings={settings} />}
       {nav?.id === 'training' && <TrainingPages today={today} settings={settings} plan={plan} nav={nav} go={go} back={back} />}
@@ -208,10 +212,10 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
 }
 
 /** The big word. Another page: the old letters fall away and the new ones drop in, as on Home. */
-function Word({ word, outline }: { word: string; outline: boolean }) {
+export function Word({ word, outline }: { word: string; outline: boolean }) {
   const [shown, setShown] = useState<{ word: string; outline: boolean; old?: { word: string; outline: boolean }; n: number }>({ word, outline, n: 0 })
   if (shown.word !== word || shown.outline !== outline) setShown({ word, outline, old: { word: shown.word, outline: shown.outline }, n: shown.n + 1 })
-  const letters = (w: string) => [...w].map((c, i) => <u key={i} style={{ '--i': i * 0.6 } as CSSProperties}>{c}</u>)
+  const letters = (w: string) => [...w].map((c, i) => <u key={i} style={{ '--i': i * 0.6 } as CSSProperties}>{c === ' ' ? '\u00a0' : c}</u>)
   const fit = Math.min(1, 9 / word.length)
   return (
     <span className="hm-word" aria-hidden="true" style={{ '--hm-fit': fit } as CSSProperties}>

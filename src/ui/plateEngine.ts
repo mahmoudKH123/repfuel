@@ -203,7 +203,7 @@ export function showPlate(date: string, data: PlateData) {
     return
   }
   if (date !== cur.date) {
-    // Picked on the Week tab, or midnight passed.
+    // Another day, or midnight passed.
     next = { date, data }
     if (mode === 'live') rollOut(date > cur.date ? 1 : -1, rollIn)
     else { cur = next; next = null; drawBack() }
@@ -258,6 +258,12 @@ export function rollDay(dir: 1 | -1) {
     // The new day's numbers come with the next showPlate; never leave the page without its plate if they don't.
     waiting = window.setTimeout(() => { if (roll === 'wait') rollIn() }, 800)
   })
+}
+
+/** The first time the app opens: Home's plate rolls off, and `then` the first question's rolls in (App.tsx). */
+export function rollAway(then: () => void) {
+  if (roll || mode !== 'live' || !host || !cur) then()
+  else rollOut(1, then)
 }
 
 /* ---------- on the page ---------- */

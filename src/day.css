@@ -1,0 +1,70 @@
+/* My day: Settings' plate (settings.css) with your 24 hours on its ring, and Train's rows (train.css) as the day's list. */
+.dy.sx.in { padding-bottom: 96px; }
+.dy-q { margin: 6px 0 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+.dy-note { margin: 6px 0 14px; font-size: 16px; line-height: 22px; color: var(--hm-dim); text-wrap: pretty; }
+.dy-note + .dy-note { margin-top: -4px; }
+.dy-clash { color: var(--hm-ink); }
+.dy-sets { padding: 14px 0 16px; }
+.dy-sets button { padding: 11px 16px; border-radius: 22px; }
+.dy-field > span { color: var(--hm-dim); transition: color 0.2s; }
+.dy-field > b { color: var(--hm-dim); transition: color 0.2s; }
+.dy-field.on > span, .dy-field.on > b { color: var(--hm-ink); }
+.dy-field.on > span { font-weight: 600; }
+.dy-go em { margin-left: auto; font-size: 15px; }
+.dy-line { min-height: 50px; }
+.dy-line s { margin-left: auto; color: var(--hm-dim); font-size: 15px; font-variant-numeric: tabular-nums; }
+.dy-line b { min-width: 92px; text-align: right; font-size: 18px; }
+.dy-h { padding-top: 22px; }
+.dy-pick { min-height: 68px; gap: 14px; }
+.dy-pick span { font-weight: 600; }
+.dy-pick small { font-variant-numeric: tabular-nums; }
+
+/* ---------- what's next, and the day ---------- */
+.dy-next { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; font-size: 22px; line-height: 28px; letter-spacing: -0.02em; }
+.dy-next b { font-weight: 700; }
+.dy-next span { flex: none; font-size: 17px; letter-spacing: 0; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
+.dy-list { margin: 0; padding: 0; list-style: none; }
+.dy-row { min-height: 64px; }
+/* One line runs down through the circles: the day. */
+.dy-row::after { content: ''; position: absolute; left: 13.25px; top: 46px; bottom: -18px; width: 1.5px; background: var(--hm-dim); opacity: 0.32; }
+.dy-row:last-child::after { display: none; }
+.dy .dy-row .lf-check { flex: none; position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 52px; margin: 0 -8px; padding: 0; border: 0; background: none; box-shadow: none; color: #f3f1e8; }
+.dy-row.quiet .lf-check::before { width: 9px; height: 9px; background: var(--hm-dim); box-shadow: none; }
+.dy-row.quiet::after { top: 39px; }
+.dy-row:has(+ .quiet)::after { bottom: -25px; }
+.dy-row.quiet .lf-main strong { font-weight: 500; }
+.dy-row .lf-main:disabled { opacity: 1; }
+.dy-row.now .lf-check::before { box-shadow: inset 0 0 0 8px var(--hm-ink); opacity: 1; }
+.dy-row.now.quiet .lf-check::before { width: 13px; height: 13px; background: var(--hm-ink); }
+.dy-row.done.now .lf-check::before { box-shadow: none; }
+.dy-row .lf-kg { font-size: 18px; }
+.dy-row .lf-kg small { font-size: 12px; }
+.dy-row.now .lf-main strong { font-weight: 700; }
+.dy-report { margin-top: 14px; border-bottom: 1px solid var(--hm-hair); }
+
+/* ---------- the first questions: no toolbar, the button takes its place ---------- */
+.app:has(.dy-asking) .tabs { opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+body:has(.dy-asking) .sx-dock { bottom: calc(max(20px, calc(env(safe-area-inset-bottom) + 2px)) + var(--lift)); }
+body:has(.dy-asking) .aurora.tabs-edge { --edge-solid: calc(max(20px, calc(env(safe-area-inset-bottom) + 2px)) + 58px) !important; }
+.dy.dy-asking.sx.in { padding-bottom: 20px; }
+.dy .dy-field, .sx .dy-field, .sx .dy-field[aria-pressed='true'] { min-height: 54px; background: none; color: var(--hm-ink); }
+.dy-q + .dy-field { margin-top: 8px; border-top-color: transparent; }
+
+.dy .dy-q + .dy-go, .dy .dy-q + div > .dy-pick:first-child { margin-top: 6px; border-top-color: transparent; }
+
+/* ---------- the first questions: the words go the way the plate rolls ---------- */
+.dy-turn { position: relative; }
+.dy-turn > .sx-page > * { animation: dyIn 0.5s cubic-bezier(0.22, 0.8, 0.3, 1) both; animation-delay: 0.2s; }
+.dy-turn > .sx-page > :nth-child(2) { animation-delay: 0.25s !important; }
+.dy-turn > .sx-page > :nth-child(3) { animation-delay: 0.3s !important; }
+.dy-turn > .sx-page > :nth-child(4) { animation-delay: 0.35s !important; }
+.dy-turn > .sx-page > :nth-child(n + 5) { animation-delay: 0.4s !important; }
+.dy-turn > .dy-gone { position: absolute; inset: 0 0 auto; pointer-events: none; animation: dyOut 0.24s cubic-bezier(0.5, 0, 0.9, 0.6) both; }
+.dy-turn > .dy-gone > * { animation: none !important; }
+@keyframes dyIn { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 72px)); } }
+@keyframes dyOut { to { opacity: 0; transform: translateX(calc(var(--dir, 1) * -72px)); } }
+/* What the ring is read against drops in once the plate has stopped. */
+.dy-first .sx-point { animation-delay: 0.78s; }
+.dy-leaving .sx-point { opacity: 0; animation: none; }
+.dy-leaving .dy-turn { opacity: 0; transform: translateX(-72px); transition: opacity 0.24s, transform 0.24s cubic-bezier(0.5, 0, 0.9, 0.6); }
+@media (prefers-reduced-motion: reduce) { .dy-turn > .sx-page > *, .dy-turn > .dy-gone { animation: none; } .dy-turn > .dy-gone { display: none; } }

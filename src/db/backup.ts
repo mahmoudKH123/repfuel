@@ -1,5 +1,6 @@
 import { db, type RepFuelDB } from './db'
 import type { DayOverride, Entry, Exercise, Food, PlanDay, SettingRow, TrainSession, WaterLog, WeekPlan, WeeklyReport, WeightLog } from './types'
+import type { DayChange } from '../logic/day'
 import { monToSat } from '../logic/schedule'
 
 export const BACKUP_APP = 'repfuel'
@@ -23,10 +24,11 @@ export interface Backup {
   sessions?: TrainSession[]
   weeks?: WeekPlan[]
   reports?: WeeklyReport[]
+  changes?: DayChange[]
 }
 
 const NEEDED = ['foods', 'entries', 'days', 'weights', 'settings', 'meta'] as const
-const ADDED = ['water', 'exercises', 'plan', 'sessions', 'weeks', 'reports'] as const
+const ADDED = ['water', 'exercises', 'plan', 'sessions', 'weeks', 'reports', 'changes'] as const
 const TRAINING = ['exercises', 'plan', 'sessions', 'weeks'] as const
 /** One-time changes to the training plan that already ran on this phone (db.ts). They go with the plan. */
 const TRAINING_FLAGS = ['workoutSeed', 'lateralMachine', 'planDec14']
@@ -51,6 +53,7 @@ export async function exportBackup(database: RepFuelDB = db): Promise<Backup> {
     sessions: await database.sessions.toArray(),
     weeks: await database.weeks.toArray(),
     reports: await database.reports.toArray(),
+    changes: await database.changes.toArray(),
   }))
 }
 
