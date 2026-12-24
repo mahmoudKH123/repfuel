@@ -20,7 +20,6 @@ import { useSettings } from '../ui/hooks'
 import { useCountUp } from '../ui/motion'
 import { PlateBar } from '../ui/PlateBar'
 import { Avatar, AvatarSheet } from '../ui/Avatar'
-import type { ThemeMode } from '../ui/theme'
 import { GlyphMinus, GlyphPlus } from '../ui/icons'
 import { PageTitle } from '../ui/PageTitle'
 import { haptic } from '../ui/haptic'
@@ -28,7 +27,7 @@ import { enableRestPush, pushSupported, syncRestPush } from '../ui/restPush'
 import { loadRest } from '../ui/rest'
 import { NUM, WHOLE, WORD } from '../ui/keys'
 
-type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'look' | 'backup'
+type PanelId = 'targets' | 'training' | 'weight' | 'ai' | 'backup'
 type Origin = { top: number; left: number; right: number; bottom: number }
 
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
@@ -38,13 +37,11 @@ const whole = (v: string) => Math.round(parseFloat(v.replace(/[^\d.]/g, ''))) ||
 
 interface Props {
   today: string
-  themeMode: ThemeMode
-  onThemeMode: (m: ThemeMode) => void
   onOpenFoods: () => void
 }
 
 /** Settings = control centre: a live profile card, then one coloured tile per area that grows into its panel. */
-export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) {
+export function Settings({ today, onOpenFoods }: Props) {
   const settings = useSettings()
   const week = weekOf(today)
   const weights = useLiveQuery(() => db.weights.orderBy('date').toArray(), []) ?? []
@@ -103,10 +100,7 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
 
       <h3 className="st-group-h">App</h3>
       <div className="st-rows">
-        <Row tone="look" delay={5} onOpen={openPanel('look')}
-          icon={<><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor" /></>}
-          title="Look" sub="Theme" value={themeMode === 'auto' ? 'Auto' : themeMode === 'dark' ? 'Dark' : 'Light'} />
-        <Row tone="teal" delay={6} onOpen={openPanel('backup')}
+        <Row tone="teal" delay={5} onOpen={openPanel('backup')}
           icon={<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5M12 12v8M9 17l3 3 3-3" />}
           title="Backup" sub="Export or restore your data" value={backupAgo(today, lastBackup)} />
       </div>
@@ -131,7 +125,6 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
           {open.id === 'weight' && <WeightPanel today={today} settings={settings} />}
           {open.id === 'training' && <TrainingPanel today={today} settings={settings} plan={plan} />}
           {open.id === 'ai' && <AiPanel />}
-          {open.id === 'look' && <LookPanel mode={themeMode} onMode={onThemeMode} />}
           {open.id === 'backup' && <BackupPanel />}
         </Panel>
       )}
@@ -139,8 +132,8 @@ export function Settings({ today, themeMode, onThemeMode, onOpenFoods }: Props) 
   )
 }
 
-const TONES: Record<PanelId, string> = { targets: 'kcal', training: 'carbs', weight: 'protein', ai: 'ai', look: 'look', backup: 'teal' }
-const TITLES: Record<PanelId, string> = { targets: 'Targets', training: 'Training', weight: 'Weight', ai: 'AI', look: 'Look', backup: 'Backup' }
+const TONES: Record<PanelId, string> = { targets: 'kcal', training: 'carbs', weight: 'protein', ai: 'ai', backup: 'teal' }
+const TITLES: Record<PanelId, string> = { targets: 'Targets', training: 'Training', weight: 'Weight', ai: 'AI', backup: 'Backup' }
 
 /* ---------- Profile card ---------- */
 
@@ -1088,28 +1081,6 @@ function AiPanel() {
         </div>
       </form>
       <p className="st-note">Kept on this phone only. Typed once.</p>
-    </div>
-  )
-}
-
-/* ---------- Look ---------- */
-
-function LookPanel({ mode, onMode }: { mode: ThemeMode; onMode: (m: ThemeMode) => void }) {
-  const opts: { id: ThemeMode; label: string }[] = [{ id: 'auto', label: 'Auto' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]
-  return (
-    <div className="st-look">
-      <h3 className="st-h">Appearance</h3>
-      <div className="st-themes">
-        {opts.map((o, i) => (
-          <button key={o.id} className={`st-theme${mode === o.id ? ' on' : ''}`} onClick={() => onMode(o.id)} style={{ animationDelay: `${i * 50}ms` }} aria-pressed={mode === o.id}>
-            <span className={`st-mock ${o.id}`} aria-hidden>
-              <i /><i /><i />
-            </span>
-            {o.label}
-          </button>
-        ))}
-      </div>
-      <p className="st-note">Auto follows your iPhone.</p>
     </div>
   )
 }

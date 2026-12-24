@@ -25,22 +25,21 @@ const INNER = W - PAD * 2
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif'
 const ROUND = 'ui-rounded, "SF Pro Rounded", -apple-system, sans-serif'
 
-/** The app's current light/dark colours, and the five score rings in them. */
+/** The app's colours, and the five score rings in them. */
 function palette(scores: ReportScores) {
   const css = getComputedStyle(document.documentElement)
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
-  const dark = document.documentElement.dataset.theme === 'dark'
   const col = {
-    bg: dark ? '#0b0c0f' : '#f4f5f8', card: dark ? '#17181c' : '#ffffff', text: v('--text', '#111114'), text2: v('--text2', '#6c6c72'),
-    line: dark ? 'rgba(255,255,255,0.10)' : 'rgba(60,60,67,0.12)', track: dark ? 'rgba(120,120,128,0.28)' : 'rgba(120,120,128,0.16)',
-    accent: v('--accent', '#4f5bd5'), green: v('--kcal', '#1fa34a'), grey: dark ? '#48484a' : '#8e8e93',
+    bg: '#0b0c0f', card: '#17181c', text: v('--text', '#f5f5f7'), text2: v('--text2', '#98989f'),
+    line: 'rgba(255,255,255,0.10)', track: 'rgba(120,120,128,0.28)',
+    accent: v('--accent', '#8f96ff'), green: v('--kcal', '#30d158'), grey: '#48484a',
   }
   const rings: { label: string; value: number | null; c: string }[] = [
-    { label: 'Diet', value: scores.diet, c: v('--kcal', '#1fa34a') },
-    { label: 'Sleep', value: scores.sleep, c: v('--ai', '#7a62c9') },
-    { label: 'Water', value: scores.water, c: v('--water', '#0a9ee0') },
-    { label: 'Workout', value: scores.workout, c: v('--fb-done', '#c27a0e') },
-    { label: 'Cardio', value: scores.cardio, c: v('--fat', '#b65670') },
+    { label: 'Diet', value: scores.diet, c: v('--kcal', '#30d158') },
+    { label: 'Sleep', value: scores.sleep, c: v('--ai', '#ad98f0') },
+    { label: 'Water', value: scores.water, c: v('--water', '#40c4ff') },
+    { label: 'Workout', value: scores.workout, c: v('--fb-done', '#f5b041') },
+    { label: 'Cardio', value: scores.cardio, c: v('--fat', '#db8a9d') },
   ]
   return { col, rings }
 }
@@ -70,7 +69,7 @@ function wrapText(ctx: CanvasRenderingContext2D, s: string, maxW: number): strin
 /** The old diet with runs of empty lines squeezed to one, or a note when it's empty. */
 const dietText = (diet: string) => (diet.trim() ? diet.trim().replace(/\n[ \t]*(\n[ \t]*)+/g, '\n\n') : '')
 
-/** The report drawn as one tall picture (no libraries), in the app's current light/dark colours. */
+/** The report drawn as one tall picture (no libraries), in the app's colours. */
 export async function renderReport(d: ReportData): Promise<HTMLCanvasElement> {
   const { col, rings } = palette(d.scores)
   const photos = await Promise.all((['front', 'side', 'back'] as const).map(async (k) => (d.photos[k] ? load(d.photos[k]!) : null)))
