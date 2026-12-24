@@ -383,10 +383,12 @@ export function hold(value: number) {
   spring[k][1] = 0
   kick()
 }
-/** The knob follows the finger. */
+/** The knob follows the finger, as far as the first and the last row. */
 export function holdKnob(by: number) {
+  const l = cur?.list
+  if (!l) return
   held = true
-  S.turn = spring.turn[0] = clamp(S.turn + by, -0.75, 0.75)
+  S.turn = spring.turn[0] = clamp(S.turn + by, pointAt({ ...l, at: l.of - 1 }), pointAt({ ...l, at: 0 }))
   spring.turn[1] = 0
   kick()
 }
