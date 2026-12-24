@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Food } from '../db/types'
-import { findFoods, foodsFor, shelves } from './shelves'
+import { findFoods, foodsFor, shelves, topOf } from './shelves'
 import { buildItems, itemMacros, keepChoices, plainMeal, plainName, portionOf, toFood, type AiMealItem } from './meal'
 import { scaleFood } from './macros'
 
@@ -26,6 +26,15 @@ describe('food groups on Add food', () => {
     expect(yours).toContain(odd)
     expect(list.find((s) => s.id === 'dairy')!.foods).toHaveLength(5)
     expect(list.flatMap((s) => s.foods)).toHaveLength(21)
+  })
+
+  it('draws the top of the list first, in the same order', () => {
+    const list = shelves([food('Eggs'), food('Boiled eggs'), food('Grilled chicken'), food('Koshary')], [])
+    const names = (s: typeof list) => s.flatMap((x) => x.foods.map((f) => f.name))
+    expect(names(topOf(list, 3))).toEqual(names(list).slice(0, 3))
+    expect(topOf(list, 2).map((s) => s.id)).toEqual(['dairy'])
+    expect(topOf(list, 99)).toEqual(list)
+    expect(topOf(list, 0)).toEqual([])
   })
 
   it('finds by name, by typo and by what an Arabic word means', () => {

@@ -32,6 +32,16 @@ export function shelves(foods: Food[], recentIds: number[]): Shelf[] {
   ].filter((s) => s.foods.length > 0)
 }
 
+/** The first `max` foods of the list, still in their groups: what fits on the screen, drawn before the rest. */
+export function topOf(list: Shelf[], max: number): Shelf[] {
+  let room = max
+  return list.flatMap((s) => {
+    const foods = s.foods.slice(0, Math.max(0, room))
+    room -= foods.length
+    return foods.length ? [{ ...s, foods }] : []
+  })
+}
+
 /** Search in your foods: best match first. Arabic, and names nothing matches by letters, go by what the food is ("فراخ"). */
 export function findFoods(foods: Food[], query: string): Food[] {
   const byName = searchByName(foods, query)
