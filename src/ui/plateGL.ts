@@ -1,3 +1,4 @@
+import { DIAL } from './dialShader'
 import { FOOD_PLATE } from './foodPlateShader'
 import { FRAGMENT, VERTEX } from './plateShader'
 
@@ -27,6 +28,9 @@ let at: Spots = {}
 let main: WebGLProgram | null = null
 /** Add food's own plate; made when it is first needed (or a little before: `foodPlateReady`). */
 let dinner: { program: WebGLProgram; at: Spots } | null = null
+/** Settings' plate, made the same way. */
+let dial: { program: WebGLProgram; at: Spots } | null = null
+let noDial = false // this phone draws the other plates but not that one
 let dead = false // this phone can't draw it: Today shows the flat Fuel Bar and Train a flat plate instead
 let lost = false // iOS took the GPU away while the app was in the background
 
@@ -67,7 +71,7 @@ function compile(g: WebGL2RenderingContext, fragment: string): { program: WebGLP
 /** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
 function build(g: WebGL2RenderingContext): boolean {
   const made = compile(g, FRAGMENT)
-  dinner = null
+  dinner = dial = null
   if (!made) return false
   main = made.program
   at = made.at
@@ -240,6 +244,47 @@ export function dinnerPlate(o: { x: number; y: number; R: number; turn: Mat; fac
   gl.uniform1f(u.uTx, o.text)
   gl.uniform1f(u.uSh, o.sheen)
   gl.uniform3fv(u.uHot, o.hot)
+  gl.uniformMatrix3fv(u.uM, false, o.turn)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.useProgram(main)
+}
+
+/** Whether this phone can draw Settings' plate. Makes it on the first call. */
+export function dialWorks(): boolean {
+  if (!plateWorks() || noDial) return false
+  if (!dial && gl && !lost) { dial = compile(gl, DIAL); noDial = !dial && !gl.isContextLost() }
+  return !noDial
+}
+
+const INKS = ['#1a8a4a', '#2a5a41', '#4c9a72'].flatMap((c) => rgb(c))
+/** Settings' plate (ui/dialShader.ts). Per side: how far its ring has turned (radians, clockwise), how many pieces the
+ *  ring is cut into, 14 lights for those pieces, whether it is divided into portions, and where the three portions end. */
+export function dialPlate(o: { x: number; y: number; R: number; turn: Mat; faces: [Sheet, Sheet]; reach: [number, number]; sheen: number; text: number; spin: [number, number]; pieces: [number, number]; on: number[]; wedge: [number, number]; cuts: number[] }) {
+  if (!gl || !dialWorks() || !dial) return
+  const d = canvas.width / W, px = o.x * d, py = o.y * d, q = o.R * 1.6 * d, u = dial.at
+  gl.enable(gl.SCISSOR_TEST)
+  gl.scissor(Math.floor(px - q), Math.floor(canvas.height - py - q), Math.ceil(q * 2), Math.ceil(q * 2))
+  gl.useProgram(dial.program)
+  gl.uniform1i(u.uA, o.faces[0].unit)
+  gl.uniform1i(u.uB, o.faces[1].unit)
+  gl.uniform2f(u.uRes, canvas.width, canvas.height)
+  gl.uniform2f(u.uP, px, py)
+  gl.uniform1f(u.uR, o.R * d)
+  gl.uniform1f(u.uT, 0.1)
+  gl.uniform1f(u.uTx, o.text)
+  gl.uniform1f(u.uSh, o.sheen)
+  gl.uniform1f(u.uCam, 7)
+  gl.uniform1f(u.uShade, 1)
+  gl.uniform1fv(u.uF, o.reach)
+  gl.uniform1fv(u.uN, o.pieces)
+  gl.uniform1fv(u.uSpin, o.spin)
+  gl.uniform1fv(u.uOn, o.on)
+  gl.uniform1fv(u.uWedge, o.wedge)
+  gl.uniform1fv(u.uCut, o.cuts)
+  gl.uniform3fv(u.uInk, INKS)
+  gl.uniform3fv(u.uCore, [...CORE, ...CORE])
+  gl.uniform3fv(u.uBody, RUBBER.body)
+  gl.uniform3fv(u.uDish, RUBBER.dish)
   gl.uniformMatrix3fv(u.uM, false, o.turn)
   gl.drawArrays(gl.TRIANGLES, 0, 3)
   gl.useProgram(main)

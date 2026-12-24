@@ -1,0 +1,342 @@
+import {
+  PI, SMALL, UNIT, bigLine, canvas, clamp, dialPlate, engrave, font, gl, inOut, lay, letters, motion, mul, out, pageWidth, paints, reach, reduced, rimArc,
+  rimText, sheet, turnX, turnY, turnZ, wipe, type Pen, type Sheet, type Spring,
+} from './plateGL'
+
+/* Settings' plate. On the list it stands half off the right edge, a big knob whose mark points at a row. Open a row and it
+   rolls to its place on the page and is that page's tool: a scale, a clock, a week, portions, a lock. Moving between two
+   sides of a page (or a page inside a page) turns it over. Its ring turns by itself (ui/dialShader.ts). */
+
+export interface Dial {
+  value: number
+  /** One whole turn of the ring is worth this much. */
+  per: number
+  step: number
+  /** A number is written on the ring every so much. */
+  every: number
+  min: number
+  clock?: boolean
+  /** A green-to-cream mark on the ring: where you were. */
+  mark?: number
+}
+export interface Look {
+  /** Another key is another side: the plate turns over (or rolls, to and from the list). */
+  key: string
+  big?: string
+  unit?: string
+  caption?: string
+  /** Round the rim. */
+  top?: string
+  bottom?: string
+  pieces?: { label: string; sub?: string; on: number }[]
+  dial?: Dial
+  /** Portions: where each ends (0 to 1, clockwise from the top), what's written on the rim beside it, and the calorie mark. */
+  wedge?: { cuts: [number, number, number]; names: [string, string][]; aim: number }
+  /** Letters standing round the ring (the passcode). */
+  chars?: string[]
+  /** − and + beside the hub. */
+  marks?: boolean
+  /** How far the green reaches, 0 to 1. */
+  core?: number
+  /** The list: the row it points at, of how many, and how tall a row is. */
+  list?: { at: number; of: number; row: number }
+}
+
+/* ---------- state ---------- */
+
+type Key = 'flip' | 'tiltX' | 'tiltY' | 'turn' | 'spin0' | 'spin1' | 'core0' | 'core1' | 'c0' | 'c1' | 'c2' | 'c3' | 'c4' | 'c5'
+const S = { at: 0, flip: 0, tiltX: 0, tiltY: 0, turn: 0, spin0: 0, spin1: 0, core0: 0, core1: 0, c0: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, sheen: -3, text: 1 }
+const soft = (): Spring => [0, 0, 260, 27]
+const spring: Record<Key, Spring> = {
+  flip: [0, 0, 74, 13], tiltX: [0, 0, 190, 17], tiltY: [0, 0, 190, 17], turn: [0, 0, 230, 23], spin0: soft(), spin1: soft(),
+  core0: [0, 0, 60, 14], core1: [0, 0, 60, 14], c0: soft(), c1: soft(), c2: soft(), c3: soft(), c4: soft(), c5: soft(),
+}
+const faces: [Sheet, Sheet] = [sheet(), sheet()]
+/** What each side shows now. */
+let sides: [Look | null, Look | null] = [null, null]
+let vis: 0 | 1 = 0
+let cur: Look | null = null
+let host: HTMLElement | null = null
+let pool: HTMLElement | null = null
+let home = { x: 0, y: 0, R: 0 }
+let waiting = false // the plate is rolling and hasn't changed its lettering yet
+let held = false // a finger is turning the ring: it follows the finger, not the number
+const watch = new ResizeObserver(() => place())
+
+/** The knob on the list: its middle is off the page, so its left edge curves past the rows. */
+export function knob(width: number, row: number, of: number) {
+  const R = Math.max(width * 0.655, (row * of) / 2 + 30)
+  return { x: width * 0.59 + R, y: (row * of) / 2, R }
+}
+const spot = () => {
+  const l = cur?.list ?? lastList
+  const top = home.y - home.R - 5
+  if (!l) return { x: home.x * 3, y: home.y, R: home.R * 1.8 }
+  const k = knob(pageWidth(), l.row, l.of)
+  return { x: k.x, y: top + k.y, R: k.R }
+}
+let lastList: Look['list']
+/** Where the knob's painted mark sits, in radii: that is what stands level with a row. */
+export const MARK = 0.89
+/** How far the knob has turned (clockwise) to point at a row. */
+export const pointAt = (l: NonNullable<Look['list']>) => Math.asin(clamp((((l.of - 1) / 2 - l.at) * l.row) / (knob(pageWidth(), l.row, l.of).R * MARK), -1, 1))
+
+/* ---------- lettering ---------- */
+
+const RING = 0.82 * UNIT
+/** Letters on a circle, `deg` clockwise from the top; upside up below the middle when `flip`. */
+function arc(x: Pen, text: string, size: number, r: number, deg: number, painted: number, flip = false) {
+  x.font = font(size * UNIT, SMALL)
+  letters(x, text, size * UNIT, size * 0.16 * UNIT, painted, (o) => {
+    x.rotate((deg * PI) / 180 + ((flip ? -o : o) / r) + (flip ? PI : 0))
+    x.translate(0, flip ? r : -r)
+  })
+}
+function bar(x: Pen, deg: number, from: number, to: number, wide: number, painted = true) {
+  x.save()
+  x.rotate((deg * PI) / 180)
+  x.fillStyle = painted ? '#ff0' : '#f00'
+  x.beginPath()
+  x.roundRect((-wide / 2) * UNIT, -to * UNIT, wide * UNIT, (to - from) * UNIT, wide * 0.3 * UNIT)
+  x.fill()
+  x.restore()
+}
+const clockText = (v: number) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`
+const tidy = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1))
+
+function write(i: 0 | 1) {
+  const s = sides[i]
+  if (!s) return
+  const d = s.dial, near = d ? Math.round(d.value / d.every) : 0
+  const key = JSON.stringify([s.key, s.big, s.unit, s.caption, s.top, s.bottom, s.pieces?.map((p) => [p.label, p.sub]), d && [near, d.mark, d.per], s.wedge, s.chars, s.marks, !!s.list])
+  engrave(faces[i], key, (x) => {
+    if (s.list) {
+      // The knob: the painted mark, and the name moulded round it in plain rubber.
+      bar(x, -90, 0.835, 0.945, 0.03)
+      for (const a of [-146, -34, 34, 146]) arc(x, 'REPFUEL', 0.1, (Math.abs(a) > 90 ? 0.914 : 0.843) * UNIT, a, 0, Math.abs(a) > 90)
+      return
+    }
+    const tight = s.pieces?.some((p) => p.sub) // the days' names stand round it
+    if (s.big) bigLine(x, s.big, s.unit, 0.372 * UNIT, tight ? 0.24 : 0.3)
+    if (s.caption) {
+      const r = 0.55 * UNIT, size = 0.15 * UNIT * Math.min(1, 9 / s.caption.length)
+      x.font = font(size, SMALL)
+      letters(x, s.caption, size, size * 0.22, 1, (o) => { x.rotate(-o / r); x.translate(0, r) })
+    }
+    if (s.top) rimText(x, { parts: [[s.top, 1]], deg: -90, top: true })
+    if (s.bottom) rimText(x, { parts: [[s.bottom, 1]], deg: 90 })
+    s.pieces?.forEach((p, k, all) => {
+      const c = ((k + 0.5) / all.length) * 360, up = c < 100 || c > 260
+      const scale = Math.min(1, ((2 * PI) / all.length - 0.12) / rimArc(x, p.label, up))
+      rimText(x, { parts: [[p.label, 1]], deg: c - 90, top: up, scale })
+      if (p.sub) arc(x, p.sub, 0.078, (up ? 0.695 : 0.75) * UNIT, c, 1, !up)
+    })
+    if (d) {
+      for (let v = 0; v < d.per - d.step / 2; v += d.step) {
+        const long = Math.abs(v / d.every - Math.round(v / d.every)) < 1e-6
+        bar(x, (v / d.per) * 360, long ? 0.902 : 0.916, 0.945, long ? 0.013 : 0.008)
+      }
+      const n = Math.round(d.per / d.every)
+      for (let k = near - Math.ceil(n / 2) + 1; k <= near + Math.floor(n / 2); k++) {
+        const v = k * d.every
+        if (v < d.min) continue
+        arc(x, d.clock ? clockText(v) : tidy(v), 0.085, RING, ((v / d.per) * 360) % 360, 1)
+      }
+      if (d.mark !== undefined && Math.abs(d.mark - d.value) < d.per / 2) bar(x, ((d.mark / d.per) * 360) % 360, 0.888, 0.95, 0.024)
+    }
+    if (s.wedge) {
+      let from = 0
+      s.wedge.cuts.forEach((c, k) => {
+        const mid = ((from + c) / 2) * 360, room = (c - from) * 2 * PI - 0.08, up = mid < 100 || mid > 260
+        from = c
+        const [name, amount] = s.wedge!.names[k], full = rimArc(x, `${name} ${amount}`, up)
+        const parts: [string, number][] = room / full > 0.62 ? [[name, 1], [amount, 1]] : [[amount, 1]]
+        const scale = Math.min(0.92, room / rimArc(x, parts.map((p) => p[0]).join(' '), up))
+        if (scale > 0.5) rimText(x, { parts, deg: mid - 90, top: up, scale })
+      })
+      bar(x, s.wedge.aim * 360, 0.8, 0.952, 0.034)
+    }
+    s.chars?.forEach((c, k, all) => {
+      const step = Math.min(14, 330 / all.length)
+      arc(x, c, 0.13, (c === '•' ? 0.83 : 0.835) * UNIT, (k - (all.length - 1) / 2) * step, 1)
+    })
+    if (s.marks) {
+      const mx = 0.52 * UNIT, long = 0.07 * UNIT, thin = 0.018 * UNIT
+      x.globalCompositeOperation = 'lighten'
+      x.fillStyle = '#ff0'
+      for (const [w, h, cx] of [[long, thin, -mx], [long, thin, mx], [thin, long, mx]]) { x.beginPath(); x.roundRect(cx - w, -h, w * 2, h * 2, thin * 0.6); x.fill() }
+    }
+  })
+}
+
+/* ---------- drawing ---------- */
+
+function place() {
+  const at = lay(host, Math.min(980, innerHeight + 60))
+  if (!at) return
+  home = at
+  if (cur?.list) S.turn = spring.turn[0] = pointAt(cur.list)
+  render()
+}
+function render() {
+  if (!host || !cur || !wipe()) return
+  const e = S.at, k = spot(), of = (s: Look | null) => s?.pieces?.length ?? 0
+  dialPlate({
+    x: k.x + (home.x - k.x) * e, y: k.y + (home.y - k.y) * e, R: k.R + (home.R - k.R) * e,
+    turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.turn)), faces, reach: [reach(S.core0), reach(S.core1)], sheen: S.sheen, text: S.text,
+    spin: [S.spin0, S.spin1], pieces: [of(sides[0]), of(sides[1])], on: sides.flatMap((s) => Array.from({ length: 14 }, (_, i) => s?.pieces?.[i]?.on ?? 0)),
+    wedge: [sides[0]?.wedge ? 1 : 0, sides[1]?.wedge ? 1 : 0], cuts: [S.c0, S.c1, S.c2, S.c3, S.c4, S.c5],
+  })
+  if (pool) pool.style.opacity = (0.55 + 0.45 * e).toFixed(3)
+}
+paints({ render, redraw: () => { if (!host) return; write(0); write(1); render() } })
+const { play, stop, clear, kick } = motion(S, spring, render)
+const sweep = (ms = 900) => play('sheen', ms, (e) => { S.sheen = -1.7 + 3.4 * e }, inOut, () => { S.sheen = -3 })
+
+/* ---------- showing something ---------- */
+
+const ringAt = (d: Dial, value = d.value) => (-value / d.per) * 2 * PI
+/** Puts a look on a side. `now`: its ring, green and portions are simply there; otherwise they move to it. */
+function put(i: 0 | 1, l: Look, now: boolean) {
+  sides[i] = l
+  const aim = (k: Key, v: number) => { spring[k][0] = v; if (now) { S[k] = v; spring[k][1] = 0 } }
+  if (l.dial) { if (!held || now) aim(`spin${i}`, ringAt(l.dial)) } else aim(`spin${i}`, now ? 0 : spring[`spin${i}`][0])
+  aim(`core${i}`, l.core ?? 0)
+  l.wedge?.cuts.forEach((c, k) => aim(`c${i * 3 + k}` as Key, Math.min(0.9985, c)))
+  write(i)
+}
+
+/** Rolls between the list and a page: one movement, the lettering changes on the way. */
+function roll(to: 0 | 1, l: Look) {
+  const from = S.at, k = spot(), way = ((home.x - k.x) * (to - from)) / ((home.R + k.R) / 2), a = S.turn
+  const rest = l.list ? pointAt(l.list) : 0, b = rest + Math.round((a + way - rest) / (2 * PI)) * 2 * PI
+  waiting = true
+  const swap = () => {
+    if (!waiting) return
+    waiting = false
+    const l = cur!
+    S.flip = spring.flip[0] = 0
+    spring.flip[1] = 0
+    vis = 0
+    sides = [null, null]
+    // The ring comes in turning and settles on its number.
+    put(0, l, true)
+    if (l.dial && !reduced()) S.spin0 += 0.9
+    if (l.wedge && !reduced()) S.c0 = S.c1 = S.c2 = 0
+    if (l.core) S.core0 = 0
+  }
+  spring.tiltX[0] = spring.tiltY[0] = 0
+  play('roll', to ? 640 : 560, (e) => {
+    S.at = from + (to - from) * e
+    S.turn = spring.turn[0] = a + (b - a) * e
+    spring.turn[1] = 0
+    if (e > 0.5) swap()
+    S.text = clamp(e < 0.5 ? 1 - e / 0.4 : (e - 0.55) / 0.4)
+  }, (x) => 1 - (1 - x) ** 2.7, () => { swap(); S.at = to; S.text = 1; S.turn = spring.turn[0] = rest; if (to) sweep(800) })
+}
+
+export function show(l: Look) {
+  if (l.list) lastList = l.list
+  if (!gl) { cur = l; return }
+  const was = cur
+  cur = l
+  if (!was || !host) { S.at = l.list ? 0 : 1; S.turn = spring.turn[0] = l.list ? pointAt(l.list) : 0; put(vis, l, true); render(); return }
+  if (!!was.list !== !!l.list) { roll(l.list ? 0 : 1, l); return }
+  if (waiting) return // it shows the newest look when the lettering changes
+  if (l.list) { if (!held) spring.turn[0] = pointAt(l.list); sides[vis] = l; kick(); return }
+  if (was.key !== l.key) {
+    held = false
+    vis = vis ? 0 : 1
+    put(vis, l, true)
+    if (l.dial && !reduced()) S[`spin${vis}`] += 0.7
+    spring.flip[0] += PI
+    kick()
+    return
+  }
+  put(vis, l, false)
+  kick()
+}
+
+/* ---------- touch ---------- */
+
+/** Where a touch is on the plate: `a` in turns clockwise from the top, `r` in radii. On the list the knob's own middle. */
+export function onPlate(clientX: number, clientY: number): { a: number; r: number } | null {
+  if (!host) return null
+  const b = host.getBoundingClientRect()
+  let x: number, y: number, R: number
+  if (cur?.list) {
+    const page = host.closest('.scroller')!.getBoundingClientRect(), k = knob(page.width, cur.list.row, cur.list.of)
+    x = page.left + k.x; y = b.top + k.y; R = k.R
+  } else { R = Math.min(document.documentElement.clientWidth / 2 - 20, 186); x = b.left + b.width / 2; y = b.top + R + 5 }
+  const dx = clientX - x, dy = clientY - y
+  return { a: (Math.atan2(dx, -dy) / (2 * PI) + 1) % 1, r: Math.hypot(dx, dy) / R }
+}
+/** The ring follows the finger to this (unrounded) value. */
+export function hold(value: number) {
+  const d = cur?.dial, k = `spin${vis}` as const
+  held = true
+  if (!d) return
+  S[k] = spring[k][0] = ringAt(d, value)
+  spring[k][1] = 0
+  kick()
+}
+/** The knob follows the finger. */
+export function holdKnob(by: number) {
+  held = true
+  S.turn = spring.turn[0] = clamp(S.turn + by, -0.75, 0.75)
+  spring.turn[1] = 0
+  kick()
+}
+export const knobTurn = () => S.turn
+export function letGo() {
+  held = false
+  if (cur?.dial) spring[`spin${vis}`][0] = ringAt(cur.dial)
+  if (cur?.list) spring.turn[0] = pointAt(cur.list)
+  kick()
+}
+export function press(x: number, y: number) { spring.tiltY[0] = x * 0.14; spring.tiltX[0] = y * 0.14; kick() }
+export function release() { spring.tiltX[0] = spring.tiltY[0] = 0; kick() }
+/** The plate takes something: a weigh-in, a saved week. */
+export function thump(v: number, light = false) { spring.tiltX[1] = -v; if (light) sweep(); kick() }
+/** The ring gives a turn and stops (a click for each letter, a lock closing). */
+export function click(turns: number, ms = 520) {
+  const k = `spin${vis}` as const, a = S[k]
+  if (cur?.dial) return
+  play('click', ms, (e) => { S[k] = spring[k][0] = a + turns * 2 * PI * e; spring[k][1] = 0 }, ms > 300 ? inOut : out)
+}
+/** A finger pulls the page back to the list: 0 = the page, 1 = the list. */
+export function pull(p: number) {
+  stop('roll')
+  S.at = 1 - clamp(p) * 0.9
+  S.turn = spring.turn[0] = clamp(p) * 0.9
+  S.text = clamp(1 - p * 1.4)
+  kick()
+}
+export function unpull() {
+  const a = S.at, t = S.turn, x = S.text
+  play('roll', 320, (e) => { S.at = a + (1 - a) * e; S.turn = spring.turn[0] = t * (1 - e); S.text = x + (1 - x) * e })
+}
+
+/* ---------- on the page ---------- */
+
+export function attach(el: HTMLElement) {
+  host = el
+  if (!gl) return
+  pool = document.querySelector<HTMLElement>('.stage-pool')
+  el.prepend(canvas)
+  watch.observe(el.closest('.sx') ?? el)
+  place()
+}
+export function detach() {
+  watch.disconnect()
+  clear()
+  held = waiting = false
+  cur = null
+  sides = [null, null]
+  vis = 0
+  Object.assign(S, { at: 0, flip: 0, tiltX: 0, tiltY: 0, sheen: -3, text: 1 })
+  for (const k of ['flip', 'tiltX', 'tiltY'] as const) spring[k][0] = spring[k][1] = 0
+  if (gl) canvas.remove()
+  if (pool) pool.style.opacity = ''
+  host = pool = null
+}

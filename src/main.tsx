@@ -5,6 +5,7 @@ import './index.css'
 import './today.css'
 import './train.css'
 import './add.css'
+import './settings.css'
 import App from './App'
 import { CrashScreen } from './ui/CrashScreen'
 import { mountIntro } from './ui/introGate'
@@ -36,7 +37,7 @@ mountIntro()
 }
 
 // The keyboard, one way for the whole app (Home Screen app and Safari alike). While it is up (html[data-kb], touch devices):
-// - every full-screen layer (page, background, sheets, Settings panels) ends exactly at the top of the keyboard
+// - every full-screen layer (page, background, sheets) ends exactly at the top of the keyboard
 //   (--vvt/--vvh, index.css), so nothing is drawn behind it and every keyboard sits on the same plain colour;
 // - the Add button rides just above the keyboard, the tab bar and other bottom bars step aside;
 // - the field being typed in is scrolled into the middle of what is left visible. iOS does this only for the page
@@ -77,7 +78,7 @@ mountIntro()
     const top = Math.max(box.top, vis.top + parseFloat(getComputedStyle(probe).paddingTop)) + 12
     let bottom = Math.min(box.bottom, vis.bottom) - 12
     const dock = document.querySelector('.add-dock')
-    if (dock && !sc.closest('.wd-backdrop, .st-panel')) bottom = Math.min(bottom, dock.getBoundingClientRect().top - 8)
+    if (dock && !sc.closest('.wd-backdrop')) bottom = Math.min(bottom, dock.getBoundingClientRect().top - 8)
     const r = el.getBoundingClientRect()
     if (r.top >= top && r.bottom <= bottom) return
     sc.scrollTop += r.height > bottom - top ? r.bottom - bottom : (r.top + r.bottom) / 2 - (top + bottom) / 2
@@ -114,9 +115,9 @@ mountIntro()
   addEventListener('input', (e) => { if (e.target instanceof HTMLTextAreaElement) later() })
 }
 
-// A drag that can't scroll anything doesn't move the screen: on a bottom sheet (and the dim area behind it or a
-// Settings panel), and anywhere while the keyboard is up. iOS otherwise pans the whole screen and the layers slide under the
-// keyboard until --vvt catches up. Lists, sheets and panels still scroll inside themselves up to their ends, and
+// A drag that can't scroll anything doesn't move the screen: on a bottom sheet (and the dim area behind
+// it), and anywhere while the keyboard is up. iOS otherwise pans the whole screen and the layers slide under the
+// keyboard until --vvt catches up. Lists and sheets still scroll inside themselves up to their ends, and
 // sideways drags (chips, swipes) are left alone.
 {
   const root = document.documentElement
@@ -124,7 +125,7 @@ mountIntro()
   addEventListener('touchstart', (e) => { lastX = e.touches[0]?.clientX ?? 0; lastY = e.touches[0]?.clientY ?? 0 }, { passive: true })
   addEventListener('touchmove', (e) => {
     const t = e.target as Element
-    const back = t.closest?.('.wd-backdrop, .st-scrim') ?? ('kb' in root.dataset ? document.body : null)
+    const back = t.closest?.('.wd-backdrop') ?? ('kb' in root.dataset ? document.body : null)
     if (!back || e.touches.length !== 1) return
     const x = e.touches[0].clientX, y = e.touches[0].clientY, dx = x - lastX, dy = y - lastY
     lastX = x

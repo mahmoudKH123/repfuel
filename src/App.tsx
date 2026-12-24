@@ -62,7 +62,7 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.world = adding ? 'add' : tab }, [adding, tab])
 
   // The tab bar. On Add food's list it stays up with the bubble behind the + (you're adding); a tab takes you there.
-  const go = (t: Tab) => { setAdding(false); setReport(false); setTab(t) }
+  const go = (t: Tab) => { if (t === tab && !adding) window.dispatchEvent(new Event('rf-again')); setAdding(false); setReport(false); setTab(t) }
   // Slide a finger along the bar and let go: open the tab under it (slot 2 is the +).
   const slot = adding ? 2 : [0, 1, 3, 4][TABS.findIndex((t) => t.id === tab)] ?? 0
   const navRef = useTabBubble(slot, (slot) => {
