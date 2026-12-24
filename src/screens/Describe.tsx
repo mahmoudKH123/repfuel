@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { logQuick } from '../db/repo'
-import type { Food } from '../db/types'
+import type { Food, Macros } from '../db/types'
 import { undoable } from '../db/undo'
 import { askPhoto, askSearch, photoToBase64, type AiFood, type SearchCtx, type SearchEvent } from '../logic/ai'
 import { PICS, picFor, scanFoods } from '../logic/foodArt'
@@ -8,8 +8,10 @@ import { buildItems, keepChoices, cycleUnit, foodsContext, itemInfo, itemMacros,
 import { foodsFor } from '../logic/shelves'
 import { availableUnits, convert, fmtQty, servingNoun, toStored, unitName, type AmountUnit } from '../logic/units'
 import { FoodPic, PicSheet, picUrl, shownPic, type Look } from '../ui/FoodPic'
-import { AmountStep, Dock, IconCamera, SourceLine, SwitchLine, Total, k, leftAfter, lessMotion, macroText, saveNew, short } from '../ui/addParts'
-import { GlyphX } from '../ui/icons'
+import { AmountStep, Dock, GoButton, IconCamera, SourceLine, SwitchLine, k, leftAfter, lessMotion, macroText, macroWords, saveNew, short, type Day } from '../ui/addParts'
+import { FoodPlate, type Dish } from '../ui/FoodPlate'
+import { settle } from '../ui/foodEngine'
+import { haptic } from '../ui/haptic'
 import { SENTENCE, WORD } from '../ui/keys'
 import { foodPhoto } from '../ui/photo'
 import { scroller } from '../ui/scroller'
@@ -42,15 +44,13 @@ interface Props {
   auto: boolean
   foods: Food[]
   date: string
-  eaten: number
-  target: number
+  day: Day
   /** A nutrition label: it is one food, so it opens on its own page. */
   onLabel: (f: AiFood) => void
-  onDone: () => void
+  /** Adding: the day's numbers stay as they are until the plate has counted them down. */
+  onHold: (on: boolean) => void
+  onDone: (m: Macros) => void
 }
-
-/** One dish on the table. */
-interface Dish { key: string; name: string; look: Look; size: number; tag?: string; ask?: boolean }
 
 const r1 = (n: number) => Math.round(n * 10) / 10
 const itemLook = (i: MealItem): Look => ({ ...itemMacros(i), name: i.name, pic: i.pic, photo: i.photo, category: kindOf(i), unit: i.food?.unit ?? i.baseUnit, servingLabel: i.food?.servingLabel })
@@ -62,7 +62,8 @@ function withKeys<T>(list: T[], keyOf: (x: T) => string): [string, T][] {
   return list.map((x) => { const key = keyOf(x); const n = (seen[key] = (seen[key] ?? 0) + 1); return [n > 1 ? `${key}#${n}` : key, x] })
 }
 
-export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel, onDone }: Props) {
+export function Describe({ meal, set, auto, foods, date, day, onLabel, onHold, onDone }: Props) {
+  const eaten = day.eaten.kcal, target = day.target.kcal
   const { text, photo, phase, items, cur, note, rev } = meal
   const [settled, setSettled] = useState(true)
   const [sheet, setSheet] = useState<string | null>(null)
@@ -84,20 +85,14 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
   const sum = mealTotals(items)
   const on = items.filter((i) => i.on)
   const seen = useReveal(done ? on.length : 0, rev)
+  // Same dish, same key, so it glides to its new place when the AI answers.
+  const keyed = useMemo(() => withKeys(on, (i) => shownPic({ name: i.name, pic: i.pic, photo: i.photo }) ?? `?${i.name}`), [items]) // eslint-disable-line react-hooks/exhaustive-deps
   const dishes: Dish[] = useMemo(() => done
-    ? withKeys(on, (i) => shownPic({ name: i.name, pic: i.pic, photo: i.photo }) ?? `?${i.name}`).map(([key, i], n) => {
-      const pic = shownPic(i)
-      return { key, name: i.name, look: itemLook(i), size: pic ? PICS[pic].size : 1, ask: !!i.ask, tag: n < seen ? (i.ask ? `${i.ask}?` : k(itemMacros(i).kcal)) : undefined }
-    })
-    : heard.map((d) => ({ key: d.pic ? d.key : `?${d.name}`, name: d.name, look: { ...plateLook(d.name), pic: d.pic ?? undefined }, size: d.pic ? PICS[d.pic].size : 1 })),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [done, items, seen, heard])
-  const curIndex = Math.max(0, on.findIndex((i) => i.key === cur))
-  const item = done ? on[curIndex] : undefined
-
-  // The page warms to the colour of the last food.
-  const tint = [...dishes].reverse().map((d) => shownPic(d.look)).find(Boolean)
-  useEffect(() => { document.documentElement.style.setProperty('--food', tint ? PICS[tint].color : '') }, [tint])
+    ? keyed.map(([key, i]) => { const pic = shownPic(i); return { key, look: itemLook(i), size: pic ? PICS[pic].size : 1, spot: photo && i.spot ? { u: i.spot.u, v: i.spot.v } : undefined } })
+    : heard.map((d) => ({ key: d.pic ? d.key : `?${d.name}`, look: { ...plateLook(d.name), pic: d.pic ?? undefined }, size: d.pic ? PICS[d.pic].size : 1 })),
+  [done, keyed, heard, photo])
+  const itemOf = (key: string) => keyed.find((x) => x[0] === key)?.[1]
+  const open = done ? on.find((i) => i.key === cur) : undefined
 
   const write = (patch: Partial<Meal>) => {
     run.current++
@@ -122,7 +117,7 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
     }
     const first = list.find((i) => i.ask) ?? list[0]
     return (m: Meal): Meal => ({
-      ...m, phase: 'done', name: (extra.fixed ? plainMeal(res.name) : res.name) || first.name, items: list, ctx: extra.ctx, cur: first.key, rev: m.rev + 1, note: extra.note ?? '', warn: !!extra.note,
+      ...m, phase: 'done', name: (extra.fixed ? plainMeal(res.name) : res.name) || first.name, items: list, ctx: extra.ctx, cur: list.length === 1 || first.ask ? first.key : '', rev: m.rev + 1, note: extra.note ?? '', warn: !!extra.note,
       // Only amounts the AI had to judge from the photo: not a saved food, a weight you wrote, or pieces you counted.
       guess: extra.guessed ? Object.fromEntries(list.filter((i, n) => !i.food && !res.items[n].statedWeight && !res.items[n].photoCount).map((i) => [i.key, { amount: i.amount, unit: i.unit }])) : undefined,
     })
@@ -213,6 +208,7 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
     if (saving || !on.length || asking || empty) return
     if (on.some((i) => i.save && !i.food && !i.name.trim())) return set((m) => ({ ...m, note: 'Name the food you want to save.', warn: true }))
     setSaving(true)
+    onHold(true)
     const total = { kcal: Math.round(sum.kcal), protein: r1(sum.protein), carbs: r1(sum.carbs), fat: r1(sum.fat) }
     // One food is logged as that food; more are logged as one meal.
     const one = items.length === 1 ? on[0] : undefined
@@ -227,9 +223,10 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
       }), { detail: leftAfter(target, eaten, sum.kcal) })
     } catch {
       setSaving(false)
+      onHold(false)
       return set((m) => ({ ...m, note: 'Could not save. Try again.', warn: true }))
     }
-    onDone()
+    onDone(sum)
   }
 
   const go = phase === 'busy' ? 'Working it out'
@@ -238,31 +235,47 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
         : !on.length ? 'Nothing to add' : empty ? 'Set the amount'
           : on.length < items.length ? `Add ${on.length} of ${items.length}` : `Add ${k(sum.kcal)} kcal`
 
+  // Counted in one food after the other; after that the plate simply follows the amounts.
+  const counted = done && seen < on.length ? mealTotals(on.slice(0, seen)) : sum
+  const fill = (key: 'protein' | 'carbs' | 'fat') => (day.target[key] ? (day.eaten[key] + counted[key]) / day.target[key] : 0)
+  const box = useRoom(done)
+  const toggle = (key: string) => { haptic(); set((m) => ({ ...m, cur: m.cur === key ? '' : key })) }
+
   return (
     <div className={`fa-write${done ? ' done' : ''}`}>
       <Sentence text={text} marks={done ? [] : heard} onChange={type} onDone={() => setSettled(true)} />
-      <Table dishes={photo && !done ? [] : dishes} cur={item ? dishes[curIndex]?.key : undefined} done={done} photo={done ? undefined : photo?.url} reading={phase === 'busy'} rev={rev}
-        from={done && photo ? on.map((i) => i.spot) : undefined}
-        onPick={(n) => { if (done && on[n]) set((m) => ({ ...m, cur: on[n].key })) }} onRemovePhoto={phase === 'busy' ? undefined : noPhoto} />
+      <div ref={box} className="fa-room">
+        <FoodPlate
+          face={done
+            ? { kind: 'food', macros: counted, fill: { protein: fill('protein'), carbs: fill('carbs'), fat: fill('fat') }, caption: on.length > 1 ? `${on.length} FOODS` : '', share: target ? (eaten + counted.kcal) / target : 0 }
+            : { kind: 'blank', macros: counted, caption: heard.length ? `${heard.length} FOODS` : 'WHAT DID YOU EAT?', names: heard.map((d) => d.name.toUpperCase()), share: target ? eaten / target : 0 }}
+          dishes={photo && !done ? [] : dishes} spread={done ? 'close' : 'wide'} photo={done ? undefined : photo?.url} reading={phase === 'busy'}
+          sel={open && keyed.find((x) => x[1].key === open.key)?.[0]} hop={done && seen > 0 && seen <= keyed.length ? keyed[seen - 1]?.[0] : undefined}
+          label={done ? `${k(sum.kcal)} calories, ${macroWords(sum)}` : 'Your plate'}
+          onDish={done && on.length > 1 ? (key) => { const i = itemOf(key); if (i) toggle(i.key) } : undefined} dishLabel={(key) => itemOf(key)?.name ?? ''}
+          onRemovePhoto={phase === 'busy' || done ? undefined : noPhoto}
+        />
+      </div>
 
       {done && (
-        <section className="fa-result" aria-label="Result">
-          {items.length > 1 && <input {...WORD} className="fa-mealname" value={meal.name} onChange={(e) => set((m) => ({ ...m, name: e.target.value }))} placeholder="Meal name" aria-label="Meal name" />}
-          <Total macros={sum} over={target > 0 && left < 0} note={target > 0 ? leftAfter(target, eaten, sum.kcal) + (left < 0 ? '' : ' after this') : undefined} />
-          {item && (
-            <Item key={`${rev}-${item.key}`} item={item} guess={meal.guess?.[item.key]} alone={items.length === 1}
-              onChange={(p) => change(item.key, p)} onPicture={() => setSheet(item.key)} />
-          )}
+        <section className="fa-result ap-body ap-under" aria-label="Result">
+          {items.length > 1 && <input {...WORD} className="fa-title" value={meal.name} onChange={(e) => set((m) => ({ ...m, name: e.target.value }))} placeholder="Meal name" aria-label="Meal name" />}
+          <ul className="fa-list">
+            {on.map((i, n) => (
+              <Item key={`${rev}-${i.key}`} item={i} open={open?.key === i.key} counted={n < seen} guess={meal.guess?.[i.key]} alone={items.length === 1}
+                onOpen={() => toggle(i.key)} onChange={(p) => change(i.key, p)} onPicture={() => setSheet(i.key)} />
+            ))}
+          </ul>
           {on.length < items.length && (
-            <p className="fa-off">Left out: {items.filter((i) => !i.on).map((i) => <button type="button" key={i.key} onClick={() => { change(i.key, { on: true }); set((m) => ({ ...m, cur: i.key })) }}>{i.name}, put back</button>)}</p>
+            <p className="fa-off">Left out: {items.filter((i) => !i.on).map((i) => <button type="button" key={i.key} onClick={() => change(i.key, { on: true })}>{i.name}, put back</button>)}</p>
           )}
           {meal.guess && Object.keys(meal.guess).length > 0 && <p className="fa-small">Amounts you didn’t write are guessed from the photo. Check them before adding.</p>}
           {(meal.ctx || text.trim()) && <FixBox key={rev} onFix={fix} />}
         </section>
       )}
 
-      {sheet && item && (
-        <PicSheet food={itemLook(item)} onClose={() => setSheet(null)} onPick={(l) => {
+      {sheet && items.find((i) => i.key === sheet) && (
+        <PicSheet food={itemLook(items.find((i) => i.key === sheet)!)} onClose={() => setSheet(null)} onPick={(l) => {
           change(sheet, { pic: l.pic, photo: l.photo, hint: undefined })
           setSheet(null)
         }} />
@@ -270,17 +283,45 @@ export function Describe({ meal, set, auto, foods, date, eaten, target, onLabel,
 
       <Dock className="fa-dock">
         <div className="fa-dock-row">
-          <label className={`fa-sq${photo && done ? ' has' : ''}`}>
+          <label className={`lf-side fa-sq${photo && done ? ' has' : ''}`}>
             <IconCamera />
             {photo && <img src={photo.url} alt="" />}
             <input className="visually-hidden" type="file" accept="image/*" disabled={phase === 'busy' || saving} aria-label={photo ? 'Change the photo' : 'Add a photo of the food or its label'} onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = '' }} />
           </label>
-          <button type="button" className="primary add-go" disabled={phase === 'busy' || saving || (done ? !on.length || !!asking || empty : !text.trim() && !photo)} onClick={done ? add : estimate}>{go}</button>
+          <GoButton disabled={phase === 'busy' || saving || (done ? !on.length || !!asking || empty : !text.trim() && !photo)} onTap={() => void (done ? add() : estimate())}
+            small={done && on.length && !asking && !empty && target > 0 && !note ? `${on.length < items.length ? `${k(sum.kcal)} kcal, ` : ''}${k(Math.abs(left))} kcal ${left < 0 ? 'over' : 'left'} after this` : undefined}>{go}</GoButton>
         </div>
-        <p className={`fa-note${meal.warn ? ' warn' : ''}`} role="status">{note || (done ? '' : photo ? (text.trim() ? 'Your words and the photo are read together' : 'Best with words too: how much, how it was cooked') : text ? '' : 'Words, a photo of the food or its label, or both')}</p>
+        {(note || !done) && <p className={`fa-note${meal.warn ? ' warn' : ''}`} role="status">{note || (photo ? (text.trim() ? 'Your words and the photo are read together' : 'Best with words too: how much, how it was cooked') : text ? '' : 'Words, a photo of the food or its label, or both')}</p>}
       </Dock>
     </div>
   )
+}
+
+/** The plate is as big as the room between what you write and the button, and rests in the middle of it; the keyboard
+ *  makes it smaller, not covered. With an answer it goes up, to make room for the foods. */
+function useRoom(done: boolean) {
+  const box = useRef<HTMLDivElement>(null)
+  const measure = useCallback(() => {
+    const s = scroller(), el = box.current
+    if (!s || !el) return
+    const kb = 'kb' in document.documentElement.dataset
+    const gap = parseFloat(getComputedStyle(el).marginTop) || 0
+    const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop - gap + 12
+    const most = Math.min(s.clientWidth / 2 - 20, 186), room = s.clientHeight - top - (kb ? 84 : 128)
+    const r = Math.round(done && !kb ? most : Math.max(70, Math.min(most, (room - 18) / 2)))
+    el.style.setProperty('--hm-pr', `${r}px`)
+    el.style.marginTop = `${12 + (done ? 0 : Math.max(0, Math.round((room - 2 * r - 18) * 0.4)))}px`
+    settle()
+  }, [done])
+  useLayoutEffect(measure)
+  useEffect(() => {
+    const s = scroller()
+    if (!s) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(s)
+    return () => ro.disconnect()
+  }, [measure])
+  return box
 }
 
 /** Shows the calories one dish after the other, so the total adds up in front of you. */
@@ -319,100 +360,20 @@ function Sentence({ text, marks, onChange, onDone }: { text: string; marks: { b:
   )
 }
 
-interface Seat { x: number; y: number; d: number; w: number }
-/** An even grid: every dish has its own cell and its name under it, so nothing overlaps and nothing is left out. */
-function seat(n: number, i: number, wd: number, ht: number): Seat {
-  const low = ht < 250
-  const c = low ? (n < 4 ? n : Math.ceil(n / 2)) : n < 3 ? n : n < 5 ? 2 : n < 10 ? 3 : 4
-  const rows = Math.ceil(n / c), y = Math.floor(i / c), inRow = y === rows - 1 ? n - c * (rows - 1) : c
-  const W = (wd - 28) / c, H = ht / rows, gap = low && rows > 1 ? 20 : 32
-  return { x: wd / 2 + ((i % c) - (inRow - 1) / 2) * W, y: (y + 0.5) * H - gap / 2 + 3, d: Math.max(28, Math.min(W * 0.9, H - gap - 6, 270)), w: W - 6 }
-}
-
-/** The table: dishes drop in as you type, or your photo; after the estimate each dish shows its calories. */
-function Table({ dishes, cur, done, photo, reading, rev, from, onPick, onRemovePhoto }: {
-  dishes: Dish[]; cur?: string; done: boolean; photo?: string; reading: boolean; rev: number
-  from?: (MealItem['spot'])[]
-  onPick: (index: number) => void; onRemovePhoto?: () => void
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 358, h: 300 })
-  const measure = useCallback(() => {
-    const s = scroller(), el = box.current
-    if (!s || !el) return
-    const kb = 'kb' in document.documentElement.dataset
-    const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop
-    const room = s.clientHeight - top - (kb ? 84 : done ? 356 : 132)
-    const h = Math.round(Math.max(kb ? 124 : 176, Math.min(430, room)))
-    setSize((v) => (v.w === el.clientWidth && v.h === h ? v : { w: el.clientWidth, h }))
-  }, [done])
-  useLayoutEffect(measure)
-  useEffect(() => {
-    const s = scroller()
-    if (!s) return
-    const ro = new ResizeObserver(measure)
-    ro.observe(s)
-    return () => ro.disconnect()
-  }, [measure])
-
-  const seats = dishes.map((_, i) => seat(dishes.length, i, size.w, size.h))
-  // Dishes taken off fade where they were, then go.
-  const last = useRef<{ d: Dish; s: Seat }[]>([])
-  const [gone, setGone] = useState<{ d: Dish; s: Seat; id: number }[]>([])
-  const ids = dishes.map((d) => d.key).join('|')
-  useEffect(() => {
-    const out = last.current.filter((p) => !dishes.some((d) => d.key === p.d.key)).map((p) => ({ ...p, id: Math.random() }))
-    if (!out.length) return
-    setGone((g) => [...g, ...out])
-    window.setTimeout(() => setGone((g) => g.filter((x) => !out.includes(x))), 300)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids])
-  useEffect(() => { last.current = dishes.map((d, i) => ({ d, s: seats[i] })) })
-
-  const tight = dishes.length > 4 || size.h < 250
-  const place = (d: Dish, s: Seat): CSSProperties => {
-    const w = Math.round(s.d * Math.min(1, d.size))
-    return { width: w, height: w, transform: `translate(${Math.round(s.x - w / 2)}px, ${Math.round(s.y - w / 2)}px)`, '--cw': `${Math.round(s.w)}px`, '--lb': `${Math.round(s.d / 2)}px` } as CSSProperties
-  }
-  return (
-    <div ref={box} className={`fa-table${tight ? ' tight' : ''}`} style={{ height: size.h }}>
-      {!dishes.length && !photo && <img className="fa-empty" src={picUrl('plate')} alt="" />}
-      {photo && (
-        <div className={`fa-shot${reading ? ' reading' : ''}`}>
-          <img src={photo} alt="Your meal" />
-          {onRemovePhoto && <button type="button" onClick={onRemovePhoto} aria-label="Remove the photo"><GlyphX /></button>}
-        </div>
-      )}
-      {dishes.map((d, i) => {
-        const spot = from?.[i]
-        // From a photo, each dish comes out of its own place in it.
-        const start = spot && !lessMotion() ? { '--fx': `${Math.round(spot.u * size.w - seats[i].x)}px`, '--fy': `${Math.round(spot.v * size.h - seats[i].y)}px`, animationDelay: `${i * 0.11}s` } as CSSProperties : { '--r': `${i % 2 ? 8 : -8}deg` } as CSSProperties
-        return (
-          <button type="button" key={d.key} className={`fa-dish${cur === d.key ? ' sel' : ''}${d.ask ? ' ask' : ''}`} style={place(d, seats[i])} onClick={() => onPick(i)} disabled={!done}
-            aria-pressed={done ? cur === d.key : undefined} aria-label={d.tag ? `${d.name}, ${d.tag}${d.ask ? '' : ' kcal'}` : d.name}>
-            <span className={`fa-dish-in${spot ? ' out-of-photo' : ''}`} style={start}><span key={d.tag ? `t${rev}` : 'w'} className={d.tag ? 'fa-look' : undefined}><FoodPic food={d.look} /></span></span>
-            <span className="fa-tag"><span>{d.name}</span>{d.tag && <b>{d.tag}</b>}</span>
-          </button>
-        )
-      })}
-      {gone.map((g) => <span key={g.id} className="fa-dish gone" style={place(g.d, g.s)} aria-hidden="true"><span className="fa-dish-in"><FoodPic food={g.d.look} /></span></span>)}
-    </div>
-  )
-}
-
 const SIZES = [['Smaller', 0.75], ['As guessed', 1], ['Bigger', 1.33]] as const
 
-/** The dish you tapped: its amount, where the numbers came from, its picture, and whether to keep it. */
-function Item({ item: i, guess, alone, onChange, onPicture }: { item: MealItem; guess?: { amount: number; unit: AmountUnit }; alone: boolean; onChange: (p: Partial<MealItem>) => void; onPicture: () => void }) {
+/** One food of the meal: a row like Home's. Tap it for its amount, where the numbers came from, its picture, and whether to keep it. */
+function Item({ item: i, open, counted, guess, alone, onOpen, onChange, onPicture }: { item: MealItem; open: boolean; counted: boolean; guess?: { amount: number; unit: AmountUnit }; alone: boolean; onOpen: () => void; onChange: (p: Partial<MealItem>) => void; onPicture: () => void }) {
   const m = itemMacros(i)
   const noun = servingNoun(i.servingLabel)
+  const much = `${fmtQty(i.amount, i.unit)} ${unitName(i.unit, noun, false, i.amount)}`
   if (i.ask) {
     return (
-      <div className="fa-ask">
+      <li className="fa-item"><div className="fa-ask">
         <div><b>The photo shows {i.ask} {unitName('serving', noun, false, i.ask)}</b><small>You wrote {fmtQty(i.amount, 'serving')}. Which one is right?</small></div>
         <button type="button" onClick={() => onChange({ ask: undefined })}>{fmtQty(i.amount, 'serving')}</button>
         <button type="button" onClick={() => onChange({ amount: i.ask, ask: undefined })}>{i.ask}</button>
-      </div>
+      </div></li>
     )
   }
   const units = availableUnits(itemInfo(i)).filter((u): boolean => u !== 'l')
@@ -423,26 +384,29 @@ function Item({ item: i, guess, alone, onChange, onPicture }: { item: MealItem; 
   // The AI only suggests a picture; it is used when you say yes.
   const hint = !i.food && !i.photo && !i.pic && !picFor(i.name) && i.hint && PICS[i.hint] ? i.hint : undefined
   return (
-    <div className="fa-item">
+    <li className={`fa-item${open ? ' open' : ''}`}>
       <div className="fa-item-top">
-        <button type="button" className="fa-item-pic" onClick={onPicture} disabled={!!i.food} aria-label={`Change the picture of ${i.name}`}><FoodPic food={itemLook(i)} /></button>
-        <div className="fa-tx">
-          {i.food ? <b>{i.name}</b> : <input {...WORD} value={i.name} onChange={(e) => onChange({ name: e.target.value })} aria-label="Name of this food" />}
-          <small>{k(m.protein)} P · {k(m.carbs)} C · {k(m.fat)} F</small>
-        </div>
-        <AmountStep key={i.unit} amount={i.amount} unit={i.unit} noun={noun} name={i.name} onChange={(amount) => onChange({ amount })} />
+        <button type="button" className="fa-pic" onClick={open && !i.food ? onPicture : onOpen} aria-label={open && !i.food ? `Change the picture of ${i.name}` : `${i.name}: ${open ? 'close' : 'open'}`}><FoodPic food={itemLook(i)} /></button>
+        <button type="button" className="fa-hit" onClick={onOpen} aria-expanded={open}>
+          <span className="fa-tx"><b>{i.name}</b><small>{open ? macroWords(m) : much}</small></span>
+          <span className={`fa-kc${counted ? '' : ' wait'}`}>{k(m.kcal)}</span>
+        </button>
       </div>
-      <div className="fa-item-unit">
-        {units.length > 1
-          ? <button type="button" onClick={() => onChange(cycleUnit(i))} aria-label={`Counted in ${unitName(i.unit, noun)}. Tap to use ${unitName(other!, noun)}`}>{unitName(i.unit, noun, false, i.amount)}<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M7 14l5 5 5-5" /></svg></button>
-          : <span>{unitName(i.unit, noun, false, i.amount)}</span>}
-        {other && equiv > 0 && <span>≈ {fmtQty(equiv, other)}{other === 'serving' ? ` ${unitName('serving', noun, false, equiv)}` : ''}</span>}
+      {open && <div className="fa-open">
+      <div className="fa-line fa-amt">
+        <span>{units.length > 1
+          ? <button type="button" className="fa-unit" onClick={() => onChange(cycleUnit(i))} aria-label={`Counted in ${unitName(i.unit, noun)}. Tap to use ${unitName(other!, noun)}`}>{unitName(i.unit, noun, false, i.amount)}<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5-5 5 5M7 14l5 5 5-5" /></svg></button>
+          : unitName(i.unit, noun, false, i.amount)}
+          {other && equiv > 0 && <small>about {fmtQty(equiv, other)}{other === 'serving' ? ` ${unitName('serving', noun, false, equiv)}` : ''}</small>}
+        </span>
+        <AmountStep key={i.unit} amount={i.amount} unit={i.unit} noun={noun} name={i.name} onChange={(amount) => onChange({ amount })} />
       </div>
       {guess && base > 0 && (
         <div className="add-size" role="group" aria-label="Portion size">
           {SIZES.map(([label, f]) => { const v = f === 1 ? base : round(base * f); return <button type="button" key={label} aria-pressed={Math.abs(i.amount - v) < 1e-6} onClick={() => onChange({ amount: v })}>{label}</button> })}
         </div>
       )}
+      {!i.food && <label className="fa-line fa-namer"><span>Name</span><input {...WORD} value={i.name} onChange={(e) => onChange({ name: e.target.value })} aria-label="Name of this food" /></label>}
       {i.food
         ? <div className="src compact"><span className="src-head"><span className="src-kind">Your saved food</span></span><span className="src-note">Uses the numbers you saved</span></div>
         : <SourceLine type={i.sourceType ?? 'estimate'} site={i.source} url={i.sourceUrl} note={i.note || i.servingLabel} />}
@@ -456,7 +420,8 @@ function Item({ item: i, guess, alone, onChange, onPicture }: { item: MealItem; 
       )}
       {!i.food && <SwitchLine label="Save to my foods" on={i.save} onChange={(save) => onChange({ save })} />}
       {!alone && <button type="button" className="fa-leave" onClick={() => onChange({ on: false })}>I didn’t have this</button>}
-    </div>
+      </div>}
+    </li>
   )
 }
 

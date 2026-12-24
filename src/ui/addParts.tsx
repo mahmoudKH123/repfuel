@@ -6,8 +6,8 @@ import type { Macros } from '../db/types'
 import type { SourceType } from '../logic/meal'
 import { STEP, unitName, type AmountUnit } from '../logic/units'
 import { GlyphMinus, GlyphPlus } from './icons'
+import { onTapUp } from './tap'
 import { NUM } from './keys'
-import { useCountUp } from './motion'
 
 /* Parts shared by the Add food pages: Add food, Describe, New food and a food's own page. */
 
@@ -23,6 +23,11 @@ export const leftAfter = (target: number, eaten: number, added: number) => {
 export const short = (name: string) => (name.length > 22 ? name.slice(0, 20).trimEnd() + '…' : name)
 
 export const lessMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+/** The day a food goes into: what's eaten already and the target. */
+export interface Day { eaten: Macros; target: Macros }
+/** "70 protein, 164 carbs, 60 fat" */
+export const macroWords = (m: Omit<Macros, 'kcal'>) => `${k(m.protein)} protein, ${k(m.carbs)} carbs, ${k(m.fat)} fat`
 
 /** Moves between the Add food pages; the dish or the pack flies from one to the other where the phone can do that. */
 export function glide(change: () => void) {
@@ -42,6 +47,35 @@ export function Dock({ className = '', children }: { className?: string; childre
 /** What was typed in a number box, as a clean number text: a comma is a dot, nothing but digits and one dot (".5" is "0.5"). */
 export const cleanNum = (v: string) => v.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').replace(/^0+(?=\d)/, '').replace(/^\./, '0.')
 
+/** The page's one button: flat, cream, the same as Train's. */
+export function GoButton({ children, small, form, disabled, onTap }: { children: ReactNode; small?: string; form?: string; disabled?: boolean; onTap?: () => void }) {
+  // Counts when the finger lifts: Safari can drop the click while food is landing on the plate. (A keyboard still clicks.)
+  const tap = onTapUp(() => { if (disabled) return; if (form) (document.getElementById(form) as HTMLFormElement).requestSubmit(); else onTap?.() })
+  return (
+    <button type={form ? 'submit' : 'button'} form={form} className="lf-log add-go" disabled={disabled} {...tap} onClick={(e) => { if (!form) tap.onClick(e); else if (e.detail) e.preventDefault() }}>
+      <b>{children}</b>{small && <small>{small}</small>}
+    </button>
+  )
+}
+
+/** The black plate, small: the picture of Find by macros. */
+export const PlateIcon = () => (
+  <svg className="fa-plate" width="50" height="50" viewBox="0 0 50 50" aria-hidden="true">
+    <defs>
+      <linearGradient id="pi-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#474c49" /><stop offset="0.5" stopColor="#262a28" /><stop offset="1" stopColor="#141716" /></linearGradient>
+      <linearGradient id="pi-wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0b0d0c" /><stop offset="0.6" stopColor="#242826" /><stop offset="1" stopColor="#5a605d" /></linearGradient>
+    </defs>
+    <circle cx="25" cy="25" r="24" fill="url(#pi-rim)" /><circle cx="25" cy="25" r="18.9" fill="url(#pi-wall)" /><circle cx="25" cy="25" r="16.4" fill="#1b1e1d" /><path d="M39.6 28.2a15 15 0 0 1-11.4 11.4" fill="none" stroke="#8d9691" strokeWidth="1.1" strokeLinecap="round" /><path d="M4.6 17.2A22 22 0 0 1 17.2 4.6" fill="none" stroke="#7c8580" strokeWidth="0.9" strokeLinecap="round" />
+  </svg>
+)
+
+/** An amount you can type; the − and + for it are on the plate. */
+export function AmountField({ amount, label, onChange }: { amount: number; label: string; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(amount || ''))
+  if (Number(text) !== amount) setText(amount ? String(amount) : '')
+  return <input {...NUM} className="fa-type" type="text" value={text} style={{ width: `${Math.max(2, text.length) + 1.4}ch` }} onFocus={(e) => e.currentTarget.select()} onChange={(e) => { const t = cleanNum(e.target.value); setText(t); onChange(Number(t) || 0) }} aria-label={label} />
+}
+
 /** Less, the amount (tap to type it), more. */
 export function AmountStep({ amount, unit, noun, name, onChange }: { amount: number; unit: AmountUnit; noun: string; name: string; onChange: (v: number) => void }) {
   const [text, setText] = useState(String(amount || ''))
@@ -58,25 +92,6 @@ export function AmountStep({ amount, unit, noun, name, onChange }: { amount: num
         aria-label={`Amount of ${name} in ${unitName(unit, noun)}`}
       />
       <button type="button" onClick={() => bump(step)} aria-label={`More ${name}`}><GlyphPlus /></button>
-    </div>
-  )
-}
-
-/** Calories in big, the three macros beside them, and one bar showing how the calories split. */
-export function Total({ macros: m, note, over }: { macros: Macros; note?: string; over?: boolean }) {
-  const kcal = useCountUp(m.kcal, 420)
-  const share = [m.protein * 4, m.carbs * 4, m.fat * 9]
-  const any = share[0] + share[1] + share[2] > 0
-  return (
-    <div className="fa-total">
-      <div className="fa-total-row">
-        <b>{k(kcal)}</b><small>kcal</small>
-        <span><i className="protein">{k(m.protein)} P</i><i className="carbs">{k(m.carbs)} C</i><i className="fat">{k(m.fat)} F</i></span>
-      </div>
-      <div className="fa-bar" style={any ? undefined : { opacity: 0 }} aria-hidden="true">
-        {(['protein', 'carbs', 'fat'] as const).map((key, i) => <i key={key} className={`${key}${share[i] ? '' : ' zero'}`} style={{ flexGrow: share[i] }} />)}
-      </div>
-      {note && <p className={over ? 'over' : ''}>{note}</p>}
     </div>
   )
 }

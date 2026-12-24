@@ -10,6 +10,7 @@ import { UndoPill } from './ui/UndoPill'
 import { IconPlus, IconSettings, IconToday, IconTrain, IconWeek } from './ui/icons'
 import { useTabBubble } from './ui/tabBubble'
 import { scrollToTop } from './ui/scroller'
+import { Stage } from './ui/Stage'
 
 type Tab = 'today' | 'week' | 'train' | 'settings'
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
@@ -30,9 +31,6 @@ function useToday(): string {
   }, [])
   return today
 }
-
-/** Today's backdrop, on top of the tab colours (today.css): training light, rest light and the pool round the plate. */
-const Stage = () => <div className="stage"><i className="stage-train" /><i className="stage-rest" /></div>
 
 export default function App() {
   const today = useToday()
@@ -90,8 +88,8 @@ export default function App() {
     </>
   )
 
-  // The undo pill stays mounted in the same place whichever view is showing.
-  if (adding) return <><><div className="aurora" aria-hidden="true" /><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => { setAdding(false); setAddTabs(true) }} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div></><UndoPill /></>
+  // The undo pill stays mounted in the same place whichever view is showing. (The pool of light comes with Add food's plate.)
+  if (adding) return <><><div className="aurora" aria-hidden="true"><Stage /><div className="stage"><i className="stage-pool" style={{ opacity: 0 }} /></div></div><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => { setAdding(false); setAddTabs(true) }} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div></><UndoPill /></>
 
   return (
     <><div className="app">

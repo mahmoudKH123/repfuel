@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
+import { scroller } from './scroller'
 
 /** − and +: one step (`by`) per tap, faster and faster while held. */
 export function useHold(run: (by: number) => void) {
@@ -38,3 +39,12 @@ export const onTapUp = (run: () => void) => ({
   },
   onClick: (e: MouseEvent) => { if (e.detail === 0) run() }, // a keyboard
 })
+
+let moved = -1e4, still = true
+// Only the page itself: the line of food groups also slides, a moment after you stop.
+window.addEventListener('scroll', (e) => { if (e.target === scroller()) moved = performance.now() }, { capture: true, passive: true })
+/** The same in a long list: a tap that only stops the list from rolling doesn't count. */
+export const onListTap = (run: () => void) => {
+  const tap = onTapUp(() => { if (still) run() })
+  return { ...tap, onPointerDown: (e: PointerEvent) => { still = performance.now() - moved > 90; tap.onPointerDown(e) } }
+}

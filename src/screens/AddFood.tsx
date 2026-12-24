@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { logFood, logQuick, setFoodPicture } from '../db/repo'
@@ -9,9 +9,10 @@ import { kindOf, labelGrams, portionOf, type MealItem, type SourceType } from '.
 import { formatDay } from '../logic/dates'
 import type { AiFood } from '../logic/ai'
 import { PICS } from '../logic/foodArt'
+import { createPortal } from 'react-dom'
 import { findFoods, shelves } from '../logic/shelves'
 import { fitStart, leftTarget, type FitState } from '../logic/fit'
-import { availableUnits, convert, fmtQty, labelWithWeight, quickAmounts, servingNoun, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
+import { STEP, availableUnits, convert, fmtQty, labelWithWeight, quickAmounts, servingNoun, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
 import { FoodForm } from './FoodForm'
 import { FitFinder } from './FitFinder'
 import { Describe, newMeal, type Meal } from './Describe'
@@ -19,7 +20,13 @@ import { NewFood, newFood, type NewFoodState } from './NewFood'
 import { useWeek } from '../ui/hooks'
 import { GlyphMinus, GlyphPlus, GlyphX } from '../ui/icons'
 import { FoodPic, PicSheet, picUrl, shownPic } from '../ui/FoodPic'
-import { AmountStep, Dock, IconCamera, SourceLine, SwitchLine, Total, UnitSwitch, cleanNum, glide, k, leftAfter, lessMotion, saveNew, short } from '../ui/addParts'
+import { AmountField, Dock, GoButton, IconCamera, PlateIcon, SourceLine, SwitchLine, UnitSwitch, cleanNum, glide, k, leftAfter, lessMotion, macroWords, saveNew, short, type Day } from '../ui/addParts'
+import { AddedPlate, FoodPlate, flyTo, type Added, type Dish } from '../ui/FoodPlate'
+import { hotText, thud } from '../ui/foodEngine'
+import { foodPlateReady } from '../ui/plateGL'
+import { haptic } from '../ui/haptic'
+import { onListTap } from '../ui/tap'
+import { Stage } from '../ui/Stage'
 import { fmtAmount } from '../ui/format'
 import { scroller, scrollToTop } from '../ui/scroller'
 import { NUM, WORD } from '../ui/keys'
@@ -56,7 +63,8 @@ interface Draft extends Macros {
 }
 
 type View = { kind: 'home' } | { kind: 'describe'; auto?: boolean } | { kind: 'new' } | { kind: 'fit' } | { kind: 'edit'; food: Food } | { kind: 'detail'; draft: Draft; from?: 'fit' | 'describe' }
-const TITLE: Record<View['kind'], string> = { home: 'Add food', describe: 'Describe', new: 'New food', fit: 'Find by macros', edit: 'Edit food', detail: 'Add food' }
+const TITLE: Record<View['kind'], string> = { home: 'Food', describe: 'Describe', new: 'New food', fit: 'By macros', edit: 'Edit food', detail: 'Food' }
+const none: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10
 const each = (m: Macros, f: (v: number) => number): Macros => ({ kcal: f(m.kcal), protein: f(m.protein), carbs: f(m.carbs), fat: f(m.fat) })
@@ -73,7 +81,11 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   }, [])
   const week = useWeek(date, today)
   const day = week?.days.find((d) => d.date === date)
-  const eaten = day?.eaten.kcal ?? 0, target = day?.target.kcal ?? 0
+  // From the tap on Add until you are back at the list, the numbers stay as they were: only the plate counts down.
+  const [held, setHeld] = useState<Day | null>(null)
+  const full: Day = held ?? { eaten: day?.eaten ?? none, target: day?.target ?? none }
+  const eaten = full.eaten.kcal, target = full.target.kcal
+  const hold = (on: boolean) => setHeld(on ? full : null)
 
   const [query, setQuery] = useState('')
   const [view, setView] = useState<View>({ kind: 'home' })
@@ -82,16 +94,20 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const [only, setOnly] = useState(false)
   const [sheet, setSheet] = useState<number | null>(null)
   const [done, setDone] = useState<false | 'in' | 'out'>(false)
+  const [added, setAdded] = useState<Added | null>(null)
+  // How many times you added: each time the plate comes up fresh, also when a quick Undo left your picks where they were.
+  const [round, setRound] = useState(0)
   // Kept here, so each page is as you left it when you come back to it.
   const [fit, setFit] = useState<FitState | null>(null)
   const [meal, setMeal] = useState<Meal>(newMeal)
   const [fresh, setFresh] = useState<NewFoodState>(newFood)
 
+  // Made ready while you look at the list, so the first food you pick doesn't wait for it.
+  useEffect(() => { const t = window.setTimeout(foodPlateReady, 350); return () => window.clearTimeout(t) }, [])
+
   // The meal photo is freed when another one takes its place or the page closes.
   const photoUrl = meal.photo?.url
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
-  // The page's colour goes back to neutral when Add food closes.
-  useEffect(() => () => { document.documentElement.style.removeProperty('--food') }, [])
 
   // Each page starts at its top; the list comes back where you left it.
   const listAt = useRef(0)
@@ -113,16 +129,10 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const total = sum(picked.map((p) => scaleFood(p.food, p.amount)))
   if (only && !picked.length) setOnly(false)
 
-  // The page warms to the colour of the food you picked last.
-  const lastPic = picked.length ? shownPic(picked[picked.length - 1].food) : null
-  useEffect(() => {
-    if (view.kind === 'home' || view.kind === 'fit' || view.kind === 'edit') document.documentElement.style.setProperty('--food', lastPic && view.kind === 'home' ? PICS[lastPic].color : '')
-  }, [lastPic, view.kind])
-
   const setAmount = (id: number, amount: number) => setPicks((list) => (amount > 0
     ? list.some((p) => p.id === id) ? list.map((p) => (p.id === id ? { ...p, amount } : p)) : [...list, { id, amount }]
     : list.filter((p) => p.id !== id)))
-  const pick = (f: Food, from: Element) => { setAmount(f.id!, portionOf(f).start); fly(from) }
+  const pick = (f: Food, from: Element) => { haptic(); setAmount(f.id!, portionOf(f).start); if (!lessMotion()) flyTo(from, picked.length + 1) }
 
   /** `amount` is in the food's own unit; without one the page opens on your pick, or one portion. */
   const open = (f: Food, amount?: number, from?: 'fit') => {
@@ -131,27 +141,35 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
     to({ kind: 'detail', from, draft: { source: 'saved', food: f, name: f.name, baseAmount: f.baseAmount, unit: f.unit, servingLabel: f.servingLabel ?? fmtAmount(f.baseAmount, f.unit), ...shown, estimate: f.estimate, note: f.needsReview ? f.note ?? 'Check these numbers.' : undefined, ...labelGrams(f), kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat } })
   }
 
-  const logging = useRef(false)
+  const logging = useRef(false), undone = useRef(false)
   const logPicks = async () => {
     if (logging.current || !picked.length) return
     logging.current = true
+    undone.current = false
     const before = picks
+    hold(true)
     try {
       await undoable(
         `Added ${picked.length === 1 ? short(picked[0].food.name) : `${picked.length} foods`}`,
         () => db.transaction('rw', db.entries, () => Promise.all(picked.map((p) => logFood(date, p.food, p.amount)))),
-        { detail: leftAfter(target, eaten, total.kcal), onUndo: () => setPicks((now) => (now.length ? now : before)) },
+        { detail: leftAfter(target, eaten, total.kcal), onUndo: () => { undone.current = true; setPicks((now) => (now.length ? now : before)) } },
       )
-      setPicks([])
-      finish()
-    } finally { logging.current = false }
+      finish(total, true)
+    } catch { logging.current = false; hold(false) }
   }
 
-  // After adding, stay on this page: a check plays, then you're back at the list with an Undo. The list swaps in under
-  // the check, then the check fades away to show it (no one-frame cut).
-  const finish = () => {
+  // After adding, stay on Add food: the plate turns over, counts down to what's left, rolls off, and you're back at the list.
+  // Your picks are cleared once they are added, but not after a quick Undo, or when it was a meal or a new food that was added.
+  const finish = (m: Macros, picksToo = false) => {
+    const minus = (a: Macros, b: Macros): Macros => ({ kcal: a.kcal - b.kcal, protein: a.protein - b.protein, carbs: a.carbs - b.carbs, fat: a.fat - b.fat })
+    const was = minus(full.target, full.eaten)
+    haptic()
+    setAdded({ was, left: minus(was, m), target: full.target, share: target ? (eaten + m.kcal) / target : 0 })
     setDone('in')
+    window.setTimeout(() => setDone('out'), 1050)
     window.setTimeout(() => {
+      if (picksToo && !undone.current) setPicks([])
+      logging.current = false
       setQuery('')
       setOnly(false)
       setMeal(newMeal())
@@ -159,9 +177,11 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
       listAt.current = 0
       setView({ kind: 'home' })
       scrollToTop()
-      setDone('out')
-    }, 750)
-    window.setTimeout(() => setDone(false), 1000)
+      setDone(false)
+      setAdded(null)
+      setHeld(null)
+      setRound((n) => n + 1)
+    }, 1265)
   }
 
   const tabsOn = view.kind === 'home' && picked.length === 0
@@ -205,24 +225,39 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const sheetFood = sheet === null ? undefined : byId.get(sheet)
   const dayLong = formatDay(date, { weekday: 'long', day: 'numeric', month: 'long' })
   const listed = !q && !only
+  // One number everywhere: what's left with your picks in it, as on the plate below.
+  const leftNow = target - eaten - total.kcal
+
+  const share = target ? (eaten + total.kcal) / target : 0
+  const pickDishes: Dish[] = picked.map((p) => { const pic = shownPic(p.food); return { key: String(p.id), look: p.food, size: pic ? PICS[pic].size : 1 } })
+  const Chevron = <svg className="fa-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
 
   return (
-    <div className={`addpage fa-${view.kind}${view.kind === 'detail' || view.kind === 'describe' || view.kind === 'new' ? ' docked' : ''}${view.kind === 'home' && picked.length ? ' picking' : ''}${tabsOn ? ' tabbed' : ''}`} role="dialog" aria-label="Add food">
+    <div className={`addpage hm fa-${view.kind}${view.kind === 'detail' || view.kind === 'describe' || view.kind === 'new' || view.kind === 'edit' ? ' docked' : ''}${view.kind === 'home' && picked.length ? (only ? ' docked checking' : ' picking') : ''}${tabsOn ? ' tabbed' : ''}${done ? ' fin' : ''}`} role="dialog" aria-label="Add food">
       {/* Copy of the page background behind the pinned button, so content scrolls under it cleanly. */}
-      <div className="aurora add-cover" aria-hidden="true" />
-      {/* The list has the large title of the other tabs; its inner pages get a slim centred one with the way back. */}
+      <div className="aurora add-cover" aria-hidden="true"><Stage /></div>
+      {/* The list has the masthead of Home and Train; its inner pages get a slim one with the way back. */}
       {view.kind === 'home' ? (
-        <header className="add-top"><div className="td-date"><h1>Add food</h1><span>{date === today ? 'Today · ' : ''}{dayLong}</span></div></header>
+        <header className="hm-head fa-mast">
+          <small className="hm-kick"><span>{date === today ? 'Today' : dayLong}</span></small>
+          <div className="hm-line">
+            <h1 className="hm-word"><b><span className="in">{[...(only ? 'Picks' : 'Food')].map((c, i) => <u key={`${only}${i}`} style={{ '--i': i } as CSSProperties}>{c}</u>)}</span></b></h1>
+            {only
+              ? <button type="button" className="hm-day fa-more" onClick={() => setOnly(false)}>Add more</button>
+              : target > 0 && <span className="hm-day" style={leftNow < 0 ? { color: hotText(share - 1) } : undefined}>{k(Math.abs(leftNow))} kcal {leftNow < 0 ? 'over' : 'left'}</span>}
+          </div>
+        </header>
       ) : (
         <header className="fa-top">
-          <button onClick={back} aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
-          <h1>{TITLE[view.kind]}<span>{date === today ? 'Today' : formatDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}</span></h1>
+          <button onClick={back} aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
+          <h1>{TITLE[view.kind]}</h1>
+          <span>{date === today ? 'Today' : formatDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
         </header>
       )}
 
       {view.kind === 'home' && (
-        <div>
-          <div className="fa-find">
+        <div className="ap-body">
+          {!only && <div className="fa-find">
             <label>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
               <input {...WORD} type="search" autoCapitalize="none" enterKeyHint="search" placeholder="Search your foods" value={query} onChange={(e) => { setQuery(e.target.value); setOnly(false) }} aria-label="Search your foods" />
@@ -231,10 +266,10 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
             <button className="fa-pen" onClick={() => byHand()} aria-label="Enter a food by hand">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 20 1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.500 19z" /><path d="m14.5 6 3.500 3.500" /></svg>
             </button>
-          </div>
+          </div>}
 
           {listed && (
-            <div className="fa-card fa-ways">
+            <div className="fa-ways">
               <button className="fa-way" onClick={() => describe()}>
                 <span className="fa-pic"><img className="fp fp-dish" src={picUrl('eggs')} alt="" /></span>
                 <span className="fa-tx"><b>Describe a meal</b><small>Words, a photo, or both</small></span>
@@ -242,9 +277,9 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
               </button>
               {left && (
                 <button className="fa-way" onClick={openFit}>
-                  <span className="fa-pic fa-bars" aria-hidden="true"><i className="protein" /><i className="carbs" /><i className="fat" /></span>
-                  <span className="fa-tx"><b>Find by macros</b><small><b className="protein">{left.protein} P</b> <b className="carbs">{left.carbs} C</b> <b className="fat">{left.fat} F</b> left</small></span>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+                  <span className="fa-pic"><PlateIcon /></span>
+                  <span className="fa-tx"><b>Find by macros</b><small>{left.protein} protein, {left.carbs} carbs, {left.fat} fat left</small></span>
+                  {Chevron}
                 </button>
               )}
             </div>
@@ -254,55 +289,56 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
           {listed && groups.map((g, i) => (
             <section key={g.id} className={`fa-group${g.id === 'check' ? ' check' : ''}`} data-group={g.id} aria-label={g.name}>
               <h2>{g.name}<span>{g.foods.length}</span></h2>
-              <ul className="fa-card">{g.foods.map((f, n) => row(f, i === 0 ? n : 99))}</ul>
+              <ul className="fa-list">{g.foods.map((f, n) => row(f, i === 0 ? n : 99))}</ul>
             </section>
           ))}
 
           {only && (
-            <section className="fa-group" aria-label="Your picks">
-              <h2>Your picks<button type="button" onClick={() => setOnly(false)}>Add more</button></h2>
-              <ul className="fa-card">{picked.map((p, n) => row(p.food, n))}</ul>
-              <Total macros={total} over={target > 0 && eaten + total.kcal > target} note={target > 0 ? leftAfter(target, eaten, total.kcal) + (eaten + total.kcal > target ? '' : ' after these') : undefined} />
+            <section aria-label="Your picks">
+              <FoodPlate face={{ kind: 'food', macros: total, fill: fillOf(full, total), caption: `${picked.length} ${picked.length === 1 ? 'FOOD' : 'FOODS'}`, share }} dishes={pickDishes} spread="close"
+                label={`${k(total.kcal)} calories picked: ${macroWords(total)}`} onDish={(key) => open(byId.get(Number(key))!)} dishLabel={(key) => `${byId.get(Number(key))?.name}: exact amount`} />
+              <ul className="fa-list ap-under">{picked.map((p, n) => row(p.food, n))}</ul>
               <button type="button" className="fa-leave" onClick={() => { setPicks([]); setOnly(false) }}>Clear all</button>
             </section>
           )}
 
           {q && !only && (
             <section className="fa-group" aria-label="Search results">
-              {found.length > 0 ? <ul className="fa-card">{found.map((f, n) => row(f, n))}</ul> : <div className="fa-none"><img src={picUrl('plate')} alt="" /><p>Not in your foods yet</p></div>}
-              <div className="fa-card fa-ways">
-                <button className="fa-way" onClick={() => describe(q)}><span className="fa-tx"><b>Estimate “{q}”</b><small>AI looks it up and works out the numbers</small></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>
-                <button className="fa-way" onClick={() => byHand(q)}><span className="fa-tx"><b>Enter it yourself</b><small>From the label</small></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>
+              {found.length > 0 ? <ul className="fa-list">{found.map((f, n) => row(f, n))}</ul> : <p className="hm-none fa-none">Not in your foods yet.</p>}
+              <div className="fa-ways">
+                <button className="fa-way" onClick={() => describe(q)}><span className="fa-tx"><b>Estimate “{q}”</b><small>AI looks it up and works out the numbers</small></span>{Chevron}</button>
+                <button className="fa-way" onClick={() => byHand(q)}><span className="fa-tx"><b>Enter it yourself</b><small>From the label</small></span>{Chevron}</button>
               </div>
             </section>
           )}
         </div>
       )}
 
-      {view.kind === 'describe' && <Describe meal={meal} set={setMeal} auto={!!view.auto} foods={foods} date={date} eaten={eaten} target={target} onLabel={label} onDone={finish} />}
-      {view.kind === 'new' && <NewFood food={fresh} set={setFresh} foods={foods} date={date} eaten={eaten} target={target} onDone={finish} />}
+      {view.kind === 'describe' && <Describe meal={meal} set={setMeal} auto={!!view.auto} foods={foods} date={date} day={full} onLabel={label} onHold={hold} onDone={finish} />}
+      {view.kind === 'new' && <NewFood food={fresh} set={setFresh} foods={foods} date={date} day={full} onHold={hold} onDone={finish} />}
       {view.kind === 'edit' && <FoodForm food={view.food} onDone={() => to({ kind: 'home' })} />}
       {view.kind === 'fit' && fit && (
         <FitFinder state={fit} set={(f) => setFit((s) => (s ? f(s) : s))} foods={foods} onFood={(r) => open(r.food, r.amount, 'fit')} onIdea={idea} />
       )}
       {view.kind === 'detail' && (
         <Detail
-          key={view.draft.name + view.draft.source} draft={view.draft} food={view.draft.food && byId.get(view.draft.food.id!)} eaten={eaten} target={target} date={date} onDone={finish}
+          key={view.draft.name + view.draft.source} draft={view.draft} food={view.draft.food && byId.get(view.draft.food.id!)} day={full} date={date} onHold={hold} onDone={finish}
           onPicture={view.draft.food ? () => setSheet(view.draft.food!.id!) : undefined} onEdit={view.draft.food ? () => to({ kind: 'edit', food: byId.get(view.draft.food!.id!) ?? view.draft.food! }) : undefined}
           // While you are picking foods, the amount goes with your picks instead of being logged straight away.
           toPicks={picked.length && view.draft.food ? (amount) => { setAmount(view.draft.food!.id!, amount); to({ kind: 'home' }) } : undefined}
         />
       )}
 
-      {view.kind === 'home' && picked.length > 0 && (
-        <Dock className="fa-dock fa-tray">
-          <button type="button" className="fa-sum" aria-expanded={only} onClick={() => { setQuery(''); setOnly((o) => !o); scrollToTop() }} aria-label={`${picked.length} picked, ${k(total.kcal)} calories. ${only ? 'Show all foods' : 'Check them'}`}>
-            <b key={picks.length}>{k(total.kcal)} kcal</b>
-            <small>{only ? 'Your picks' : `${picked.length} ${picked.length === 1 ? 'food' : 'foods'}, tap to check`}</small>
-          </button>
-          <button type="button" className="primary add-go" onClick={() => void logPicks()}>Add</button>
-        </Dock>
-      )}
+      {/* Your picks: the plate comes up from the bottom with the foods on it; the button stays where it is when you check them. */}
+      {view.kind === 'home' && picked.length > 0 && createPortal(
+        <div className={`ap-layer${done ? ' fin' : ''}`}>
+          {!only && (
+            <FoodPlate key={round} at="tray" face={{ kind: 'tray', macros: { ...none, kcal: leftNow }, share }} before={picked.length === 1 ? { ...none, kcal: leftNow + total.kcal } : undefined} dishes={pickDishes} spread="row" label="Your picks">
+              <button type="button" className="ap-hit" onClick={() => { haptic(); setQuery(''); setOnly(true); listAt.current = scroller()?.scrollTop ?? 0; scrollToTop() }} aria-label={`${picked.length} picked, ${k(total.kcal)} calories. Check them`} />
+            </FoodPlate>
+          )}
+          <div className="ap-go"><GoButton onTap={() => void logPicks()} small={`${k(total.kcal)} kcal`}>Add {picked.length} {picked.length === 1 ? 'food' : 'foods'}</GoButton></div>
+        </div>, document.body)}
 
       {sheetFood && (
         <PicSheet food={{ ...sheetFood }} onClose={() => setSheet(null)} onPick={(l) => {
@@ -318,12 +354,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
         </PicSheet>
       )}
 
-      {done && (
-        <div className={`add-done${done === 'out' ? ' out' : ''}`} aria-live="polite">
-          <span><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
-          <p>Added</p>
-        </div>
-      )}
+      {done && added && createPortal(<AddedPlate added={added} out={done === 'out'} />, document.body)}
     </div>
   )
 }
@@ -338,24 +369,27 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
   const one = portionOf(f)
   const m = scaleFood(f, amount ?? one.start)
   const r2 = (v: number) => Math.round(v * 100) / 100
-  const start = () => { const pic = li.current?.querySelector('.fp'); if (pic) onPick(pic) }
+  // Safari drops a tap while the plate is coming up, so picks count when the finger lifts; the click that follows it is not a second one.
+  const at = useRef(-1e4)
+  const start = () => { const pic = li.current?.querySelector('.fp'); if (pic) { at.current = performance.now(); onPick(pic) } }
+  const step = (by: number) => { haptic(); thud(by); onAmount(r2(amount! + by * one.step)) }
   return (
     <li ref={li} className={`fa-row${on ? ' on' : ''}${index < 9 ? ' rise' : ''}`} style={index < 9 ? { '--i': index } as CSSProperties : undefined}>
       <button type="button" className="fa-pic" onClick={onPicture} aria-label={`Picture of ${f.name}: change it, set an exact amount or edit`}><FoodPic food={f} /></button>
-      <button type="button" className="fa-hit" onClick={on ? onOpen : start} aria-label={on ? `${f.name}: exact amount` : `Add ${f.name}, ${k(m.kcal)} calories`}>
+      <button type="button" className="fa-hit" {...(on ? { onClick: () => { if (performance.now() - at.current > 450) onOpen() } } : onListTap(start))} aria-label={on ? `${f.name}: exact amount` : `Add ${f.name}, ${k(m.kcal)} calories`}>
         <span className="fa-tx">
           <b>{f.name}</b>
-          <small>{f.needsReview && <em>check</em>}{macros ? `${k(m.kcal)} kcal · ${k(m.protein)} P ${k(m.carbs)} C ${k(m.fat)} F` : `${f.estimate ? 'est. ' : ''}${f.servingLabel ?? fmtAmount(f.baseAmount, f.unit)}`}</small>
+          <small>{f.needsReview && <em>check</em>}{macros ? macroWords(m) : `${f.estimate ? 'est. ' : ''}${f.servingLabel ?? fmtAmount(f.baseAmount, f.unit)}`}</small>
         </span>
         {!on && <span className="fa-kc">{k(m.kcal)}</span>}
       </button>
       {on && (
         <>
-          <button type="button" className="fa-round" onClick={() => onAmount(r2(amount - one.step))} aria-label={`Less ${f.name}`}><span><GlyphMinus /></span></button>
+          <button type="button" className="fa-round" {...onListTap(() => step(-1))} aria-label={`Less ${f.name}`}><span><GlyphMinus /></span></button>
           <output>{fmtQty(r2(amount / one.size), one.unit)}</output>
         </>
       )}
-      <button type="button" className="fa-round more" onClick={on ? () => onAmount(r2(amount + one.step)) : start} aria-label={on ? `More ${f.name}` : `Add ${f.name}`}><span><GlyphPlus /></span></button>
+      <button type="button" className="fa-round more" {...onListTap(on ? () => step(1) : start)} aria-label={on ? `More ${f.name}` : `Add ${f.name}`}><span><GlyphPlus /></span></button>
     </li>
   )
 }
@@ -363,7 +397,9 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
 /** The food groups' names in one line: they follow the scroll, and a tap jumps to that group. Floats under the clock while you scroll. */
 function Jump({ groups }: { groups: { id: string; name: string; foods: Food[] }[] }) {
   const nav = useRef<HTMLElement>(null)
-  const [now, setNow] = useState(groups[0]?.id)
+  // Until you scroll it is the first group, whichever that is by then: Recent loads a moment after the rest.
+  const [at, setNow] = useState<string>()
+  const now = groups.some((g) => g.id === at) ? at : groups[0]?.id
   const [stuck, setStuck] = useState(false)
   // While a tapped jump is still scrolling, the names in between don't light up.
   const jump = useRef(0)
@@ -406,35 +442,19 @@ function Jump({ groups }: { groups: { id: string; name: string; foods: Food[] }[
   )
 }
 
-/** The food's picture hops from its row down to your picks. */
-function fly(from: Element) {
-  if (lessMotion()) return
-  const a = from.getBoundingClientRect()
-  const ghost = from.cloneNode(true) as HTMLElement
-  // Two frames: the bar at the bottom may be opening this very moment.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    const b = document.querySelector('.fa-sum')?.getBoundingClientRect()
-    if (!b) return
-    const dx = b.left + 34 - a.left - a.width / 2, dy = b.top + b.height / 2 - a.top - a.height / 2
-    ghost.classList.add('fa-fly')
-    Object.assign(ghost.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` })
-    document.body.append(ghost)
-    const end = () => ghost.remove()
-    const move = ghost.animate(
-      [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx * 0.4 + 18}px, ${dy * 0.25 - 34}px) scale(1.25)`, opacity: 1, offset: 0.4 }, { transform: `translate(${dx}px, ${dy}px) scale(0.45)`, opacity: 0.2 }],
-      { duration: 480, easing: 'cubic-bezier(0.45, 0.05, 0.3, 1)' },
-    )
-    move.onfinish = end
-    move.oncancel = end
-  }))
+/** How far each macro's name is painted on the plate: the share of the day with this food in it. */
+const fillOf = (d: Day, m: Macros) => {
+  const f = (key: 'protein' | 'carbs' | 'fat') => (d.target[key] ? (d.eaten[key] + m[key]) / d.target[key] : 0)
+  return { protein: f('protein'), carbs: f('carbs'), fat: f('fat') }
 }
 
 /** A food's own page: its picture, the amount in any unit, and for a new one its numbers and whether to keep it. */
-function Detail({ draft, food, eaten, target, date, onDone, onEdit, onPicture, toPicks }: {
-  draft: Draft; food?: Food; eaten: number; target: number; date: string
-  onDone: () => void; onEdit?: () => void; onPicture?: () => void; toPicks?: (amount: number) => void
+function Detail({ draft, food, day, date, onHold, onDone, onEdit, onPicture, toPicks }: {
+  draft: Draft; food?: Food; day: Day; date: string
+  onHold: (on: boolean) => void; onDone: (m: Macros) => void; onEdit?: () => void; onPicture?: () => void; toPicks?: (amount: number) => void
 }) {
   const isNew = draft.source !== 'saved'
+  const eaten = day.eaten.kcal, target = day.target.kcal
   const category = draft.source === 'label' ? 'branded' : draft.category ?? 'custom'
   const [name, setName] = useState(draft.name)
   const [vals, setVals] = useState({ kcal: num(draft.kcal), protein: num(draft.protein), carbs: num(draft.carbs), fat: num(draft.fat) })
@@ -457,7 +477,8 @@ function Detail({ draft, food, eaten, target, date, onDone, onEdit, onPicture, t
   const other = units.find((u) => u !== unit && (unit === 'serving' ? true : u === 'serving'))
   const equiv = other && amount > 0 ? convert(amount, unit, other, info) : 0
   const pictured = food ?? { ...base, name, unit: draft.unit, servingLabel: draft.servingLabel, category, ...look }
-  const change = useCallback((v: number) => { setAmount(v); setError('') }, [])
+  const change = (v: number) => { setAmount(v); setError('') }
+  const bump = (by: number) => change(Math.max(STEP[unit], Math.round((amount + by * STEP[unit]) * 100) / 100))
 
   const submit = async () => {
     if (!name.trim()) return setError('Give it a name.')
@@ -466,6 +487,7 @@ function Detail({ draft, food, eaten, target, date, onDone, onEdit, onPicture, t
     if (toPicks) return toPicks(baseAmt)
     if (busy.current) return
     busy.current = true
+    onHold(true)
     try {
       let foodId = draft.food?.id
       const saving = isNew && save
@@ -480,29 +502,36 @@ function Detail({ draft, food, eaten, target, date, onDone, onEdit, onPicture, t
       await undoable(`Added ${saving ? 'and saved ' : ''}${short(name.trim())}`, () => logQuick(date, { name: name.trim(), foodId, estimate: draft.estimate, ...toStored(amount, unit), ...portion }), { detail: leftAfter(target, eaten, portion.kcal) })
     } catch {
       busy.current = false
+      onHold(false)
       return setError('Could not save. Try again.')
     }
-    onDone()
+    onDone(portion)
   }
+  const pic = shownPic(pictured)
+  const left = target - eaten - portion.kcal
 
   return (
     <form id="add-form" className="fa-detail" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-      <button type="button" className="fa-hero" onClick={onPicture ?? (() => setSheet(true))} aria-label={`Change the picture of ${name}`}><FoodPic food={pictured} /></button>
+      <FoodPlate
+        face={{ kind: 'food', macros: portion, fill: fillOf(day, portion), caption: `${fmtQty(amount, unit)} ${unitName(unit, noun, false, amount)}`.toUpperCase(), marks: true, share: target ? (eaten + portion.kcal) / target : 0 }}
+        dishes={[{ key: food?.id ? String(food.id) : 'it', look: pictured, size: pic ? Math.max(0.8, PICS[pic].size) : 1 }]} spread="close" onStep={bump}
+        label={`${name}: ${k(portion.kcal)} calories, ${macroWords(portion)}`} onDish={onPicture ?? (() => setSheet(true))} dishLabel={() => `Change the picture of ${name}`}
+      />
+      <div className="ap-body ap-under">
       {isNew ? <input {...WORD} className="fa-title" value={name} onChange={(e) => { setName(e.target.value); setError('') }} placeholder="Name" aria-label="Food" /> : <h2 className="fa-title">{name}</h2>}
       {draft.source === 'label' ? <SourceLine type="label" note={draft.note} /> : draft.webType ? <SourceLine type={draft.webType} site={draft.web} url={draft.webUrl} note={draft.note} /> : draft.note && <p className="fa-small">{draft.note}</p>}
 
-      <Total macros={portion} over={target > 0 && eaten + portion.kcal > target} note={target > 0 ? leftAfter(target, eaten, portion.kcal) + (eaten + portion.kcal > target ? '' : ' after this') : undefined} />
-
+      <div className="fa-line fa-amt">
+        <span>I had{other && equiv > 0 && <small>about {fmtQty(equiv, other)}{other === 'serving' ? ` ${unitName('serving', noun, false, equiv)}` : ''}</small>}</span>
+        <AmountField key={unit} amount={amount} label={`Amount of ${name} in ${unitName(unit, noun)}`} onChange={change} />
+        <em>{unitName(unit, noun, false, amount)}</em>
+      </div>
+      <div className="fa-quick">
+        {quickAmounts(unit, info).map((v) => <button type="button" key={v} aria-pressed={amount === v} onClick={() => { haptic(); thud(1.6); change(v) }}>{fmtQty(v, unit)}</button>)}
+      </div>
       {units.length > 1 && (
         <UnitSwitch label="Unit" value={unit} options={units.map((u) => ({ value: u, label: unitName(u, noun, true) }))} onChange={(u) => { if (amount > 0) setAmount(convert(amount, unit, u, info)); setUnit(u); setError('') }} />
       )}
-      <div className="fa-line">
-        <span>I had<small>{unitName(unit, noun, false, amount)}{other && equiv > 0 ? ` ≈ ${fmtQty(equiv, other)}${other === 'serving' ? ` ${unitName('serving', noun, false, equiv)}` : ''}` : ''}</small></span>
-        <AmountStep key={unit} amount={amount} unit={unit} noun={noun} name={name} onChange={change} />
-      </div>
-      <div className="fa-quick">
-        {quickAmounts(unit, info).map((v) => <button type="button" key={v} aria-pressed={amount === v} onClick={() => change(v)}>{fmtQty(v, unit)}</button>)}
-      </div>
 
       {isNew && (
         <>
@@ -516,16 +545,17 @@ function Detail({ draft, food, eaten, target, date, onDone, onEdit, onPicture, t
               ))}
             </div>
           )}
-          {kcalLooksWrong(base) && <p className="warn">Calories don’t match the macros. Check them.</p>}
+          {kcalLooksWrong(base) && <p className="fa-check">Calories don’t match the macros. Check them.</p>}
           <SwitchLine label="Save to my foods" on={save} onChange={setSave} />
         </>
       )}
-      {onEdit && <button type="button" className="fa-line" onClick={onEdit}><span>Edit or delete this food</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>}
+      {onEdit && <button type="button" className="fa-line" onClick={onEdit}><span>Edit or delete this food</span><svg className="fa-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>}
+      </div>
 
       {sheet && <PicSheet food={pictured} onClose={() => setSheet(false)} onPick={(l) => { setLook({ pic: l.pic, photo: l.photo }); setSheet(false) }} />}
       <Dock className="fa-dock">
         {error && <p className="fa-note warn" role="alert">{error}</p>}
-        <button type="submit" form="add-form" className="primary add-go">{toPicks ? 'Set amount,' : 'Add'} {amount > 0 ? `${k(portion.kcal)} kcal` : ''}</button>
+        <GoButton form="add-form" small={target > 0 && amount > 0 ? `${k(Math.abs(left))} kcal ${left < 0 ? 'over' : 'left'} after this` : undefined}>{toPicks ? 'Set amount' : `Add ${amount > 0 ? `${k(portion.kcal)} kcal` : ''}`}</GoButton>
       </Dock>
     </form>
   )
