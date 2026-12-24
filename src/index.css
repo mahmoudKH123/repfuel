@@ -443,7 +443,7 @@ legend { font-size: 13px; color: var(--text2); padding: 0; float: left; margin-t
 .empty p { margin: 0 0 8px; }
 button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radius: 999px; background: var(--card); color: var(--text2); }
 
-/* Today: open canvas. Budget straight on the page, week as dots, meals as one grouped list. */
+/* Today: open canvas. Budget straight on the page, meals as one grouped list. */
 .td { padding-top: 4px; }
 /* Today's hero, one object: the workout word, the Fuel Bar under it (ui/FuelBar.tsx),
    the macros across the bottom. The budget's own pieces sit straight in this grid (display: contents). */
@@ -489,7 +489,7 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .fb.hot .fb-ink { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
 .fb.over .fb-ink .fb-cap { opacity: 0.95; }
 /* Held until the page is handed over (cold start) or the screen mounts. */
-.fb:not(.fb-handoff):not(.fb-in) :is(.fb-plate, .fb-collar, .fb-cell, .fb-read, .fb-charge) { opacity: 0; }
+.fb:not(.fb-in) :is(.fb-plate, .fb-collar, .fb-cell, .fb-read, .fb-charge) { opacity: 0; }
 .fb-in .fb-cell { animation: fbCell 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) both; transform-box: fill-box; transform-origin: center; }
 .fb-in .fb-collar { animation: fadeIn 0.3s ease 0.12s both; }
 .fb-in .fb-plate { animation: fbSlam 0.62s cubic-bezier(0.34, 1.45, 0.55, 1) calc(0.18s + var(--d)) both; }
@@ -498,24 +498,6 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .fb-in .fb-plate.clunk { animation: fbClunk 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .fb-in .fb-read { animation: fbRead 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both; }
 .fb-in .fb-sheen { animation: fbSheen 1.1s cubic-bezier(0.45, 0, 0.25, 1) 1.35s; }
-/* One Rep starts with the bar in the mark's proportions, then opens the
-   centre and fits the third pair of plates as the SVG approaches full size. */
-.fb-handoff.fb-in :is(.fb-cell, .fb-collar, .fb-plate, .fb-sheen) { animation: none; }
-.fb-handoff .fb-bar { transform-origin: center; }
-.fb-handoff :is(.fb-core, .fb-collar, .fb-plate) {
-  transform-box: fill-box; transform-origin: center;
-  transition: transform 0.6s cubic-bezier(0.38, 0, 0.22, 1), opacity 0.5s ease;
-}
-.fb-handoff .fb-cell { transition: stroke-width 0.6s ease; }
-:root:is([data-intro='build'], [data-intro='lift']) .fb-handoff {
-  .fb-core { transform: scaleY(0.8213); }
-  .fb-cell { stroke-width: 13; }
-  .fb-collar { transform: scaleY(0.943); opacity: 1; }
-  .fb-plate.logo { transform: var(--m); opacity: 1; }
-  .fb-plate:not(.logo) { transform: scale(0.2, 0.65); opacity: 0; }
-}
-.fb-handoff:not(.fb-in) :is(.fb-read, .fb-lifts) { opacity: 0; }
-.fb-handoff.fb-in .fb-read { animation: fbRead 0.38s var(--ease) 0.12s both; }
 @keyframes fbCell { from { transform: scaleX(0.55) scaleY(0.8); opacity: 0; } }
 @keyframes fbSlam { 0% { transform: var(--from) scaleY(0.9); opacity: 0; } 55% { opacity: 1; } }
 @keyframes fbRead { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
@@ -546,33 +528,6 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .td-cap span { font-weight: 500; color: var(--text2); }
 .td-bar { height: 8px; margin: 22px 0 0; border-radius: 4px; background: var(--track); overflow: hidden; }
 .td-bar span { display: block; height: 100%; border-radius: 4px; background: var(--kcal); transition: width 0.9s var(--ease); }
-/* Today: water bottle (ui/Water.tsx). Fills left to right toward 4 L with a soft spring; a line marks each litre. */
-.wt { margin-top: 28px; padding-top: 18px; border-top: 0.5px solid var(--line); }
-.wt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.wt-head > div { display: flex; flex-direction: column; gap: 3px; }
-.wt-head .td-left { margin: 0 0 2px; }
-.wt-head .td-left .odo { color: var(--water); }
-.wt-bottle { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; }
-.wt-glass { fill: color-mix(in srgb, var(--water) 7%, transparent); }
-.wt-rim { fill: none; stroke: color-mix(in srgb, var(--water) 40%, var(--text2)); stroke-opacity: 0.55; stroke-width: 1.6; }
-.wt-level { transition: transform 1.2s cubic-bezier(0.3, 1.4, 0.5, 1); }
-.wt-front { fill: var(--water); animation: wtSway 5s linear infinite; }
-.wt-back { fill: var(--water); opacity: 0.35; animation: wtSway 7s linear infinite reverse; }
-.wt-g1 { stop-color: #fff; stop-opacity: 0.18; }
-.wt-g2 { stop-color: #00305c; stop-opacity: 0.3; }
-.wt-bubbles circle { fill: #fff; opacity: 0; animation: wtBubble 1.8s ease-in both; }
-.wt-shine { fill: #fff; opacity: 0.28; }
-.wt-ring { fill: color-mix(in srgb, var(--water) 30%, var(--text2)); opacity: 0.6; }
-.wt-cap { fill: var(--water); }
-.wt-grip { stroke: #000; stroke-opacity: 0.16; stroke-width: 1.4; stroke-linecap: round; }
-.wt-tick { stroke: var(--text2); stroke-opacity: 0.6; stroke-width: 1.4; stroke-linecap: round; }
-.wt-label { font-size: 9px; font-weight: 700; fill: var(--text2); }
-@keyframes wtSway { to { transform: translateX(-60px); } }
-@keyframes wtBubble { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 0.6; } 85% { opacity: 0.5; } 100% { opacity: 0; transform: translateY(var(--rise)); } }
-.wt-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-.wt-add { height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--water) 12%, transparent); color: var(--water); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
-.wt-add:active { transform: scale(0.95); opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .wt-level { transition: none; } .wt-front, .wt-back { animation: none; } .wt-bubbles { display: none; } }
 .td-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px; }
 .td-macro { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .td-macro-label { font-size: 12px; font-weight: 600; color: var(--text2); }
@@ -593,30 +548,6 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .td-left-hit svg { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw 0.4s 0.15s var(--ease) forwards; }
 @media (prefers-reduced-motion: reduce) { .odo-wheel > span { transition: none; } .odo { -webkit-mask-image: none; mask-image: none; } }
 
-.td-week { margin-top: 28px; padding-top: 18px; border-top: 0.5px solid var(--line); }
-.td-dots { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); }
-.td-dot { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 4px 0; border: 0; background: none; color: var(--text2); font-size: 12px; font-weight: 600; }
-.td-dot i { width: 10px; height: 10px; margin: 11px 0; border-radius: 50%; background: var(--track); transition: transform 0.25s var(--ease), opacity 0.2s; }
-.td-dot.fit i { background: var(--kcal); }
-.td-dot.under i { background: color-mix(in srgb, var(--kcal) 40%, var(--track)); }
-.td-dot.over i { background: var(--fat); }
-.td-dot.now i { background: none; box-shadow: inset 0 0 0 2px var(--kcal); }
-.td-dot.future i { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text2) 45%, transparent); }
-.td-dot.sel { color: var(--text); font-weight: 700; }
-.td-dot.sel i { opacity: 0; transform: scale(0.4); }
-/* Picked day: a bubble with the date glides to it (slight overshoot), stretching as it moves; green when it's today. */
-.td-bubble { position: absolute; left: 0; bottom: 4px; width: calc(100% / 7); height: 32px; display: grid; place-items: center; pointer-events: none;
-  transform: translateX(calc(var(--sel) * 100%)); transition: transform 0.5s cubic-bezier(0.34, 1.3, 0.5, 1); }
-.td-bubble i { font-style: normal; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--bg);
-  transition: background-color 0.3s ease, color 0.3s ease; animation: bubbleGlide 0.5s cubic-bezier(0.3, 0.7, 0.3, 1); }
-.td-bubble.now i { background: var(--kcal); color: #fff; }
-.td-bubble b { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; animation: bubbleNum 0.35s var(--ease) 0.12s both; }
-@keyframes bubbleGlide { 0% { transform: scale(0.75); } 35% { transform: scale(1.22, 0.86); } 100% { transform: none; } }
-@keyframes bubbleNum { from { opacity: 0; transform: scale(0.6); } }
-.td-top { margin-top: 14px; }
-/* On top, under the masthead (as Train's week strip): no rule above; the Fuel Bar keeps its room below. */
-.td-top .td-week { margin-top: 20px; padding-top: 0; border-top: 0; }
-.td-top + .dayview .td-hero { margin-top: 26px; }
 .td-weektext { margin: 12px 0 0; text-align: center; font-size: 14px; color: var(--text2); font-variant-numeric: tabular-nums; }
 .td-weektext b { font-weight: 600; color: var(--text); }
 .td-weektext b.over { color: var(--fat); }
@@ -1373,20 +1304,24 @@ body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; poin
   to { clip-path: inset(var(--o-t) var(--o-r) var(--o-b) var(--o-l) round 22px); opacity: 0.4; }
 }
 
-/* One Rep. The tile sits above Today's own background (layer 0), behind
-   its scroller (layer 1). Only the live SVG is visible until the reveal. */
-:root[data-intro] :is(.screen, .td-tag b span) { animation-duration: 0s; animation-delay: 0s; }
+/* One Rep. The tile sits above Today's own background (layer 0), behind its scroller (layer 1). Of the page only the
+   plate's canvas is visible until the reveal: at the top of the press it takes over the logo's dumbbell. */
+:root[data-intro] .screen { animation: none; }
 :root[data-intro]:not([data-intro='reveal']) :is(.scroller, .app > .tabs) { visibility: hidden; }
-:root:is([data-intro='lift'], [data-intro='extend']) .fb-handoff .fb-bar { visibility: visible; }
+:root[data-intro='turn'] .pl-canvas { visibility: visible; }
 .intro {
   --tile: clamp(166px, 55vmin, 292px);
   position: fixed; inset: 0; z-index: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: calc(var(--tile) * 0.12); pointer-events: none; overflow: hidden;
 }
 .intro-skip { position: fixed; inset: 0; z-index: 1000; touch-action: none; }
-.intro-slot, .intro-tile { width: var(--tile); height: var(--tile); }
+.intro-slot { position: relative; width: var(--tile); height: var(--tile); }
+.intro-bar { position: absolute; left: 18.75%; top: 65.43%; width: 62.5%; height: 19.53%; }
+.intro-bar svg { display: block; overflow: visible; }
+.intro-bar * { transform-box: fill-box; transform-origin: center; }
+.intro-tile { width: var(--tile); height: var(--tile); }
 .intro-tile {
-  border-radius: 22.1%; opacity: 1;
+  width: 100%; height: 100%; border-radius: 22.1%;
   transform-origin: 50% 75.1953125%; /* 770 / 1024 */
 }
 .intro::before {
@@ -1429,22 +1364,14 @@ body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; poin
   45% { opacity: 0.86; }
   100% { transform: translateX(940px) skewX(-18deg); opacity: 0; }
 }
-/* Seat the hardware in mirrored pairs. Individual translate and scale compose
-   with the geometry transforms on the actual plates, leaving the fill live. */
-:root[data-intro='lift'] .fb-handoff {
-  .fb-core { animation: introGrip 0.38s var(--ease) 0.73s backwards; }
-  .fb-collar { animation: introGrip 0.27s var(--ease) 0.88s backwards; }
-  .fb-plate.logo { animation: introLock 0.42s 0.84s backwards; }
-  .fb-plate.logo.carbs { animation-delay: 0.99s; }
-  .fb-plate.l { --side: -1; }
-  .fb-plate.r { --side: 1; }
+/* Seat the hardware in mirrored pairs. */
+:root[data-intro='build'] .intro-bar { opacity: 0; }
+:root[data-intro]:not([data-intro='build']) .intro-bar {
+  .intro-core { animation: introGrip 0.38s var(--ease) 0.73s backwards; }
+  .intro-collar { animation: introGrip 0.27s var(--ease) 0.88s backwards; }
+  .intro-plate { animation: introLock 0.42s 0.84s backwards; }
+  .intro-plate.small { animation-delay: 0.99s; }
 }
-:root[data-intro] .fb-handoff {
-  .fb-plate.logo, .fb-collar { fill: url(#rf-alloy); }
-  .fb-cell { stroke: url(#rf-alloy); }
-}
-#rf-alloy stop { transition: stop-color 0.5s ease; }
-:root:is([data-intro='extend'], [data-intro='reveal']) #rf-alloy stop { stop-color: var(--logo-plate); }
 @keyframes introGrip {
   from { opacity: 0; scale: 0.06 0.7; }
   to { opacity: 1; scale: 1; }
