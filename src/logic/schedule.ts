@@ -1,4 +1,4 @@
-import type { WeekPlan } from '../db/types'
+import type { TrainSession, WeekPlan } from '../db/types'
 import { addDays, fromKey, weekStart } from './dates'
 
 /** Saturday-to-Friday training week (same week as the diet report). */
@@ -117,6 +117,13 @@ export function reshuffle(plan: WeekPlan, from: number, trained: Map<number, str
   return { days, drop, moved }
 }
 
+/** Days of a week where something was ticked, and what was trained there. */
+export function trainedDays(sessions: TrainSession[], week: string, today: string): Map<number, string> {
+  const m = new Map<number, string>()
+  for (const s of sessions) if (s.done.length > 0 && s.date <= today) m.set(dayIndex(week, s.date), s.dayId)
+  return m
+}
+
 /** Training days before today (since the plan started) where nothing was ticked. */
 export function missedDays(plan: WeekPlan, todayIdx: number, trained: Map<number, string>): number[] {
   const start = Math.max(0, dayIndex(plan.week, plan.startedOn))
@@ -129,6 +136,49 @@ export function missedDays(plan: WeekPlan, todayIdx: number, trained: Map<number
 
 /** Where a workout sits from day `from` on (past days can still carry its old label). */
 export const findFrom = (days: string[], id: string, from: number) => days.findIndex((d, i) => i >= from && d === id)
+
+/** First day that can still change: today, or tomorrow once you've trained. All of a week that hasn't started. */
+export const openFrom = (todayIdx: number, trained: Map<number, string>) => Math.max(0, trained.has(todayIdx) ? todayIdx + 1 : todayIdx)
+
+/** Training days that passed with nothing ticked are marked as missed, unless you chose to sort the week out yourself. */
+const withMissed = (plan: WeekPlan, todayIdx: number, trained: Map<number, string>): WeekPlan =>
+  plan.declined ? plan : { ...plan, missed: [...plan.missed, ...missedDays(plan, todayIdx, trained)] }
+
+/** Rest on a day = can't train: everything still owed is re-fitted into the open days. */
+export function restOn(plan: WeekPlan, i: number, todayIdx: number, trained: Map<number, string>): { plan: WeekPlan; r: Reshuffle } {
+  const next = { ...withMissed(plan, todayIdx, trained), blocked: [...new Set([...plan.blocked, i])], declined: false }
+  return { plan: next, r: reshuffle(next, openFrom(todayIdx, trained), trained) }
+}
+
+/** Put a workout on a day; if it's already on another day (from `from` on) the two swap. */
+export function putOn(plan: WeekPlan, i: number, id: string, from: number): WeekPlan {
+  const days = [...plan.days]
+  const j = findFrom(days, id, from)
+  if (j >= 0 && j !== i) days[j] = days[i]
+  days[i] = id
+  return {
+    ...plan, days, blocked: plan.blocked.filter((b) => b !== i),
+    owed: plan.owed.includes(id) ? plan.owed : [...plan.owed, id], dropped: plan.dropped.filter((x) => x !== id),
+  }
+}
+
+/**
+ * A rest day becomes a training day: `pick`, or else the next workout of the week comes forward to it.
+ * Missed workouts are fitted in first, so the check for missed ones (fitMissed) doesn't move the day again.
+ * Null when no workout is left after that day: you have to pick one.
+ */
+export function trainOn(plan: WeekPlan, i: number, todayIdx: number, trained: Map<number, string>, pick?: string): WeekPlan | null {
+  const from = openFrom(todayIdx, trained)
+  let p = withMissed(plan, todayIdx, trained)
+  if (p.missed.length > plan.missed.length) {
+    const r = reshuffle(p, from, trained)
+    p = r.drop.length ? plan : { ...p, days: r.days } // too many for the days left: the app asks which to skip
+  }
+  if (pick) return putOn(p, i, pick, from)
+  if (isWorkout(p.days[i])) return p
+  const next = p.days.slice(i + 1).find(isWorkout)
+  return next ? putOn(p, i, next, i + 1) : null
+}
 
 /** JS weekday numbers (0 = Sunday) of the rest days in a Sat..Fri week. */
 export const restWeekdays = (days: string[]) => days.flatMap((d, i) => (d === 'rest' ? [(i + 6) % 7] : []))

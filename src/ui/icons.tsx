@@ -45,3 +45,7 @@ function Glyph({ d, size = '1em', weight = 2.6 }: GlyphProps & { d: string }) {
 export const GlyphMinus = (p: GlyphProps) => <Glyph d="M5 12h14" {...p} />
 export const GlyphPlus = (p: GlyphProps) => <Glyph d="M12 5v14M5 12h14" {...p} />
 export const GlyphX = (p: GlyphProps) => <Glyph d="M6 6l12 12M18 6L6 18" {...p} />
+
+export const Check = ({ size = 17 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+)

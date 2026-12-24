@@ -1,16 +1,15 @@
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import { setDayType } from '../db/repo'
-import { undoable } from '../db/undo'
 import { addDays, formatDay } from '../logic/dates'
 import { reportDue } from '../logic/report'
-import { defaultDayType, type DaySummary } from '../logic/budget'
-import { useSettings, useWeek } from '../ui/hooks'
+import type { DaySummary } from '../logic/budget'
+import { useWeek } from '../ui/hooks'
 import { Budget } from '../ui/Budget'
 import { useFill, useSwipe } from '../ui/motion'
 import { PageTitle } from '../ui/PageTitle'
 import { FuelBar, type Lift } from '../ui/FuelBar'
+import { useWeekPlan } from '../ui/weekPlan'
 
 interface Props {
   date: string
@@ -23,7 +22,7 @@ interface Props {
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
 
 export function Week({ date, today, onDateChange, onOpenDay, onOpenReport }: Props) {
-  const settings = useSettings()
+  const schedule = useWeekPlan(today)
   const week = useWeek(date, today)
   const first = week?.days[0].date ?? date
   const last = week?.days[6].date ?? date
@@ -85,15 +84,13 @@ export function Week({ date, today, onDateChange, onOpenDay, onOpenReport }: Pro
             <DayRow
               key={d.date} day={d} index={i} today={today}
               onOpen={() => onOpenDay(d.date)}
-              onToggle={() => undoable(
-                `${formatDay(d.date)}: ${d.type === 'training' ? 'Training → Rest' : 'Rest → Training'}`,
-                () => setDayType(d.date, d.type === 'training' ? 'rest' : 'training', defaultDayType(d.date, settings)),
-              )}
+              onToggle={() => void schedule.switchDay(d.date, d.type === 'training' ? 'rest' : 'training')}
             />
           ))}
         </ul>
         <p className="td-note">Tap a day to open it. Tap Training or Rest to switch.</p>
       </div>
+      {schedule.sheets}
     </section>
   )
 }

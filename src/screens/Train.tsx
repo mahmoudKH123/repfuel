@@ -3,26 +3,26 @@ import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { Exercise, LoggedSet, PlanDay, TrainSession, WeekPlan, WeightUnit } from '../db/types'
-import { addExerciseToDay, ensureWeek, getSettings, keepWeight, removeExerciseFromDay, saveExercise, saveWeek, setSetsDone, setSuperset } from '../db/repo'
+import { addExerciseToDay, ensureWeek, keepWeight, removeExerciseFromDay, saveExercise, setSetsDone, setSuperset } from '../db/repo'
 import { undoable } from '../db/undo'
 import { addDays, formatDay } from '../logic/dates'
 import { dayList, groupsOf, nextStep, type DayExercise } from '../logic/plan'
-import { DEFAULT_WEEK, FULL_DAY, WEEKDAYS, dayIndex, findFrom, missedDays, reshuffle, weekOf, type Reshuffle } from '../logic/schedule'
+import { DEFAULT_WEEK, FULL_DAY, dayIndex, trainedDays, weekOf } from '../logic/schedule'
 import { aimFor, breakAt, describeChange, fmtClock, fmtReps, fmtWeight, lastReps, lastTime, platesFor, readyToMove, restFor, restartAt, setsToBreak, withWeight } from '../logic/train'
 import { LiftPlate } from '../ui/LiftPlate'
 import { choose, knock, offer, pinch, type Lift, type Side } from '../ui/liftEngine'
 import { plateWorks } from '../ui/plateGL'
 import { haptic } from '../ui/haptic'
 import { useSettings } from '../ui/hooks'
-import { GlyphMinus, GlyphPlus } from '../ui/icons'
+import { Check, GlyphMinus, GlyphPlus } from '../ui/icons'
 import { NUM, WHOLE, WORD } from '../ui/keys'
 import { loadRest, storeRest, type Rest } from '../ui/rest'
 import { syncRestPush } from '../ui/restPush'
 import { scrollPage, scroller, scrollToTop } from '../ui/scroller'
 import { onTapUp, useHold } from '../ui/tap'
+import { useWeekPlan } from '../ui/weekPlan'
 
 type Group = DayExercise[]
-type Overflow = { plan: WeekPlan; r: Reshuffle }
 
 /** Beats between things, ms: the full rim stays a moment before the small plates come or the next lift rolls in. */
 const BEAT = { ask: 900, next: 1100, ticked: 500, stay: 450, said: 1900 }
@@ -57,73 +57,15 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   /* ---------- the week ---------- */
 
   const [editing, setEditing] = useState(false)
-  const [sheet, setSheet] = useState(false)
-  const [overflow, setOverflow] = useState<Overflow | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
-  useEffect(() => {
-    if (!toast) return
-    const t = window.setTimeout(() => setToast(null), 3800)
-    return () => window.clearTimeout(t)
-  }, [toast])
+  // Which days you train: the same actions and sheets as the switch on Home and Week.
+  const schedule = useWeekPlan(today, plan)
 
   const byId = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
   const days = useMemo(() => new Map(plan.map((d) => [d.id, d])), [plan])
-  // Days this week where something was ticked, and what was trained there.
-  const trained = useMemo(() => {
-    const m = new Map<number, string>()
-    for (const s of sessions) if (s.done.length > 0 && s.date <= today) m.set(dayIndex(week, s.date), s.dayId)
-    return m
-  }, [sessions, week, today])
+  const trained = useMemo(() => trainedDays(sessions, week, today), [sessions, week, today])
   const todaySession = sessions.find((s) => s.date === today)
   const trainedToday = trained.has(ti)
-  const from = trainedToday ? ti + 1 : ti
   const nameOf = (id: string) => days.get(id)?.name ?? 'Rest'
-  const describe = (r: Reshuffle) => r.moved.length
-    ? r.moved.slice(0, 2).map((m) => `${days.get(m.id)?.short ?? m.id} → ${WEEKDAYS[m.to]}`).join(', ')
-    : 'Week updated'
-
-  /** Saves a reshuffled week. `quiet`: a change you made (the undo pill says it), so no toast. */
-  const apply = async (next: WeekPlan, r: Reshuffle, msg?: string, quiet = false) => {
-    if (r.drop.length) { setOverflow({ plan: next, r }); return }
-    await saveWeek({ ...next, days: r.days }, today)
-    if (!quiet) setToast(msg ? `${msg} · ${describe(r)}` : describe(r))
-  }
-  // Auto-skip: a training day that passed with nothing ticked gets fitted into the rest of the week.
-  useEffect(() => {
-    if (overflow || wp.declined) return
-    const missed = missedDays(wp, ti, trained)
-    if (!missed.length) return
-    const next = { ...wp, missed: [...wp.missed, ...missed] }
-    const names = missed.map((i) => days.get(wp.days[i])?.short ?? wp.days[i]).join(', ')
-    void apply(next, reshuffle(next, from, trained), `Missed ${names}`)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wp, sessions, ti])
-  /** Rest on a day = can't train: everything still owed is re-fitted into the open days. */
-  const restOn = (i: number) => {
-    const next = { ...wp, blocked: [...new Set([...wp.blocked, i])], declined: false }
-    const r = reshuffle(next, from, trained)
-    void undoable(`${i === ti ? 'Rest today' : `Rest ${WEEKDAYS[i]}`} · ${describe(r)}`, () => apply(next, r, undefined, true))
-  }
-  /** Put a workout on a day; if it's already on another day the two swap. */
-  const setDay = (i: number, id: string) => {
-    const d = [...wp.days]
-    const j = findFrom(d, id, from)
-    if (j >= 0 && j !== i) d[j] = d[i]
-    d[i] = id
-    void undoable(`${WEEKDAYS[i]} → ${nameOf(id)}`, () => saveWeek({
-      ...wp, days: d, blocked: wp.blocked.filter((b) => b !== i),
-      owed: wp.owed.includes(id) ? wp.owed : [...wp.owed, id], dropped: wp.dropped.filter((x) => x !== id),
-    }, today))
-  }
-  /** Straight back to the normal week (Settings, else the default), no questions: days already trained stay,
-   *  past days that weren't trained are just left as missed (not re-fitted), today onwards is the normal plan. */
-  const resetWeek = async () => {
-    const normal = (await getSettings()).trainingWeek ?? DEFAULT_WEEK
-    const d = normal.map((x, i) => (i < from ? (trained.get(i) ?? x) : x))
-    const missed = d.flatMap((x, i) => (i < ti && x !== 'rest' && !trained.has(i) ? [i] : []))
-    const owed = d.filter((x, i) => x !== 'rest' && i >= from)
-    await undoable('Back to your normal week', () => saveWeek({ ...wp, days: d, owed, blocked: [], dropped: [], missed, declined: false }, today))
-  }
 
   const dayId = trainedToday && todaySession ? todaySession.dayId : wp.days[ti]
   const day = days.get(dayId)
@@ -432,7 +374,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
         </small>
         <div className="hm-line">
           <Word key={dayId} word={(day?.short ?? 'Rest').toUpperCase()} rest={!day} />
-          <button className="hm-day lf-day" {...onTapUp(() => setSheet(true))} aria-label={`${FULL_DAY[ti]}. Open this week`}>
+          <button className="hm-day lf-day" {...onTapUp(() => schedule.openWeek(week))} aria-label={`${FULL_DAY[ti]}. Open this week`}>
             {FULL_DAY[ti]}
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
           </button>
@@ -517,14 +459,14 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
                   />
                 )} />}
                 {!list.length && <p className="hm-none">No exercises yet. Tap Edit to add the first one.</p>}
-                {!trainedToday && <button className="hm-copy" onClick={() => restOn(ti)}>Can&apos;t train today</button>}
+                {!trainedToday && <button className="hm-copy" onClick={() => void schedule.rest(today)}>Can&apos;t train today</button>}
                 {upNext && <p className="td-weektext hm-week">Next workout <b>{upNext.day} · {upNext.name}</b></p>}
               </>
             ) : upNext && (
               <>
                 <div className="hm-eaten"><h2>Next workout</h2></div>
                 <ul className="hm-list"><li className="hm-row lf-row"><span className="lf-main"><strong>{upNext.name}</strong><span>{upNext.day}</span></span></li></ul>
-                {upNext.thisWeek && <button className="hm-copy" onClick={() => setDay(ti, upNext.id)}>Train today instead</button>}
+                {upNext.thisWeek && <button className="hm-copy" onClick={() => void schedule.put(today, upNext.id)}>Train today instead</button>}
               </>
             )}
           </div>
@@ -557,34 +499,12 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
         </>
       )}
 
-      {sheet && <WeekSheet wp={wp} ti={ti} from={from} todayId={dayId} trained={trained} plan={plan} onDay={setDay} onRest={restOn} onReset={resetWeek} onClose={() => setSheet(false)} />}
-      {overflow && (
-        <OverflowSheet
-          names={overflow.r.drop.map(nameOf)}
-          onSkip={async () => {
-            const { plan: p, r } = overflow
-            setOverflow(null)
-            await undoable(`Skipped ${r.drop.map(nameOf).join(', ')} this week`, () => saveWeek({ ...p, days: r.days, dropped: [...p.dropped, ...r.drop] }, today))
-          }}
-          onSelf={async () => {
-            const p = overflow.plan
-            setOverflow(null)
-            const d = p.days.map((x, i) => (p.blocked.includes(i) || p.missed.includes(i) ? 'rest' : x))
-            await undoable('Missed days set to rest', () => saveWeek({ ...p, days: d, declined: true }, today))
-            setSheet(true)
-          }}
-        />
-      )}
-      {toast && createPortal(<div className={`tr-toast${docked ? ' up' : ''}`} role="status">{toast}</div>, document.body)}
+      {schedule.sheets}
     </section>
   )
 }
 
 /* ---------- small parts ---------- */
-
-const Check = ({ size = 17 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-)
 
 /** The day's word, as on Home: its letters drop in, an outline on a rest day. */
 const Word = ({ word, rest }: { word: string; rest: boolean }) => (
@@ -706,68 +626,6 @@ function LiftList({ groups, onPair, render }: { groups: Group[]; onPair: (target
   }, [])
 
   return <ul ref={ref} className="hm-list">{groups.map((g) => (g.length > 1 ? g.map((e, k) => render(e, k as 0 | 1)) : render(g[0])))}</ul>
-}
-
-/* ---------- the week ---------- */
-
-function WeekSheet({ wp, ti, from, todayId, trained, plan, onDay, onRest, onReset, onClose }: {
-  wp: WeekPlan; ti: number
-  /** First day that can still change (today, or tomorrow once you've trained). */
-  from: number
-  todayId: string; trained: Map<number, string>; plan: PlanDay[]
-  onDay: (i: number, id: string) => void; onRest: (i: number) => void; onReset: () => void; onClose: () => void
-}) {
-  const [open, setOpen] = useState<number | null>(null)
-  const nameOf = (id: string) => plan.find((d) => d.id === id)?.name ?? id
-  return createPortal(
-    <div className="wd-backdrop" onClick={onClose}>
-      <div className="wd-sheet lf-sheet" role="dialog" aria-label="This week" onClick={(ev) => ev.stopPropagation()}>
-        <span className="wd-grab" aria-hidden="true" />
-        <div className="hm-eaten"><h2>This week</h2><button className="lf-txt" onClick={() => { haptic(); setOpen(null); onReset() }}>Reset</button></div>
-        <ul className="hm-list">
-          {wp.days.map((planned, i) => {
-            const id = i === ti ? todayId : trained.get(i) ?? planned, rest = id === 'rest'
-            const missed = i < ti && !trained.has(i) && wp.missed.includes(i) && !rest
-            return (
-              <li key={i} className={`hm-row${i < ti ? ' past' : ''}`}>
-                <button className="lf-wdb" disabled={i < from} aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
-                  <span>{FULL_DAY[i]}</span>
-                  <strong className={rest ? 'rest' : missed ? 'missed' : ''}>{rest ? (wp.blocked.includes(i) ? 'Off' : 'Rest') : nameOf(id)}</strong>
-                  <em>{trained.has(i) ? <><Check size={16} /><span className="visually-hidden">Done</span></> : missed ? 'Missed' : i === ti ? 'Today' : ''}</em>
-                </button>
-                {open === i && (
-                  <div className="lf-pick">
-                    {plan.map((d) => <button key={d.id} aria-pressed={d.id === id} onClick={() => { haptic(); setOpen(null); if (d.id !== id) onDay(i, d.id) }}>{d.name}</button>)}
-                    <button aria-pressed={rest} onClick={() => { haptic(); setOpen(null); if (!rest || !wp.blocked.includes(i)) onRest(i) }}>Rest</button>
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-        {wp.dropped.length > 0 && <p className="td-note">Skipped this week: {wp.dropped.map(nameOf).join(', ')}</p>}
-        <p className="td-note">Tap a day to change it. If the workout is on another day, the two swap. Rest moves what you miss to the days left.</p>
-      </div>
-    </div>,
-    document.body,
-  )
-}
-
-function OverflowSheet({ names, onSkip, onSelf }: { names: string[]; onSkip: () => void; onSelf: () => void }) {
-  return createPortal(
-    <div className="wd-backdrop">
-      <div className="wd-sheet lf-sheet" role="alertdialog" aria-label="Not enough days left">
-        <span className="wd-grab" aria-hidden="true" />
-        <div className="hm-eaten"><h2>Not enough days left</h2></div>
-        <p className="lf-full">Everything can&apos;t fit before Saturday, when the next week starts. Skip <b>{names.join(' and ')}</b> this week?</p>
-        <div className="lf-pick two">
-          <button onClick={onSelf}>I&apos;ll edit it</button>
-          <button aria-pressed="true" onClick={onSkip}>Skip {names.join(' + ')}</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
-  )
 }
 
 /* ---------- Edit: the day's lifts ---------- */
