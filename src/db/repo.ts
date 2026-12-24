@@ -1,6 +1,6 @@
 import { db } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
-import type { DayType, Entry, Exercise, Food, Settings, WeekPlan, WeeklyReport } from './types'
+import type { DayType, Entry, Exercise, Food, LoggedSet, Settings, TrainSession, WeeklyReport, WeekPlan } from './types'
 import { linkPair, unlink, type DayExercise } from '../logic/plan'
 import { defaultDayType } from '../logic/budget'
 import { addDays, weekStart } from '../logic/dates'
@@ -147,43 +147,44 @@ export async function setSuperset(dayId: string, a: string, b: string | null): P
   await db.plan.update(dayId, b ? linkPair(day, a, b) : unlink(day, a))
 }
 
-/** Ticks or unticks an exercise for today; marks the day finished when every exercise is done. */
-export async function toggleExerciseDone(date: string, dayId: string, exerciseId: string, all: string[]): Promise<boolean> {
-  return db.transaction('rw', db.sessions, async () => {
-    const s = (await db.sessions.get(date)) ?? { date, dayId, done: [] }
-    const set = new Set(s.dayId === dayId ? s.done : [])
-    const sets = { ...(s.dayId === dayId ? s.sets : undefined) }
-    if (set.has(exerciseId)) { set.delete(exerciseId); delete sets[exerciseId] }
-    else set.add(exerciseId)
-    const done = all.filter((id) => set.has(id))
-    const finished = all.length > 0 && done.length === all.length
-    const was = s.dayId === dayId ? s.finishedAt : undefined
-    await db.sessions.put({ date, dayId, done, ...(Object.keys(sets).length ? { sets } : {}), finishedAt: finished ? (was ?? Date.now()) : undefined })
-    return finished && !was
-  })
-}
-
 /**
- * Set tracking: stores how many sets of an exercise are done. All sets done ticks the exercise,
- * fewer un-ticks it. Returns true when this finished the whole workout.
+ * Stores how many sets of an exercise are done and, with `log`, what each one was (without it, what's already there is
+ * kept for the sets that stay). All sets done ticks the exercise, fewer un-ticks it. Returns true when this finished
+ * the whole workout.
  */
-export async function setSetsDone(date: string, dayId: string, exerciseId: string, count: number, total: number, all: string[]): Promise<boolean> {
+export async function setSetsDone(date: string, dayId: string, exerciseId: string, count: number, total: number, all: string[], log?: LoggedSet[]): Promise<boolean> {
   return db.transaction('rw', db.sessions, async () => {
-    const s = (await db.sessions.get(date)) ?? { date, dayId, done: [] }
+    const s: TrainSession = (await db.sessions.get(date)) ?? { date, dayId, done: [] }
     const same = s.dayId === dayId
     const set = new Set(same ? s.done : [])
     const sets = { ...(same ? s.sets : undefined) }
+    const logs = { ...(same ? s.log : undefined) }
     const n = Math.max(0, Math.min(count, total))
     if (n > 0) sets[exerciseId] = n
     else delete sets[exerciseId]
+    const mine = (log ?? logs[exerciseId] ?? []).slice(0, n)
+    if (mine.length) logs[exerciseId] = mine
+    else delete logs[exerciseId]
+    // Cleared and done again: it may ask about more weight again.
+    const stay = ((same && s.stay) || []).filter((id) => n > 0 || id !== exerciseId)
     if (n >= total) set.add(exerciseId)
     else set.delete(exerciseId)
     const done = all.filter((id) => set.has(id))
     const finished = all.length > 0 && done.length === all.length
     const was = same ? s.finishedAt : undefined
-    await db.sessions.put({ date, dayId, done, ...(Object.keys(sets).length ? { sets } : {}), finishedAt: finished ? (was ?? Date.now()) : undefined })
+    await db.sessions.put({
+      date, dayId, done,
+      ...(Object.keys(sets).length ? { sets } : {}), ...(Object.keys(logs).length ? { log: logs } : {}), ...(stay.length ? { stay } : {}),
+      finishedAt: finished ? (was ?? Date.now()) : undefined,
+    })
     return finished && !was
   })
+}
+
+/** Not now: the lift stays at its weight, and that workout doesn't ask again. */
+export async function keepWeight(date: string, exerciseId: string): Promise<void> {
+  const s = await db.sessions.get(date)
+  if (s) await db.sessions.update(date, { stay: [...new Set([...(s.stay ?? []), exerciseId])] })
 }
 
 /** This week's schedule, created from the default week the first time it's opened. */

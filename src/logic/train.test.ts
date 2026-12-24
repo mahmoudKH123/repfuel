@@ -1,57 +1,73 @@
 import { describe, expect, it } from 'vitest'
-import { applyWeights, cancelAttempt, describeChange, fmtClock, recordAttempt, restFor, restLeft, startAttempt, tapSet, volumeKg } from './train'
-import type { Exercise } from '../db/types'
+import { aimFor, breakAt, breaks, describeChange, fmtClock, lastReps, lastTime, platesFor, readyToMove, restartAt, restFor, restLeft, withWeight } from './train'
+import type { Exercise, LoggedSet } from '../db/types'
 
-const ex: Exercise = { id: 'sp', name: 'Shoulder Press', sets: 3, reps: 10, weight: 55, unit: 'kg', next: { weight: 60, reps: 8 }, updatedAt: 0 }
+const press: Exercise = { id: 'cp', name: 'Chest Press', sets: 3, reps: 10, weight: 40, unit: 'kg', updatedAt: 0 }
+const raise: Exercise = { ...press, id: 'lr', name: 'Lateral Raise', reps: 12, weight: 15 }
+const at = (w: number, ...reps: number[]): LoggedSet[] => reps.map((r) => ({ w, r }))
 
-describe('progressive overload', () => {
-  it('logs reps under target', () => {
-    const r = recordAttempt(ex, 9)
-    expect(r.leveledUp).toBe(false)
-    expect(r.exercise.next).toEqual({ weight: 60, reps: 9 })
-    expect(r.exercise.weight).toBe(55)
+describe('moving up', () => {
+  it('a lift of 10 breaks at 12 and restarts at 8, a lift of 12 breaks at 15 and restarts at 10', () => {
+    expect([breakAt(10), restartAt(10)]).toEqual([12, 8])
+    expect([breakAt(12), restartAt(12)]).toEqual([15, 10])
+    expect(restartAt(1)).toBe(1)
   })
-  it('levels up at target reps and sets the next goal', () => {
-    const r = recordAttempt(ex, 10)
-    expect(r.leveledUp).toBe(true)
-    expect(r.exercise.weight).toBe(60)
-    expect(r.exercise.next).toEqual({ weight: 65, reps: 0 })
+  it('takes any two sets at the break number', () => {
+    expect(readyToMove(press, at(40, 12, 11, 11))).toBe(false)
+    expect(readyToMove(press, at(40, 12, 11, 12))).toBe(true)
+    expect(readyToMove(press, at(40, 11, 13, 12))).toBe(true)
+    expect(readyToMove(raise, at(15, 14, 14, 14))).toBe(false)
+    expect(readyToMove(raise, at(15, 15, 15, 9))).toBe(true)
   })
-  it('starts a heavier attempt', () => {
-    expect(startAttempt({ ...ex, next: undefined }).next).toEqual({ weight: 60, reps: 0 })
-    expect(startAttempt({ ...ex, weight: 15, next: undefined }).next).toEqual({ weight: 17.5, reps: 0 })
+  it('a lift with one set needs just that one', () => {
+    expect(readyToMove({ ...press, sets: 1 }, at(40, 12))).toBe(true)
   })
-  it('cancels a heavier attempt and keeps the working weight', () => {
-    const c = cancelAttempt({ ...ex, next: { weight: 60, reps: 4 } })
-    expect(c.next).toBeUndefined()
-    expect(c.weight).toBe(ex.weight)
-    expect(startAttempt(c).next).toEqual({ weight: ex.weight + 5, reps: 0 })
+  it('counts only sets at the weight the lift has now, so moving up never counts twice', () => {
+    const log = at(40, 12, 12, 10)
+    expect(breaks(press, log)).toBe(2)
+    expect(breaks(withWeight(press, 45), log)).toBe(0)
+    expect(readyToMove(press, [...at(35, 12), ...at(40, 12)])).toBe(false)
   })
-  it('counts volume in kg', () => {
-    expect(volumeKg([ex])).toBe(1650)
-    expect(volumeKg([{ ...ex, reps: 0 }])).toBe(0)
+  it('leaves lifts to failure and lifts with no weight alone', () => {
+    expect(readyToMove({ ...press, reps: 0 }, at(40, 0, 0, 0))).toBe(false)
+    expect(readyToMove({ ...press, weight: 0, noWeight: true }, at(0, 12, 12, 12))).toBe(false)
+    expect(readyToMove(press, undefined)).toBe(false)
+  })
+  it('offers 2.5 or 5 kg, 5 or 10 lbs', () => {
+    expect(platesFor('kg')).toEqual([2.5, 5])
+    expect(platesFor('lbs')).toEqual([5, 10])
   })
 })
 
-describe('weight dial', () => {
-  it('levels down and keeps the goal', () => {
-    const r = applyWeights(ex, 50, 60)
-    expect(r.weight).toBe(50)
-    expect(r.next).toEqual({ weight: 60, reps: 8 })
+describe('reps to aim for', () => {
+  it('starts at the target when there is no last time', () => {
+    const last = lastTime(press, undefined)
+    expect([0, 1, 2].map((k) => aimFor(press, k, last))).toEqual([10, 10, 10])
+    expect(lastReps(0, last)).toBeUndefined()
   })
-  it('a new goal weight starts at 0 reps', () => expect(applyWeights(ex, 55, 62.5).next).toEqual({ weight: 62.5, reps: 0 }))
-  it('pushes the goal above the working weight', () => expect(applyWeights(ex, 60, 60).next).toEqual({ weight: 65, reps: 0 }))
-  it('leaves exercises with no goal alone', () => expect(applyWeights({ ...ex, next: undefined }, 57.5, undefined).next).toBeUndefined())
+  it('asks for one more than the same set last time, never past the break number', () => {
+    const last = lastTime(press, at(40, 12, 11, 9))
+    expect([0, 1, 2].map((k) => aimFor(press, k, last))).toEqual([12, 12, 10])
+    expect(lastReps(2, last)).toBe(9)
+  })
+  it('a set you did not do last time goes by the last one you did', () => {
+    const last = lastTime(press, at(40, 10, 9))
+    expect(aimFor(press, 2, last)).toBe(10)
+    expect(lastReps(2, last)).toBe(9)
+  })
+  it('restarts low after the weight went up, and at the target after it went down', () => {
+    expect(aimFor(press, 0, lastTime(press, at(35, 12, 12, 11)))).toBe(8)
+    expect(aimFor(raise, 0, lastTime(raise, at(12.5, 15, 15, 12)))).toBe(10)
+    expect(aimFor(press, 0, lastTime(press, at(45, 6, 6, 5)))).toBe(10)
+  })
+  it('a first weight on a new lift is not a move up', () => {
+    expect(lastTime(press, at(0, 10, 10, 10))).toEqual({ heavier: false })
+    expect(aimFor(press, 0, lastTime(press, at(0, 10, 10, 10)))).toBe(10)
+  })
+  it('has no aim for a lift to failure', () => expect(aimFor({ ...press, reps: 0 }, 0, lastTime(press, at(40, 9)))).toBe(0))
 })
 
-describe('set tracking', () => {
-  it('ticks up to the tapped set, un-ticks from a done one', () => {
-    expect(tapSet(0, 0, 3)).toBe(1)
-    expect(tapSet(1, 2, 3)).toBe(3)
-    expect(tapSet(3, 2, 3)).toBe(2)
-    expect(tapSet(2, 0, 3)).toBe(0)
-    expect(tapSet(0, 9, 3)).toBe(3)
-  })
+describe('rest', () => {
   it('uses the lift rest, then the default, then 90 s', () => {
     expect(restFor({ restSec: 120 }, 60)).toBe(120)
     expect(restFor({}, 60)).toBe(60)
@@ -71,9 +87,16 @@ describe('undo labels', () => {
     expect(describeChange(e, { ...e, weight: 62.5 })).toBe('Bench 60 → 62.5 kg')
     expect(describeChange(e, { ...e, sets: 4, reps: 8 })).toBe('Bench 3 → 4 sets, 10 → 8 reps')
     expect(describeChange(e, { ...e, name: 'Flat Bench' })).toBe('Bench → Flat Bench')
-    expect(describeChange(e, { ...e, next: { weight: 65, reps: 0 } })).toBe('Bench: try 65 kg')
-    expect(describeChange({ ...e, next: { weight: 65, reps: 4 } }, e)).toBe('Bench: heavier goal cancelled')
-    expect(describeChange({ ...e, next: { weight: 65, reps: 4 } }, { ...e, next: { weight: 65, reps: 5 } })).toBe('Bench 65 kg: 4 → 5 reps')
+    expect(describeChange(e, { ...e, restSec: 60 })).toBe('Bench rest time')
     expect(describeChange(e, { ...e })).toBe('Edited Bench')
+  })
+})
+
+describe('a lift that was to failure last time', () => {
+  it('has no reps to beat: it starts at its target', () => {
+    const e = { sets: 3, reps: 10, weight: 20 }
+    const last = lastTime(e, [{ w: 20, r: 0 }, { w: 20, r: 0 }])
+    expect(lastReps(0, last)).toBeUndefined()
+    expect(aimFor(e, 0, last)).toBe(10)
   })
 })

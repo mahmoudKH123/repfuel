@@ -1,73 +1,57 @@
-import type { Attempt, Exercise } from '../db/types'
+import type { Exercise, LoggedSet, WeightUnit } from '../db/types'
 
-/** Suggested weight jump: the gap you used last time, else 5 (2.5 under 20). */
-export function stepFor(e: Pick<Exercise, 'weight' | 'next'>): number {
-  if (e.next && e.next.weight > e.weight) return e.next.weight - e.weight
-  return e.weight < 20 ? 2.5 : 5
+/* ---------- Moving up (24/12/2026) ----------
+   Every set aims for one rep more than the same set last time. Two sets at the break number (12 for a lift of 10, 15 for
+   a lift of 12) and the lift gets heavier: you pick by how much. The new weight starts next workout, 2 reps under target. */
+
+/** Reps that show the weight has become too light. */
+export const breakAt = (reps: number) => reps + (reps < 12 ? 2 : 3)
+/** Where a new, heavier weight starts. */
+export const restartAt = (reps: number) => Math.max(1, reps - 2)
+/** How many sets have to reach the break number. */
+export const setsToBreak = (sets: number) => Math.min(2, sets)
+/** The two plates you pick from. */
+export const platesFor = (unit: WeightUnit): [number, number] => (unit === 'lbs' ? [5, 10] : [2.5, 5])
+
+type Lift = Pick<Exercise, 'sets' | 'reps' | 'weight' | 'noWeight'>
+
+/** Sets that reached the break number at the lift's weight. After moving up there are none, so it never counts twice. */
+export const breaks = (e: Lift, log: LoggedSet[] = []) =>
+  e.reps && !e.noWeight ? log.filter((s) => s.w === e.weight && s.r >= breakAt(e.reps)).length : 0
+
+export const readyToMove = (e: Lift, log?: LoggedSet[]) => breaks(e, log) >= setsToBreak(e.sets) && e.reps > 0 && !e.noWeight
+
+/** Last time you did this lift: your reps at the weight it has now, or whether the weight has gone up since. */
+export interface LastTime { reps?: number[]; heavier: boolean }
+export function lastTime(e: Lift, log: LoggedSet[] = []): LastTime {
+  const reps = log.filter((s) => s.w === e.weight).map((s) => s.r)
+  if (reps.length) return { reps, heavier: false }
+  return { heavier: log.some((s) => s.w > 0) && log.every((s) => s.w < e.weight) }
 }
 
-export type AttemptResult = { leveledUp: false; exercise: Exercise } | { leveledUp: true; from: number; exercise: Exercise }
+/** What you got in set `k` (0-based) last time; a set you didn't do then goes by the last one you did. Nothing when it
+ *  was done to failure back then (no reps were written down). */
+export const lastReps = (k: number, last: LastTime) => last.reps?.[Math.min(k, last.reps.length - 1)] || undefined
 
-/**
- * Records reps at the heavier weight. Hitting the target reps makes it your new working weight
- * and sets the next goal one step higher (not tried yet).
- */
-export function recordAttempt(e: Exercise, reps: number, now = Date.now()): AttemptResult {
-  if (!e.next) return { leveledUp: false, exercise: e }
-  const target = e.reps || 1
-  if (e.reps > 0 && reps >= target) {
-    const step = stepFor(e)
-    const weight = e.next.weight
-    return { leveledUp: true, from: e.weight, exercise: { ...e, weight, next: { weight: weight + step, reps: 0 }, updatedAt: now } }
-  }
-  return { leveledUp: false, exercise: { ...e, next: { ...e.next, reps: Math.max(0, reps) }, updatedAt: now } }
+/** Reps to aim for in set `k`: one more than last time, never past the break number. */
+export function aimFor(e: Lift, k: number, last: LastTime): number {
+  if (!e.reps) return 0
+  const was = lastReps(k, last)
+  if (was !== undefined) return Math.min(was + 1, breakAt(e.reps))
+  return last.heavier ? restartAt(e.reps) : e.reps
 }
 
-/** Drops the heavier goal (changed your mind); the working weight stays as it is. */
-export function cancelAttempt(e: Exercise, now = Date.now()): Exercise {
-  return { ...e, next: undefined, updatedAt: now }
-}
-
-export function startAttempt(e: Exercise, now = Date.now()): Exercise {
-  const next: Attempt = { weight: e.weight + stepFor(e), reps: 0 }
-  return { ...e, next, updatedAt: now }
-}
-
-const LB = 0.4536
-
-/** Total kg moved: sets × reps × weight (to-failure sets are left out). */
-export function volumeKg(list: Exercise[]): number {
-  return Math.round(list.reduce((t, e) => t + e.sets * e.reps * e.weight * (e.unit === 'lbs' ? LB : 1), 0))
-}
-
+export const fmtReps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`
 export const fmtWeight = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
-/**
- * Sets the working weight and the next-goal weight from the weight dial.
- * A changed goal weight is a new attempt (reps back to 0); a goal at or under
- * the working weight is moved one step above it.
- */
-export function applyWeights(e: Exercise, weight: number, nextWeight: number | undefined, now = Date.now()): Exercise {
-  let next = e.next
-  if (nextWeight !== undefined) next = nextWeight === e.next?.weight ? e.next : { weight: nextWeight, reps: 0 }
-  if (next && next.weight <= weight) next = { weight: weight + stepFor({ weight }), reps: 0 }
-  return { ...e, weight, next, updatedAt: now }
-}
+/** A lift with a new weight. */
+export const withWeight = <T extends Exercise>(e: T, weight: number, now = Date.now()): T => ({ ...e, weight, updatedAt: now })
 
 export const DEFAULT_REST = 90
 
 /** Rest between sets: the lift's own time, else the default from Settings, else 90 s. */
 export function restFor(e: Pick<Exercise, 'restSec'>, defaultSec?: number): number {
   return e.restSec ?? defaultSec ?? DEFAULT_REST
-}
-
-/**
- * Tapping set dot `tapped` (0-based): a dot after the ones done ticks up to and including it;
- * a dot that's already done un-ticks it and every set after it.
- */
-export function tapSet(done: number, tapped: number, sets: number): number {
-  const t = Math.min(Math.max(0, tapped), sets - 1)
-  return t < done ? t : t + 1
 }
 
 /** Seconds left on a rest that ends at `endsAt` (ms), never below 0. */
@@ -84,10 +68,6 @@ export function describeChange(a: Exercise, b: Exercise): string {
   if (a.sets !== b.sets) parts.push(`${a.sets} → ${b.sets} sets`)
   if (a.reps !== b.reps) parts.push(`${a.reps || 'fail'} → ${b.reps || 'fail'} reps`)
   if (parts.length) return `${b.name} ${parts.join(', ')}`
-  if (!a.next && b.next) return `${b.name}: try ${fmtWeight(b.next.weight)} ${u}`
-  if (a.next && !b.next) return `${b.name}: heavier goal cancelled`
-  if (a.next && b.next && a.next.weight !== b.next.weight) return `${b.name} goal ${fmtWeight(a.next.weight)} → ${fmtWeight(b.next.weight)} ${u}`
-  if (a.next && b.next && a.next.reps !== b.next.reps) return `${b.name} ${fmtWeight(b.next.weight)} ${u}: ${a.next.reps} → ${b.next.reps} reps`
   if (a.restSec !== b.restSec) return `${b.name} rest time`
   return `Edited ${b.name}`
 }

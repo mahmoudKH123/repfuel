@@ -99,10 +99,10 @@ export interface SettingRow {
 
 export type WeightUnit = 'kg' | 'lbs'
 
-/** A heavier weight being worked towards, e.g. "60-8" = tried 60 kg and got 8 reps. */
-export interface Attempt {
-  weight: number
-  reps: number
+/** One set you did: the weight in the lift's own unit (0 = no weight set yet) and the reps you got (0 = to failure). */
+export interface LoggedSet {
+  w: number
+  r: number
 }
 
 /** One lift. Shared by every plan day that lists it, so progress shows everywhere. */
@@ -116,7 +116,6 @@ export interface Exercise {
   unit: WeightUnit
   /** Second weight for drop sets, e.g. wrist curls 55 then 30. */
   dropWeight?: number
-  next?: Attempt
   /** Rest between sets for this lift, in seconds; unset = the default from Settings. */
   restSec?: number
   /** No weight known yet (a new lift): shown empty until you set one at the gym. Cleared on the first weight saved. */
@@ -142,8 +141,12 @@ export interface TrainSession {
   /** Plan day id that was trained. */
   dayId: string
   done: string[]
-  /** Sets ticked so far per exercise id (only used with set tracking on). */
+  /** Sets ticked so far per exercise id. */
   sets?: Record<string, number>
+  /** What you got in each of those sets, in order (from 24/12/2026). Moving up is worked out from this (logic/train.ts). */
+  log?: Record<string, LoggedSet[]>
+  /** Lifts that were ready for more weight, but you said not now. */
+  stay?: string[]
   finishedAt?: number
 }
 

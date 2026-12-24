@@ -1,5 +1,6 @@
 /* Today, "The Plate": one light from the top left on a green page (blue-grey on rest days), the day as a weight plate,
-   one line of water, and what you've eaten. The plate is drawn by ui/plateEngine.ts, the water by ui/waterChannel.ts. */
+   one line of water, and what you've eaten. The plate is drawn by ui/plateEngine.ts, the water by ui/waterChannel.ts.
+   Train (train.css) stands on the same stage and shares the masthead, the plate's space and the rows. */
 
 /* ---------- the page's own colours ---------- */
 :root {
@@ -14,9 +15,9 @@
 
 /* ---------- the stage: the light that also lights the plate ---------- */
 .stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s ease; }
-:root[data-world='today'] .stage { opacity: 1; }
-:root[data-world='today'] .aurora::before { opacity: 0; }
-:root[data-world='today'] .aurora::after { opacity: 0.09; }
+:root:is([data-world='today'], [data-world='train']) .stage { opacity: 1; }
+:root:is([data-world='today'], [data-world='train']) .aurora::before { opacity: 0; }
+:root:is([data-world='today'], [data-world='train']) .aurora::after { opacity: 0.09; }
 .stage i { position: absolute; inset: 0; transition: opacity 0.7s ease; }
 .stage-train { background: radial-gradient(125% 66% at 27% 20%, #f7faf6 0, #edf2ec 26%, #dde6dd 56%, #c6d3c8 100%); }
 .stage-rest { opacity: 0; background: radial-gradient(125% 66% at 27% 20%, #f8fafb 0, #eef1f3 26%, #dee4e8 56%, #c8d1d7 100%); }
@@ -28,7 +29,7 @@
 :root[data-theme='dark'] .stage-pool { background: radial-gradient(closest-side, rgba(182, 240, 206, 0.36), rgba(150, 215, 178, 0.15) 46%, transparent); }
 :root[data-theme='dark'][data-day='rest'] .stage-pool { background: radial-gradient(closest-side, rgba(196, 220, 236, 0.26), rgba(170, 196, 214, 0.11) 46%, transparent); }
 /* iOS blurs the strip under the clock with the page's own colour, so it takes the light's. */
-:root[data-world='today']:not([data-kb]), :root[data-world='today']:not([data-kb]) body { background: var(--hm-clock); }
+:root:is([data-world='today'], [data-world='train']):not([data-kb]), :root:is([data-world='today'], [data-world='train']):not([data-kb]) body { background: var(--hm-clock); }
 /* Dark until the intro's dumbbell turns, then the light comes up with the page. */
 :root[data-intro]:not([data-kb]), :root[data-intro]:not([data-kb]) body { transition: background-color 0.6s ease; }
 :root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]), :root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]) body { background: #0a1c12; transition: none; }
@@ -102,11 +103,11 @@
 /* The one line about the week, at the end of the page. */
 .hm .hm-week { margin-top: 18px; color: var(--hm-dim); }
 
-/* ---------- the tab bar on this page: icons straight on the stage, no glass ---------- */
+/* ---------- the tab bar on these pages: icons straight on the stage, no glass ---------- */
 .tabs { transition: background-color 0.4s ease, box-shadow 0.4s ease; }
 .tabs::before, .tabs::after { transition: opacity 0.4s ease; }
 .tabs button > span { transition: opacity 0.3s ease; }
-:root[data-world='today'] .tabs {
+:root:is([data-world='today'], [data-world='train']) .tabs {
   background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
   &::before, &::after { opacity: 0; }
   &:not(.drag) .tab-bubble { opacity: 0; }
