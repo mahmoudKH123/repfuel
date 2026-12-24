@@ -1,10 +1,13 @@
 const base = { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
 
+/** Home: a house with the plate's hub in it. */
 export const IconToday = () => (
-  <svg {...base}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+  <svg {...base}><path d="M3.8 11.2 10.7 4.6a1.9 1.9 0 0 1 2.6 0l6.9 6.6V18a2.4 2.4 0 0 1-2.4 2.4H6.2A2.4 2.4 0 0 1 3.8 18z" /><circle cx="12" cy="13.4" r="2.5" /></svg>
 )
+/** My day: its day plate, small. The pointer on top, the ring split into work, gym and sleep.
+ *  The toolbar (tabBubble.ts) only strokes, so the pointer is small enough for its own line to fill it. */
 export const IconDay = () => (
-  <svg {...base}><path d="M5 4.5v15M10 6h9M10 12h6M10 18h9" /><circle cx="5" cy="12" r="2.1" fill="currentColor" /></svg>
+  <svg {...base}><path d="M17.29 5.22A8.6 8.6 0 0 1 18.78 17.29M14.94 20.08A8.6 8.6 0 0 1 7.07 19.04M4.08 15.36A8.6 8.6 0 0 1 6.71 5.22" /><path d="M10.2 2.9h3.6L12 5.6z" /><path d="M12 10.2V13l2.2 1.5" /></svg>
 )
 export const IconFoods = () => (
   <svg {...base}><path d="M5 6h14M5 12h14M5 18h9" /></svg>
