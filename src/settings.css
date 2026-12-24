@@ -156,8 +156,9 @@ body:has(.sx-dock:not(.off)) .aurora.tabs-edge { --edge-solid: calc(max(12px, ca
 .sx-lift .lf-main { padding: 10px 0; }
 .sx-lift .lf-main span { max-width: 100%; line-height: 19px; text-wrap: pretty; }
 .sx-lift .lf-main strong { max-width: 100%; }
-.sx-grip { flex: none; display: grid; place-items: center; width: 40px; height: 66px; margin-left: -10px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--hm-dim); touch-action: none; }
+.sx-grip { flex: none; display: grid; place-items: center; place-content: center; width: 40px; height: 66px; margin-left: -10px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--hm-dim); touch-action: none; }
 .sx-grip:active { transform: none; color: var(--hm-ink); }
+.sx-place { color: var(--hm-ink); font-size: 17px; font-weight: 600; line-height: 21px; font-variant-numeric: tabular-nums; }
 .sx-kg { height: 66px; padding: 0 0 0 8px; border: 0; border-radius: 0; background: none; color: var(--hm-ink); }
 .sx-kg:active { transform: none; }
 .sx-off { position: absolute; right: 0; top: 9px; bottom: 9px; padding: 0; overflow: hidden; border: 0; border-radius: 24px; background: #c8473a; color: #fff; font-size: 15px; font-weight: 600; white-space: nowrap; }
