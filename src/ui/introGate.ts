@@ -1,8 +1,9 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Intro } from './Intro'
+import { plateWorks } from './plateEngine'
 
-// Hold page counters and fills until the live Fuel Bar is opening into Today.
+// Hold the page's counters, word and water until the plate has landed on Today.
 let queue: (() => void)[] | null = null
 
 /** Runs `f` now, or when the intro releases the page. Returns a cancel function. */
@@ -24,9 +25,9 @@ function flush() {
 }
 
 /** Cold start only: main.tsx runs once per launch, so this plays after the app was fully closed,
- *  not when it comes back from the background. Off when the phone has Reduce Motion on. */
+ *  not when it comes back from the background. Off when the phone has Reduce Motion on, or can't draw the plate. */
 export function mountIntro() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !plateWorks()) return
   queue = []
   document.documentElement.dataset.intro = 'build'
   const host = document.createElement('div')

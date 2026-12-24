@@ -1,0 +1,122 @@
+/* Today, "The Plate": one light from the top left on a green page (blue-grey on rest days), the day as a weight plate,
+   one line of water, and what you've eaten. The plate is drawn by ui/plateEngine.ts, the water by ui/waterChannel.ts. */
+
+/* ---------- the page's own colours ---------- */
+:root {
+  --hm-ink: #18211c; --hm-dim: #4d5b52; --hm-hair: rgba(24, 33, 28, 0.13); --hm-clock: #ecf1eb; --hm-on: #f3f1e8;
+  /* The plate's radius (as in place(), ui/plateEngine.ts). */
+  --hm-pr: min(50vw - 20px, 186px);
+}
+:root[data-day='rest'] { --hm-dim: #505c65; --hm-clock: #edf0f2; }
+:root[data-theme='dark'] { --hm-ink: #f3f1e8; --hm-dim: #bccdc1; --hm-hair: rgba(240, 238, 228, 0.13); --hm-clock: #2a5e46; --hm-on: #12291d; }
+:root[data-theme='dark'][data-day='rest'] { --hm-dim: #b8c3cb; --hm-clock: #3e505d; --hm-on: #1b242b; }
+.hm { --text: var(--hm-ink); --text2: var(--hm-dim); --line: var(--hm-hair); --drop: rgba(0, 0, 0, 0.28); padding: 0 8px; color: var(--hm-ink); }
+
+/* ---------- the stage: the light that also lights the plate ---------- */
+.stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s ease; }
+:root[data-world='today'] .stage { opacity: 1; }
+:root[data-world='today'] .aurora::before { opacity: 0; }
+:root[data-world='today'] .aurora::after { opacity: 0.09; }
+.stage i { position: absolute; inset: 0; transition: opacity 0.7s ease; }
+.stage-train { background: radial-gradient(125% 66% at 27% 20%, #f7faf6 0, #edf2ec 26%, #dde6dd 56%, #c6d3c8 100%); }
+.stage-rest { opacity: 0; background: radial-gradient(125% 66% at 27% 20%, #f8fafb 0, #eef1f3 26%, #dee4e8 56%, #c8d1d7 100%); }
+:root[data-theme='dark'] .stage-train { background: radial-gradient(125% 66% at 27% 20%, #3a7a58 0, #2b5f47 22%, #1c412f 50%, #11291d 77%, #0a1a12 100%); }
+:root[data-theme='dark'] .stage-rest { background: radial-gradient(125% 66% at 27% 20%, #536a79 0, #415463 22%, #2b3943 50%, #1b242b 77%, #11171b 100%); }
+:root[data-day='rest'] .stage-rest { opacity: 1; }
+/* The pool of light round the plate. Its strength follows the plate (render(), ui/plateEngine.ts): no transition. */
+.stage .stage-pool { inset: auto; left: -34%; top: -60px; width: 150%; height: 640px; transition: none; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.35) 46%, transparent); }
+:root[data-theme='dark'] .stage-pool { background: radial-gradient(closest-side, rgba(182, 240, 206, 0.36), rgba(150, 215, 178, 0.15) 46%, transparent); }
+:root[data-theme='dark'][data-day='rest'] .stage-pool { background: radial-gradient(closest-side, rgba(196, 220, 236, 0.26), rgba(170, 196, 214, 0.11) 46%, transparent); }
+/* iOS blurs the strip under the clock with the page's own colour, so it takes the light's. */
+:root[data-world='today']:not([data-kb]), :root[data-world='today']:not([data-kb]) body { background: var(--hm-clock); }
+/* Dark until the intro's dumbbell turns, then the light comes up with the page. */
+:root[data-intro]:not([data-kb]), :root[data-intro]:not([data-kb]) body { transition: background-color 0.6s ease; }
+:root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]), :root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]) body { background: #070d0b; transition: none; }
+
+/* ---------- masthead ---------- */
+/* Clear of the blur iOS puts under the clock. */
+.hm-head { padding-top: 13px; }
+.hm-kick { display: flex; align-items: center; height: 12px; font-size: 11.5px; line-height: 1; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hm-dim); }
+.hm-kick .td-back { margin: -8px 0 -8px auto; padding: 4px 11px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.hm-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; height: 50px; margin-top: 4px; }
+.hm-word { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; }
+.hm-word:active { opacity: 1; }
+.hm-word svg { flex: none; margin-top: 4px; color: var(--hm-dim); transition: rotate 0.5s var(--ease); }
+.hm-word b { position: relative; display: block; height: 46px; font: 900 calc(46px * var(--hm-fit, 1))/46px ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; letter-spacing: -0.035em; text-transform: uppercase; white-space: nowrap; }
+.hm-word b span { display: flex; }
+.hm-word u { display: inline-block; text-decoration: none; }
+.hm-word .rest u { color: transparent; -webkit-text-stroke: 1.5px var(--hm-ink); }
+.hm-word .wait { visibility: hidden; }
+.hm-word .in u { animation: wordDrop 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) both; animation-delay: calc(0.13s + var(--i) * 0.055s); }
+.hm-word .in.cold u { animation-delay: calc(0.05s + var(--i) * 0.055s); }
+.hm-word .old { position: absolute; left: 0; top: 0; }
+.hm-word .old u { animation: hmFall 0.28s cubic-bezier(0.5, 0, 0.9, 0.4) both; animation-delay: calc(var(--i) * 0.03s); }
+@keyframes hmFall { to { opacity: 0; transform: translateY(0.6em) rotate(9deg); } }
+.hm-day { flex: none; font-size: 17px; font-weight: 600; color: var(--hm-dim); }
+.hm-day.next { animation: hmDay 0.42s var(--ease) both; --hm-from: 18px; }
+.hm-day.prev { animation: hmDay 0.42s var(--ease) both; --hm-from: -18px; }
+@keyframes hmDay { from { opacity: 0; transform: translateX(var(--hm-from)); } }
+
+/* ---------- the plate's space ---------- */
+.hm-plate { position: relative; height: calc(var(--hm-pr) * 2 + 18px); }
+.pl-canvas { position: absolute; z-index: 3; pointer-events: none; }
+.hm-hit { position: absolute; z-index: 4; left: 50%; top: 5px; width: calc(var(--hm-pr) * 2); height: calc(var(--hm-pr) * 2); padding: 0; border: 0; border-radius: 50%; background: none; translate: -50% 0; touch-action: pan-y; -webkit-touch-callout: none; }
+.hm-hit:active { transform: none; opacity: 1; }
+
+/* ---------- water ---------- */
+.hm-head, .hm-water, .hm-water * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.hm-water { position: relative; margin-bottom: 14px; }
+.hm-water-row { display: flex; align-items: center; gap: 14px; width: 100%; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--hm-ink); font-size: 16px; font-weight: 400; text-align: left; touch-action: pan-y; }
+.hm-water-row:active { transform: none; opacity: 1; }
+.hm-water-row i { position: relative; flex: 1; height: 44px; transition: opacity 0.2s ease; }
+.hm-water-row i::before { content: ''; position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; background: var(--hm-hair); }
+.hm-water-row canvas { position: absolute; left: -4px; top: 0; width: calc(100% + 8px); height: 44px; }
+.hm-water-row span:last-child { min-width: 50px; text-align: right; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
+.hm-water.picking i { opacity: 0; }
+.hm-water-sizes { position: absolute; inset: 4px 64px 4px 62px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; animation: fadeIn 0.22s var(--ease) both; }
+.hm-water-sizes button { padding: 0; border-radius: 18px; background: color-mix(in srgb, #6fb9da 26%, transparent); color: var(--hm-ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.hm-water-sizes button[aria-pressed='true'] { background: #6fb9da; color: #0c2029; }
+
+/* ---------- what you've eaten ---------- */
+.hm-eaten { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 10px; }
+.hm-eaten h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.hm-eaten p { margin: 0; font: 700 22px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.hm-eaten small { font-size: 14px; font-weight: 600; color: var(--hm-dim); }
+.hm-list { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--hm-hair); }
+.hm-row { border-top: 1px solid var(--hm-hair); }
+.hm .hm-row .td-face { gap: 14px; min-height: 67px; padding: 7px 0; }
+.hm-pic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; --pw: 52px; --ph: 52px; }
+.hm-pic .fp-pack { --pw: auto; }
+.hm-pic .fp-shot { width: 52px; height: 52px; }
+.hm-row .td-text strong { font-size: 17px; letter-spacing: -0.01em; }
+.hm-row .td-text span:not(.tag) { font-size: 14px; }
+.hm-row .td-kcal { font: 700 20px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.hm-row .td-detail { padding-left: 0; }
+/* A food you just added: its row opens and the picture lands on it. */
+.hm-row.born { overflow: hidden; animation: hmRow 0.48s var(--ease) both; }
+.hm-row.born .hm-pic { animation: hmPic 0.64s cubic-bezier(0.34, 1.5, 0.64, 1) both; }
+@keyframes hmRow { from { height: 0; opacity: 0; } to { height: 68px; } }
+@keyframes hmPic { from { transform: translateY(-26px) scale(0.6) rotate(-10deg); } }
+.hm-none { margin: 0; padding: 14px 0; font-size: 16px; color: var(--hm-dim); border-top: 1px solid var(--hm-hair); }
+.hm-copy { display: block; padding: 14px 0; border: 0; background: none; color: var(--hm-dim); font-size: 15px; font-weight: 600; }
+/* The one line about the week, at the end of the page. */
+.hm .hm-week { margin-top: 18px; color: var(--hm-dim); }
+
+/* ---------- the tab bar on this page: icons straight on the stage, no glass ---------- */
+.tabs { transition: background-color 0.4s ease, box-shadow 0.4s ease; }
+.tabs::before, .tabs::after { transition: opacity 0.4s ease; }
+.tabs button > span { transition: opacity 0.3s ease; }
+:root[data-world='today'] .tabs {
+  background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  &::before, &::after { opacity: 0; }
+  &:not(.drag) .tab-bubble { opacity: 0; }
+  button { color: var(--hm-dim); }
+  button[aria-current='page'] { color: var(--hm-ink); }
+  &.drag button[aria-current='page']:not(.hover) { color: var(--hm-dim); }
+  &.drag button.hover { color: var(--hm-ink); }
+  /* The names stay for screen readers. */
+  button:not(.tab-add) > span { position: absolute; bottom: 4px; opacity: 0; }
+  .tab-add span { width: 48px; height: 48px; color: var(--hm-on); background: var(--hm-ink); box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) { .hm-word .old { display: none; } }

@@ -33,6 +33,9 @@ function useToday(): string {
   return today
 }
 
+/** Today's backdrop, on top of the tab colours (today.css): training light, rest light and the pool round the plate. */
+const Stage = () => <div className="stage"><i className="stage-train" /><i className="stage-rest" /></div>
+
 export default function App() {
   const today = useToday()
   const [tab, setTab] = useState<Tab>('today')
@@ -81,7 +84,7 @@ export default function App() {
   })
   const tabBar = (
     <>
-      <div className="aurora tabs-edge" aria-hidden="true" />
+      <div className="aurora tabs-edge" aria-hidden="true"><Stage /></div>
       <nav ref={navRef} className={`tabs${adding ? ' on-add' : ''}`} aria-label="Sections" style={{ '--slot': adding ? 2 : [0, 1, 3, 4][TABS.findIndex((t) => t.id === tab)] ?? 0 } as CSSProperties}>
         <span className="tab-bubble" aria-hidden="true" />
         {TABS.map((t, i) => (
@@ -104,12 +107,12 @@ export default function App() {
 
   return (
     <><div className="app">
-      <div className="aurora" aria-hidden="true" />
+      <div className="aurora" aria-hidden="true"><Stage /><div className="stage"><i className="stage-pool" /></div></div>
       {/* Keeps the pages clear of the status bar; each page's own masthead (ui/PageTitle.tsx) is its title. */}
       <div className="scroller">
       <header className="appbar" />
       <main key={report && tab === 'week' ? 'report' : tab} className="screen">
-        {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onAdd={openAdd} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); scrollToTop() }} />}
+        {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); scrollToTop() }} />}
         {tab === 'week' && (report
           ? <Report today={today} onClose={() => setReport(false)} />
           : <Week date={date} today={today} onDateChange={setDate} onOpenDay={(d) => { setDate(d); setTab('today') }} onOpenReport={() => { setReport(true); scrollToTop() }} />)}
