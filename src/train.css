@@ -40,8 +40,7 @@
 .lf-climb > span:last-child { margin-left: 4px; color: var(--hm-dim); }
 .lf-ticks { flex: 1; display: flex; align-items: center; gap: 3px; }
 .lf-ticks i { flex: 1; height: 6px; border-radius: 3px; background: var(--hm-hair); transition: background-color 0.2s; }
-.lf { --lf-green: #2f9d5c; }
-:root[data-theme='dark'] .lf { --lf-green: #58bd82; }
+.lf { --lf-green: #58bd82; }
 .lf-ticks i.on { background: var(--lf-green); }
 .lf-ticks i.was { background: color-mix(in srgb, var(--lf-green) 38%, transparent); }
 .lf-week { margin: 2px 0 8px; }
@@ -129,10 +128,8 @@
 .app:has(.lf.docked) .aurora.tabs-edge { --edge-solid: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 62px); }
 
 /* ---------- the week ---------- */
-.lf-sheet { --hm-hair: rgba(24, 33, 28, 0.13); padding: 8px 24px calc(env(safe-area-inset-bottom) + 14px); background: #eef3ed; color: var(--hm-ink); }
-:root[data-theme='dark'] .lf-sheet { --hm-hair: rgba(240, 238, 228, 0.13); background: #1a3527; }
-:root[data-day='rest'] .lf-sheet { background: #eff2f4; }
-:root[data-theme='dark'][data-day='rest'] .lf-sheet { background: #26323b; }
+.lf-sheet { --hm-hair: rgba(240, 238, 228, 0.13); padding: 8px 24px calc(env(safe-area-inset-bottom) + 14px); background: #1a3527; color: var(--hm-ink); }
+:root[data-day='rest'] .lf-sheet { background: #26323b; }
 .lf-sheet .hm-eaten { padding-top: 6px; align-items: center; }
 .lf-sheet .td-note { color: var(--hm-dim); }
 .lf-sheet .past { opacity: 0.7; }

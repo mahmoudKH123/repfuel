@@ -7,14 +7,13 @@ import { FRAGMENT, VERTEX } from './plateShader'
 export const PI = Math.PI
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const isLight = () => document.documentElement.dataset.theme === 'light'
 
 /* ---------- colours ---------- */
 
 export type RGB = [number, number, number]
 export const rgb = (hex: string): RGB => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as RGB
 export const CORE = rgb('#1b8246')
-const RUBBER = { dark: { body: rgb('#17191a'), dish: rgb('#1b1e1d') }, light: { body: rgb('#1a1c1c'), dish: rgb('#1e2120') } }
+const RUBBER = { body: rgb('#17191a'), dish: rgb('#1b1e1d') }
 
 /* ---------- WebGL ---------- */
 
@@ -88,8 +87,6 @@ export function plateWorks(): boolean {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true })
   canvas.addEventListener('webglcontextrestored', () => { lost = !build(g); redrawAll() })
   document.addEventListener('visibilitychange', () => { if (!document.hidden) redrawAll() })
-  // The rubber, the shadow and the page change together when the look switches.
-  new MutationObserver(() => painters.forEach((p) => p.render())).observe(document.documentElement, { attributeFilter: ['data-theme'] })
   return true
 }
 
@@ -166,7 +163,7 @@ export interface Disc {
 }
 export function disc(o: Disc) {
   if (!gl) return
-  const d = canvas.width / W, light = isLight(), rubber = light ? RUBBER.light : RUBBER.dark
+  const d = canvas.width / W, rubber = RUBBER
   const px = o.x * d, py = o.y * d
   if (o.whole) gl.disable(gl.SCISSOR_TEST)
   else {
@@ -187,7 +184,7 @@ export function disc(o: Disc) {
   gl.uniform1f(at.uAl, o.alloy ?? 0)
   gl.uniform1f(at.uSh, o.sheen)
   gl.uniform1f(at.uCam, o.camera ?? 7)
-  gl.uniform1f(at.uShade, (o.shade ?? 1) * (light ? 0.62 : 1))
+  gl.uniform1f(at.uShade, o.shade ?? 1)
   gl.uniform1fv(at.uF, o.reach)
   gl.uniform1fv(at.uN, o.pieces ?? [0, 0])
   gl.uniform1fv(at.uG, o.green ?? [0, 0])

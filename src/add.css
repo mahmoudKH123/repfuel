@@ -2,12 +2,10 @@
    pictures on one calm table, quiet text, grouped rows. Colours come from index.css. */
 
 @property --food { syntax: '<color>'; inherits: true; initial-value: #7d7466; }
-:root { --food: #7d7466; --ink: #fff; --round: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; transition: --food 0.9s var(--ease); }
-:root[data-theme='dark'] { --ink: #052611; }
+:root { --food: #7d7466; --ink: #052611; --round: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; transition: --food 0.9s var(--ease); }
 
 /* The table: one lamp from the top left, warmed by the colour of the last food. It replaces the glow of the other tabs. */
-:root[data-world='add'] { --tb1: #e9e8e5; --tb2: #d9d8d4; --lamp: 0.34; --fd: #fbfaf8; --chip: rgba(60, 60, 67, 0.11); --drop: rgba(40, 34, 26, 0.34); --hot: #a34a06; --text2: #5a5a60; }
-:root[data-world='add'][data-theme='dark'] { --tb1: #17181a; --tb2: #08090a; --lamp: 0.3; --solid: #26272b; --fd: #1b1c1f; --chip: rgba(150, 150, 160, 0.22); --drop: rgba(0, 0, 0, 0.62); --hot: #ffb454; --text2: #a0a0a7; }
+:root[data-world='add'] { --tb1: #17181a; --tb2: #08090a; --lamp: 0.3; --fd: #1b1c1f; --chip: rgba(150, 150, 160, 0.22); --drop: rgba(0, 0, 0, 0.62); --hot: #ffb454; --text2: #a0a0a7; --solid: #26272b; }
 :root[data-world='add'] .aurora { background: linear-gradient(170deg, var(--tb1), var(--tb2) 85%); }
 :root[data-world='add'] .aurora::before { inset: 0; filter: none; background: radial-gradient(120% 62% at 30% 0%, var(--food), transparent 72%); opacity: var(--lamp); }
 :root[data-world='add'] .aurora::after { display: none; }
@@ -329,7 +327,7 @@ input.fa-title { height: 34px; }
 .fa-edit .add-form .row { gap: 10px; margin-top: 18px; }
 .fa-edit .add-form .row button { flex: 1; height: 56px; border-radius: 18px; background: var(--solid); font: 700 17px/1 var(--round); }
 .fa-edit .add-form .row .primary { background: var(--kcal); color: var(--ink); }
-:root[data-world='add'][data-theme='dark'] .addpage .unit-thumb { background: #3b3c42; }
+:root[data-world='add'] .addpage .unit-thumb { background: #3b3c42; }
 
 /* ---------- the picture sheet ---------- */
 .fs { max-height: calc(100% - var(--top) - max(24px, var(--band) + 6px)); overflow-y: auto; overscroll-behavior: contain; padding-top: 0; outline: none; }

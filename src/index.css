@@ -1,90 +1,50 @@
-/* RepFuel design: light/dark follows the iPhone, one colour per macro, motion plays once. */
+/* RepFuel design: dark only, one colour per macro, motion plays once. */
 :root {
-  --bg: #eef0f3;
-  --solid: #ffffff;
-  --card: rgba(255, 255, 255, 0.72);
-  --card2: rgba(118, 118, 128, 0.09);
-  --aur: 44%;
-  --text: #111114;
-  --text2: #6c6c72;
-  --line: rgba(60, 60, 67, 0.12);
-  --track: rgba(120, 120, 128, 0.14);
-  --steel: #cdd2d9;
-  --steel2: #8e959f;
-  --kcal: #1fa34a;
-  --water: #0a9ee0;
-  --protein: #4f72ad;
-  --carbs: #9c6f2a;
-  --fat: #b65670;
-  --ai: #7a62c9;
-  --teal: #2b8a8a;
-  --look: #6c6c72;
+  --bg: #040507;
+  --solid: #1c1c1e;
+  --card: rgba(30, 30, 34, 0.62);
+  --card2: rgba(120, 120, 130, 0.2);
+  --aur: 64%;
+  --text: #f5f5f7;
+  --text2: #98989f;
+  --line: rgba(84, 84, 88, 0.45);
+  --track: rgba(120, 120, 128, 0.26);
+  --steel: #3a3f47;
+  --steel2: #646b75;
+  --kcal: #30d158;
+  --water: #40c4ff;
+  --protein: #86a3d8;
+  --carbs: #d6ab68;
+  --fat: #db8a9d;
+  --ai: #ad98f0;
+  --teal: #6cc7c2;
+  --look: #b9b9c0;
   --brand: var(--kcal);
-  --pt: color-mix(in srgb, var(--protein) 26%, var(--card));
-  --ct: color-mix(in srgb, var(--carbs) 26%, var(--card));
-  --ft: color-mix(in srgb, var(--fat) 26%, var(--card));
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.05);
+  --pt: color-mix(in srgb, var(--protein) 38%, var(--card));
+  --ct: color-mix(in srgb, var(--carbs) 38%, var(--card));
+  --ft: color-mix(in srgb, var(--fat) 38%, var(--card));
+  --shadow: none;
   --radius: 18px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-  color-scheme: light;
-  --logo-bg1: #ffffff;
-  --logo-bg2: #eef0f3;
-  --logo-edge: rgba(60, 60, 67, 0.16);
-  --logo-r: #0f3a22;
-  --logo-plate: #2f5c40;
-  --logo-cell: #e3f1e8;
-  --logo-ch1: #3fd273;
-  --logo-ch2: #1fa34a;
+  color-scheme: dark;
+  --logo-bg1: #141518;
+  --logo-bg2: #040507;
+  --logo-edge: rgba(255, 255, 255, 0.1);
+  --logo-r: #ffffff;
+  --logo-plate: #d8e6dc;
+  --logo-cell: #082414;
+  --logo-ch1: #5cf08c;
+  --logo-ch2: #2fc463;
   /* Over target: the colour heats up the further past (ui/Budget.tsx). */
-  --hot1: #c99800;
-  --hot2: #e67800;
-  --hot3: #e03127;
+  --hot1: #ffd60a;
+  --hot2: #ff9f0a;
+  --hot3: #ff453a;
   /* Today's Fuel Bar (ui/FuelBar.tsx): a finished lift's plate (Train's amber), and the digits where the fuel reaches. */
-  --fb-done: #c27a0e;
+  --fb-done: #f5b041;
   --fb-ink: #052611;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
-}
-@media all {
-  :root[data-theme='dark'] {
-    color-scheme: dark;
-    --logo-bg1: #141518;
-    --logo-bg2: #040507;
-    --logo-edge: rgba(255, 255, 255, 0.1);
-    --logo-r: #ffffff;
-    --logo-plate: #d8e6dc;
-    --logo-cell: #082414;
-    --logo-ch1: #5cf08c;
-    --logo-ch2: #2fc463;
-    --hot1: #ffd60a;
-    --hot2: #ff9f0a;
-    --hot3: #ff453a;
-    --fb-done: #f5b041;
-    --bg: #040507;
-    --solid: #1c1c1e;
-    --card: rgba(30, 30, 34, 0.62);
-    --card2: rgba(120, 120, 130, 0.2);
-    --aur: 64%;
-    --text: #f5f5f7;
-    --text2: #98989f;
-    --line: rgba(84, 84, 88, 0.45);
-    --track: rgba(120, 120, 128, 0.26);
-    --steel: #3a3f47;
-    --steel2: #646b75;
-    --kcal: #30d158;
-    --water: #40c4ff;
-    --protein: #86a3d8;
-    --carbs: #d6ab68;
-    --fat: #db8a9d;
-    --ai: #ad98f0;
-    --teal: #6cc7c2;
-    --look: #b9b9c0;
-    --shadow: none;
-    --pt: color-mix(in srgb, var(--protein) 38%, var(--card));
-    --ct: color-mix(in srgb, var(--carbs) 38%, var(--card));
-    --ft: color-mix(in srgb, var(--fat) 38%, var(--card));
-  }
 }
 
 /* Tab colour worlds: each tab has its own palette. The aurora behind the page and the accent
@@ -99,16 +59,13 @@
 @property --ax3 { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
 @property --ay3 { syntax: '<percentage>'; inherits: true; initial-value: 85%; }
 :root {
-  --accent: #1fa34a;
+  --accent: #30d158;
   transition: --w1 0.9s ease, --w2 0.9s ease, --w3 0.9s ease, --ax1 1.1s var(--ease), --ay1 1.1s var(--ease),
     --ax2 1.1s var(--ease), --ay2 1.1s var(--ease), --ax3 1.1s var(--ease), --ay3 1.1s var(--ease);
 }
-:root[data-world='week'] { --w1: #6366f1; --w2: #38bdf8; --w3: #a78bfa; --ax1: 85%; --ay1: 0%; --ax2: 5%; --ay2: 40%; --ax3: 70%; --ay3: 90%; --accent: #4f5bd5; }
-:root[data-world='settings'] { --w1: #8b5cf6; --w2: #ec4899; --w3: #60a5fa; --ax1: 20%; --ay1: 5%; --ax2: 90%; --ay2: 55%; --ax3: 15%; --ay3: 90%; --accent: #7c4ddb; }
+:root[data-world='week'] { --w1: #6366f1; --w2: #38bdf8; --w3: #a78bfa; --ax1: 85%; --ay1: 0%; --ax2: 5%; --ay2: 40%; --ax3: 70%; --ay3: 90%; --accent: #8f96ff; }
+:root[data-world='settings'] { --w1: #8b5cf6; --w2: #ec4899; --w3: #60a5fa; --ax1: 20%; --ay1: 5%; --ax2: 90%; --ay2: 55%; --ax3: 15%; --ay3: 90%; --accent: #b39dff; }
 :root[data-world='add'] { --w1: #2fd36a; --w2: #22d3ee; --w3: #facc15; --ax1: 50%; --ay1: 0%; --ax2: 100%; --ay2: 60%; --ax3: 0%; --ay3: 70%; }
-:root[data-theme='dark'] { --accent: #30d158; }
-:root[data-theme='dark'][data-world='week'] { --accent: #8f96ff; }
-:root[data-theme='dark'][data-world='settings'] { --accent: #b39dff; }
 :root { --brand: var(--accent); }
 
 .aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
@@ -178,16 +135,11 @@ body { position: relative; background: var(--bg); color: var(--text); }
 .appbar { padding: calc(var(--top) + 12px) 16px 4px; }
 /* The masthead (ui/PageTitle.tsx) on every tab: kicker, big word, the page's button. Today's hello on the kicker line
    is tinted by the light outside. Right-side buttons share one height, so the word sits the same on every page. */
-.pt-hello { --sky: #b07a00; color: var(--sky); }
-.pt-hello[data-phase='dawn'] { --sky: #d2602d; }
-.pt-hello[data-phase='golden'] { --sky: #cf6418; }
-.pt-hello[data-phase='dusk'] { --sky: #7a5bd9; }
-.pt-hello[data-phase='night'] { --sky: #5670a8; }
-:root[data-theme='dark'] .pt-hello { --sky: #ffc53d; }
-:root[data-theme='dark'] .pt-hello[data-phase='dawn'] { --sky: #ff8f5e; }
-:root[data-theme='dark'] .pt-hello[data-phase='golden'] { --sky: #ff8a3d; }
-:root[data-theme='dark'] .pt-hello[data-phase='dusk'] { --sky: #a78bfa; }
-:root[data-theme='dark'] .pt-hello[data-phase='night'] { --sky: #a9bde6; }
+.pt-hello { --sky: #ffc53d; color: var(--sky); }
+.pt-hello[data-phase='dawn'] { --sky: #ff8f5e; }
+.pt-hello[data-phase='golden'] { --sky: #ff8a3d; }
+.pt-hello[data-phase='dusk'] { --sky: #a78bfa; }
+.pt-hello[data-phase='night'] { --sky: #a9bde6; }
 .pt .wk-nav { margin-bottom: 4px; }
 .pt .wk-nav button:not(.st-avatar) { width: 38px; height: 38px; }
 .pt .wk-nav button.pt-pill { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 15px; border-radius: 999px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
@@ -199,83 +151,27 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
 
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.35s; animation-timing-function: ease; }
 
-/* Tab bar: a floating Liquid Glass capsule. Tint + blur for the body, a light rim that catches the top-left edge,
-   a soft sheen on the upper half, and a glass bubble that slides behind the active tab (--slot, set in App). */
-:root {
-  --glass-tint: rgba(255, 255, 255, 0.5);
-  --glass-rim: rgba(255, 255, 255, 0.95);
-  --glass-rim-low: rgba(255, 255, 255, 0.35);
-  --glass-sheen: rgba(255, 255, 255, 0.55);
-  --glass-bubble: rgba(120, 120, 128, 0.14);
-  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06), inset 0 0 0 0.5px rgba(0, 0, 0, 0.06);
-}
-:root[data-theme='dark'] {
-  --glass-tint: rgba(38, 38, 44, 0.42);
-  --glass-rim: rgba(255, 255, 255, 0.5);
-  --glass-rim-low: rgba(255, 255, 255, 0.14);
-  --glass-sheen: rgba(255, 255, 255, 0.09);
-  --glass-bubble: rgba(255, 255, 255, 0.11);
-  --glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
-}
+/* Tab bar: icons straight on the page and one white bubble that travels to the page you're on. ui/tabBubble.ts draws both
+   on a canvas and moves them; the buttons underneath take the taps and keep their names for screen readers. */
 .tabs {
-  --slot: 0;
   position: fixed; z-index: 6; left: 50%; transform: translateX(-50%);
   bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + var(--lift));
   width: min(calc(100% - 32px), 440px); height: 64px; padding: 0 6px;
-  display: flex; align-items: center; border-radius: 999px; isolation: isolate;
-  background: var(--glass-tint);
-  backdrop-filter: blur(16px) saturate(200%) brightness(1.06); -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.06);
-  box-shadow: var(--glass-shadow);
+  display: flex; align-items: center; isolation: isolate;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .tabs { background: color-mix(in srgb, var(--solid) 92%, transparent); }
+.tabs button { position: relative; z-index: 1; flex: 1; height: 52px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--hm-dim); font-size: 10px; }
+.tabs button:active { transform: none; opacity: 1; }
+.tabs button > span { position: absolute; bottom: 4px; opacity: 0; }
+.tabs.gl button svg { opacity: 0; }
+.tab-canvas { position: absolute; left: -26px; top: -26px; width: calc(100% + 52px); height: calc(100% + 52px); pointer-events: none; }
+/* A phone that can't draw it gets the same white circle, plain (--slot, set in App). */
+.tabs:not(.gl)::before {
+  content: ''; position: absolute; top: 8px; left: calc(6px + (100% - 12px) / 5 * (var(--slot) + 0.5) - 24px); width: 48px; height: 48px;
+  border-radius: 50%; background: var(--hm-ink); transition: left 0.4s var(--ease);
 }
-/* Rim: a 1px gradient ring, bright where light hits (top-left), fading round the sides, picking up again bottom-right. */
-.tabs::before {
-  content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: linear-gradient(165deg, var(--glass-rim), var(--glass-rim-low) 30%, transparent 55%, var(--glass-rim-low) 85%, var(--glass-rim));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-/* Sheen: light pooling on the upper half of the glass. */
-.tabs::after {
-  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(180deg, var(--glass-sheen), transparent 55%);
-}
-.tab-bubble {
-  position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / 5); border-radius: 999px; pointer-events: none;
-  background: var(--glass-bubble);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
-  translate: calc(var(--slot) * 100%) 0; clip-path: inset(0 0 round 999px);
-  transition: translate 0.5s cubic-bezier(0.34, 1.25, 0.64, 1), scale 0.45s cubic-bezier(0.34, 1.4, 0.64, 1), clip-path 0.45s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.25s, box-shadow 0.25s;
-}
-/* On Add food the bubble sits behind the round +: it closes into a ring the same shape as the button, centred on
-   it, instead of a wide pill around a circle (which read as off-centre). */
-.tabs.on-add:not(.drag) .tab-bubble { clip-path: inset(0 calc(50% - 26px) round 26px); }
-/* Press and slide (ui/tabDrag.ts): the bubble lifts into a bigger, clearer lens that follows the finger and stretches
-   with speed; the tab under it lights up. Let go and it springs onto that tab. */
-.tabs { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.tabs.drag .tab-bubble {
-  transition: translate 0.09s linear, scale 0.3s cubic-bezier(0.34, 1.4, 0.64, 1), clip-path 0.3s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.25s, box-shadow 0.25s;
-  background: color-mix(in srgb, var(--glass-bubble) 60%, rgba(255, 255, 255, 0.14));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 0.5px rgba(255, 255, 255, 0.28), 0 8px 22px rgba(0, 0, 0, 0.28);
-}
-.tabs button {
-  position: relative; z-index: 1; flex: 1; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text2); font-size: 10px; font-weight: 600;
-  transition: color 0.2s, transform 0.2s var(--ease);
-}
-.tabs button:active { transform: scale(0.92); }
-.tabs button[aria-current='page'] { color: var(--brand); }
-.tabs.drag button:active { transform: none; }
-.tabs.drag button[aria-current='page']:not(.hover) { color: var(--text2); }
-/* While sliding, each icon's size is set every frame by ui/tabDrag.ts (scale, magnified under the lens); a short
-   transition smooths it, and letting go springs them back to normal. */
-.tabs button { transition: color 0.2s, transform 0.2s var(--ease), scale 0.45s cubic-bezier(0.34, 1.5, 0.64, 1); }
-.tabs.drag button { transition: color 0.15s, transform 0.2s var(--ease), scale 0.08s linear; }
-.tabs.drag button.hover { color: var(--brand); }
-.tabs.drag .tab-add:active span { transform: none; }
-@media (prefers-reduced-motion: reduce) { .tab-bubble, .tabs.drag .tab-bubble { transition: none; } }
+.tabs:not(.gl) button[aria-current='page'] { color: var(--hm-on); }
+@media (prefers-reduced-motion: reduce) { .tabs:not(.gl)::before { transition: none; } }
 /* Bottom edge under the floating bar: an exact copy of the page background (the .aurora glow on --bg), shown only at the bottom. Content scrolling down there fades into the real background, so no card
    edges peek round the pill and no flat band cuts across the glow, whatever the tab's colours. */
 .aurora.tabs-edge {
@@ -296,8 +192,7 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
    below it. Fill everything under the backdrop with the sheet's colour, so the sheet reads as running on behind the keyboard. */
 :root[data-kb] .wd-backdrop::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: var(--solid); }
 /* What shows behind the keyboard (round its floating toolbar and corners, and through its glass) is the body's own
-   colour: iOS doesn't paint fixed layers there. While typing the body takes the sheet colour (grey in dark mode, white in
-   light), so the keyboard reads as one surface, like native iOS, instead of sitting on black. The full-screen glow layer
+   colour: iOS doesn't paint fixed layers there. While typing the body takes the sheet colour (grey), so the keyboard reads as one surface, like native iOS, instead of sitting on black. The full-screen glow layer
    takes the page colour instead, so everything above the keyboard looks the same as before. */
 :root[data-kb] body { background: var(--solid); }
 :root[data-kb] .aurora:not(.tabs-edge):not(.add-cover) { background-color: var(--bg); }
@@ -306,21 +201,10 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
   mask-image: linear-gradient(to top, transparent, #000 120px);
 }
 
-/* Add button in the middle of the tab bar */
-.tabs .tab-add { display: grid; place-items: center; padding: 0; }
-.tab-add span {
-  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff;
-  background: linear-gradient(135deg, var(--p1), var(--p2));
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--p1) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 2px rgba(0, 0, 0, 0.12);
-  animation: addSwap 0.4s var(--ease) both; transition: transform 0.15s var(--ease);
-}
-/* The + button takes the new tab's colours at once (a fade between opposite colours goes muddy) with a small pop. */
+/* The green buttons' two colours. They change with the tab at once: a fade between opposite colours goes muddy. */
 :root { --p1: #2fd36a; --p2: #14b8a6; }
 :root[data-world='week'] { --p1: #6366f1; --p2: #38bdf8; }
 :root[data-world='settings'] { --p1: #8b5cf6; --p2: #ec4899; }
-@keyframes addSwap { from { transform: scale(0.82); } }
-.tabs .tab-add:active { transform: none; }
-.tab-add:active span { transform: scale(0.9); }
 
 /* Type */
 h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
@@ -403,8 +287,7 @@ legend { font-size: 13px; color: var(--text2); padding: 0; float: left; margin-t
 }
 .wk-per { margin-top: 22px; }
 /* Week's Fuel Bar wears the Week colours (indigo into sky), as Today's wears its green. */
-.wk { --logo-plate: #363b78; --logo-cell: #e7e9fc; --logo-ch2: #4f5bd5; --logo-ch1: #38a6e8; --fb-ink: #0a0e38; }
-:root[data-theme='dark'] .wk { --logo-plate: #dcdffa; --logo-cell: #0c1031; --logo-ch2: #6366f1; --logo-ch1: #38bdf8; --fb-ink: #050a26; }
+.wk { --logo-plate: #dcdffa; --logo-cell: #0c1031; --logo-ch2: #6366f1; --logo-ch1: #38bdf8; --fb-ink: #050a26; }
 .wk-list { list-style: none; margin: 12px 0 0; padding: 0; border-top: 0.5px solid var(--line); border-bottom: 0.5px solid var(--line); }
 .wk-row {
   position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 11px 2px; cursor: pointer;
@@ -565,11 +448,10 @@ button.quiet { padding: 5px 12px; font-size: 13px; font-weight: 600; border-radi
 .entry-del {
   position: absolute; top: 9px; right: 2px; bottom: 9px; width: 80px; padding: 0; border-radius: 14px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  background: #ff3b30; color: #fff; font-size: 12px; font-weight: 600;
+  background: #ff453a; color: #fff; font-size: 12px; font-weight: 600;
   opacity: var(--p); transform: scale(calc(0.6 + 0.4 * var(--p))); transform-origin: right center;
   transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
 }
-:root[data-theme='dark'] .entry-del { background: #ff453a; }
 .entry-del svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .entry-del:active { filter: brightness(0.9); }
 .entry-del.dragging { transition: none; }
@@ -1096,17 +978,6 @@ body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; poin
 .st-pass button { flex: none; }
 
 /* Look */
-.st-themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.st-theme { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 10px 12px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); font-weight: 600; font-size: 14px; animation: pop 0.3s var(--ease) both; transition: box-shadow 0.25s; }
-.st-theme.on, .st-theme[aria-pressed='true'] { background: var(--card); color: var(--text); box-shadow: 0 0 0 2.5px var(--kcal), var(--shadow); }
-.st-mock { position: relative; width: 100%; aspect-ratio: 0.75; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; gap: 5px; padding: 8px; }
-.st-mock i { display: block; height: 10px; border-radius: 4px; }
-.st-mock i:nth-child(1) { width: 60%; height: 8px; }
-.st-mock i:nth-child(2) { height: 26px; }
-.st-mock.light { background: #f2f2f7; } .st-mock.light i { background: #fff; } .st-mock.light i:nth-child(1) { background: #1fa34a; }
-.st-mock.dark { background: #000; } .st-mock.dark i { background: #2c2c2e; } .st-mock.dark i:nth-child(1) { background: #30d158; }
-.st-mock.auto { background: linear-gradient(135deg, #f2f2f7 50%, #000 50%); }
-.st-mock.auto i { background: linear-gradient(135deg, #fff 50%, #2c2c2e 50%); } .st-mock.auto i:nth-child(1) { background: linear-gradient(135deg, #1fa34a 50%, #30d158 50%); }
 
 /* Backup */
 .st-bk { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1517,7 +1388,6 @@ textarea.rp-diet { min-height: 120px; padding: 14px 16px; border-radius: 16px; b
 /* Toilet mark: dark grey = not after the toilet; green = after, with a lid flip, a squash and a little splash. */
 .wc { display: block; overflow: visible; }
 .wc-body { fill: #48484a; transition: fill 0.3s var(--ease); transform-origin: 12px 21px; }
-:root:not([data-theme='dark']) .wc-body { fill: #636366; }
 .wc.on .wc-body { fill: var(--kcal); animation: wcSquash 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .wc-lid { transform-origin: 12.4px 9.5px; transform-box: view-box; }
 .wc.on .wc-lid { animation: wcLid 0.6s var(--ease); }

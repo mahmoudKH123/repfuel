@@ -4,13 +4,11 @@
 
 /* ---------- the page's own colours ---------- */
 :root {
-  --hm-ink: #18211c; --hm-dim: #4d5b52; --hm-hair: rgba(24, 33, 28, 0.13); --hm-clock: #ecf1eb; --hm-on: #f3f1e8;
+  --hm-ink: #f3f1e8; --hm-dim: #bccdc1; --hm-hair: rgba(240, 238, 228, 0.13); --hm-clock: #2a5e46; --hm-on: #12291d;
   /* The plate's radius (as in place(), ui/plateEngine.ts). */
   --hm-pr: min(50vw - 20px, 186px);
 }
-:root[data-day='rest'] { --hm-dim: #505c65; --hm-clock: #edf0f2; }
-:root[data-theme='dark'] { --hm-ink: #f3f1e8; --hm-dim: #bccdc1; --hm-hair: rgba(240, 238, 228, 0.13); --hm-clock: #2a5e46; --hm-on: #12291d; }
-:root[data-theme='dark'][data-day='rest'] { --hm-dim: #b8c3cb; --hm-clock: #3e505d; --hm-on: #1b242b; }
+:root[data-day='rest'] { --hm-dim: #b8c3cb; --hm-clock: #3e505d; --hm-on: #1b242b; }
 .hm { --text: var(--hm-ink); --text2: var(--hm-dim); --line: var(--hm-hair); --drop: rgba(0, 0, 0, 0.28); padding: 0 8px; color: var(--hm-ink); }
 
 /* ---------- the stage: the light that also lights the plate ---------- */
@@ -19,15 +17,12 @@
 :root:is([data-world='today'], [data-world='train']) .aurora::before { opacity: 0; }
 :root:is([data-world='today'], [data-world='train']) .aurora::after { opacity: 0.09; }
 .stage i { position: absolute; inset: 0; transition: opacity 0.7s ease; }
-.stage-train { background: radial-gradient(125% 66% at 27% 20%, #f7faf6 0, #edf2ec 26%, #dde6dd 56%, #c6d3c8 100%); }
-.stage-rest { opacity: 0; background: radial-gradient(125% 66% at 27% 20%, #f8fafb 0, #eef1f3 26%, #dee4e8 56%, #c8d1d7 100%); }
-:root[data-theme='dark'] .stage-train { background: radial-gradient(125% 66% at 27% 20%, #3a7a58 0, #2b5f47 22%, #1c412f 50%, #11291d 77%, #0a1a12 100%); }
-:root[data-theme='dark'] .stage-rest { background: radial-gradient(125% 66% at 27% 20%, #536a79 0, #415463 22%, #2b3943 50%, #1b242b 77%, #11171b 100%); }
+.stage-train { background: radial-gradient(125% 66% at 27% 20%, #3a7a58 0, #2b5f47 22%, #1c412f 50%, #11291d 77%, #0a1a12 100%); }
+.stage-rest { opacity: 0; background: radial-gradient(125% 66% at 27% 20%, #536a79 0, #415463 22%, #2b3943 50%, #1b242b 77%, #11171b 100%); }
 :root[data-day='rest'] .stage-rest { opacity: 1; }
 /* The pool of light round the plate. Its strength follows the plate (render(), ui/plateEngine.ts): no transition. */
-.stage .stage-pool { inset: auto; left: -34%; top: -60px; width: 150%; height: 640px; transition: none; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.35) 46%, transparent); }
-:root[data-theme='dark'] .stage-pool { background: radial-gradient(closest-side, rgba(182, 240, 206, 0.36), rgba(150, 215, 178, 0.15) 46%, transparent); }
-:root[data-theme='dark'][data-day='rest'] .stage-pool { background: radial-gradient(closest-side, rgba(196, 220, 236, 0.26), rgba(170, 196, 214, 0.11) 46%, transparent); }
+.stage .stage-pool { inset: auto; left: -34%; top: -60px; width: 150%; height: 640px; transition: none; background: radial-gradient(closest-side, rgba(182, 240, 206, 0.36), rgba(150, 215, 178, 0.15) 46%, transparent); }
+:root[data-day='rest'] .stage-pool { background: radial-gradient(closest-side, rgba(196, 220, 236, 0.26), rgba(170, 196, 214, 0.11) 46%, transparent); }
 /* iOS blurs the strip under the clock with the page's own colour, so it takes the light's. */
 :root:is([data-world='today'], [data-world='train']):not([data-kb]), :root:is([data-world='today'], [data-world='train']):not([data-kb]) body { background: var(--hm-clock); }
 /* Dark until the intro's dumbbell turns, then the light comes up with the page. */
@@ -102,22 +97,5 @@
 .hm-copy { display: block; padding: 14px 0; border: 0; background: none; color: var(--hm-dim); font-size: 15px; font-weight: 600; }
 /* The one line about the week, at the end of the page. */
 .hm .hm-week { margin-top: 18px; color: var(--hm-dim); }
-
-/* ---------- the tab bar on these pages: icons straight on the stage, no glass ---------- */
-.tabs { transition: background-color 0.4s ease, box-shadow 0.4s ease; }
-.tabs::before, .tabs::after { transition: opacity 0.4s ease; }
-.tabs button > span { transition: opacity 0.3s ease; }
-:root:is([data-world='today'], [data-world='train']) .tabs {
-  background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
-  &::before, &::after { opacity: 0; }
-  &:not(.drag) .tab-bubble { opacity: 0; }
-  button { color: var(--hm-dim); }
-  button[aria-current='page'] { color: var(--hm-ink); }
-  &.drag button[aria-current='page']:not(.hover) { color: var(--hm-dim); }
-  &.drag button.hover { color: var(--hm-ink); }
-  /* The names stay for screen readers. */
-  button:not(.tab-add) > span { position: absolute; bottom: 4px; opacity: 0; }
-  .tab-add span { width: 48px; height: 48px; color: var(--hm-on); background: var(--hm-ink); box-shadow: none; }
-}
 
 @media (prefers-reduced-motion: reduce) { .hm-word .old { display: none; } }
