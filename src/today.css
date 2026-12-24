@@ -31,7 +31,7 @@
 :root[data-world='today']:not([data-kb]), :root[data-world='today']:not([data-kb]) body { background: var(--hm-clock); }
 /* Dark until the intro's dumbbell turns, then the light comes up with the page. */
 :root[data-intro]:not([data-kb]), :root[data-intro]:not([data-kb]) body { transition: background-color 0.6s ease; }
-:root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]), :root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]) body { background: #070d0b; transition: none; }
+:root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]), :root:is([data-intro='build'], [data-intro='lift']):not([data-kb]):not([data-kb]) body { background: #0a1c12; transition: none; }
 
 /* ---------- masthead ---------- */
 /* Clear of the blur iOS puts under the clock. */

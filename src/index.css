@@ -287,7 +287,7 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
   -webkit-mask-image: linear-gradient(to top, #000 var(--edge-solid), transparent calc(var(--edge-solid) + 40px));
   mask-image: linear-gradient(to top, #000 var(--edge-solid), transparent calc(var(--edge-solid) + 40px));
 }
-:root[data-intro] .app > .tabs-edge { opacity: 0; }
+:root[data-intro]:not([data-intro='reveal']) .app > .tabs-edge { opacity: 0; }
 /* Keyboard open (html[data-kb], set in main.tsx): no tab bar while typing (like iOS apps; iOS also jiggles fixed
    layers while scrolling with the keyboard up), and the glow fades into --bg at the bottom so it meets the black
    round the keyboard's toolbar without a hard edge. */
@@ -1321,48 +1321,31 @@ body:has(.add-done) .add-dock { opacity: 0; transition: opacity 0.15s ease; poin
 .intro-bar * { transform-box: fill-box; transform-origin: center; }
 .intro-tile { width: var(--tile); height: var(--tile); }
 .intro-tile {
-  width: 100%; height: 100%; border-radius: 22.1%;
+  width: 100%; height: 100%;
   transform-origin: 50% 75.1953125%; /* 770 / 1024 */
 }
 .intro::before {
   content: ''; position: absolute; inset: 0;
-  background: radial-gradient(ellipse at 48% 32%, #172823, #080e0c 52%, #040606);
+  /* The app icon's green room with the lights low; they come up when the dumbbell turns. */
+  background: radial-gradient(ellipse 95% 62% at 50% 50%, #1f4d37, #12301f 46%, #0a1c12 100%);
 }
 .intro-tile svg { overflow: visible; display: block; }
-.intro-camera { transform-origin: 50% 37.11%; }
-.intro-shell, .intro-glint, .intro-trace { opacity: 0; }
+.intro-camera { transform-origin: 50% 75.1953125%; }
+.intro-disc { transform-box: view-box; transform-origin: 50% 75.1953125%; }
 .intro-word {
-  position: relative; opacity: 0; color: #f6faf8; font-size: calc(var(--tile) * 0.27);
-  font-weight: 800; letter-spacing: -0.043em; line-height: 1.15;
+  position: relative; opacity: 0; color: #f3f1e8;
+  font: 900 calc(var(--tile) * 0.27)/1.15 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; letter-spacing: -0.035em;
 }
-.intro-word span { color: #49e58c; }
-/* The same green cut edge becomes a reflection crossing the satin face. */
 :root[data-intro='build'] .intro-camera { opacity: 0; }
 :root[data-intro]:not([data-intro='build']) .intro {
   &::before { animation: introExit 0.54s ease 2.02s both; }
-  .intro-shell { animation: introShell 0.44s var(--ease) 0.63s both; transform-origin: center; }
-  #rf-face stop { animation: introPolish 0.6s ease-in-out 0.06s backwards; }
-  #rf-face stop:nth-child(2) { --metal: #547568; animation-delay: 0.12s; }
-  #rf-face stop:nth-child(3) { --metal: #09281f; animation-delay: 0.2s; }
-  #rf-face stop:last-child { --metal: #396958; animation-delay: 0.26s; }
-  .intro-trace { animation: introTrace 1s ease-out both; stroke-dasharray: 1; }
-  .intro-glint { animation: introGlint 0.82s ease-in-out 0.45s both; }
+  /* The plate turns edge-on where the dumbbell comes together. */
+  .intro-disc { animation: introEdge 0.3s cubic-bezier(0.5, 0, 0.8, 0.4) 0.56s both; }
 }
-@keyframes introPolish { from { stop-color: var(--metal, #112a23); } }
 @keyframes introExit { to { opacity: 0; } }
-@keyframes introShell {
-  from { opacity: 0; transform: scale(1.35); }
-  to { opacity: 1; transform: scale(1); }
-}
-@keyframes introTrace {
-  0% { stroke-dashoffset: 1; opacity: 1; }
-  68% { stroke-dashoffset: 0; opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 0; }
-}
-@keyframes introGlint {
-  0% { transform: translateX(80px) skewX(-18deg); opacity: 0; }
-  45% { opacity: 0.86; }
-  100% { transform: translateX(940px) skewX(-18deg); opacity: 0; }
+@keyframes introEdge {
+  88% { opacity: 1; }
+  100% { transform: scaleX(0.09); opacity: 0; }
 }
 /* Seat the hardware in mirrored pairs. */
 :root[data-intro='build'] .intro-bar { opacity: 0; }
