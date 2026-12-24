@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Logo, LogoDumbbell } from './Logo'
+import { PLATE_URL } from './mark'
 import { plateReady, settlePlate, turnToPlate } from './plateEngine'
 
 const PEAK = 2010 // top of the press: the dumbbell starts to turn
@@ -28,9 +29,15 @@ export function Intro({ onLand, onDone }: { onLand: () => void; onDone: () => vo
       return move
     }
 
+    // The logo's picture is ready before the first frame. If it can't load, the dumbbell still plays.
+    let drawn = false
+    const picture = new Image()
+    picture.src = PLATE_URL
+    picture.decode().catch(() => {}).finally(() => { drawn = true })
+
     // Today mounts after the local database is ready, and its plate is drawn once before it's needed.
     const start = () => {
-      if (!plateReady() || !slot.current || !tile.current || !bar.current || !word.current) {
+      if (!drawn || !plateReady() || !slot.current || !tile.current || !bar.current || !word.current) {
         frame = requestAnimationFrame(start)
         return
       }
@@ -51,7 +58,7 @@ export function Intro({ onLand, onDone }: { onLand: () => void; onDone: () => vo
         ]
         const gone = { transform: pose(-up - 24, 0.66), opacity: 0 }
         const top = pose(-up, 1)
-        // Look through the counter of the R before pulling back along its leg.
+        // Up close on the plate's steel, then pulling back.
         const zoom = Math.max(innerWidth, innerHeight) / a.width
         return {
           tile: [...lift, { ...gone, offset: 2360 / TRACK }, gone],
@@ -122,7 +129,7 @@ export function Intro({ onLand, onDone }: { onLand: () => void; onDone: () => vo
           <div className="intro-tile" ref={tile}><Logo /></div>
           <div className="intro-bar" ref={bar}><LogoDumbbell /></div>
         </div>
-        <div className="intro-word" ref={word}>Rep<span>Fuel</span></div>
+        <div className="intro-word" ref={word}>RepFuel</div>
       </div>
       <div className="intro-skip" aria-hidden="true" onPointerDown={onDone} />
     </>
@@ -132,6 +139,9 @@ export function Intro({ onLand, onDone }: { onLand: () => void; onDone: () => vo
 /** The page comes in around the plate; the big word drops in by itself (ui/DayWord.tsx).
  *  Individual translate leaves the tab bar's centring transform intact. */
 function revealToday() {
+  // The page is on screen from here on, so its own fade-in (.screen, index.css) must not play again when the intro ends.
+  const page = document.querySelector<HTMLElement>('.screen')
+  if (page) page.style.animationDuration = '0s'
   const enter = (selector: string, y: number, delay: number) => {
     document.querySelectorAll(selector).forEach((el) => el.animate([
       { opacity: 0, translate: `0 ${y}px` }, { opacity: 1, translate: '0 0' },
