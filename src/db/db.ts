@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { DayChange } from '../logic/day'
 import type { DayOverride, Entry, Exercise, Food, PlanDay, SettingRow, TrainSession, WaterLog, WeekPlan, WeeklyReport, WeightLog } from './types'
 import { DEC14_DAYS, DEC14_LIFTS, FINAL_DAYS, FINAL_LIFTS, SEED_EXERCISES, SEED_PLAN, sameName } from './workoutSeed'
 import { REMOVED_SEED_KEYS, SEED_FOODS, SEED_VERSION } from './seedFoods'
@@ -20,6 +21,7 @@ export class RepFuelDB extends Dexie {
   weeks!: EntityTable<WeekPlan, 'week'>
   water!: EntityTable<WaterLog, 'date'>
   reports!: EntityTable<WeeklyReport, 'week'>
+  changes!: EntityTable<DayChange, 'date'>
 
   constructor(name = 'repfuel') {
     super(name)
@@ -43,6 +45,8 @@ export class RepFuelDB extends Dexie {
     this.version(3).stores({ water: 'date' })
     // v4: the weekly check-in report. Adds a table only; nothing existing changes.
     this.version(4).stores({ reports: 'week' })
+    // v5: what was changed about today on My day. Adds a table only; nothing existing changes.
+    this.version(5).stores({ changes: 'date' })
     // Undo: remembers what a user action changed so it can be put back (see undo.ts). Not a schema change.
     this.use(undoMiddleware(this))
   }

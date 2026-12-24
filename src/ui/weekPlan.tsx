@@ -40,11 +40,11 @@ export function useWeekPlan(today: string, loaded?: PlanDay[]) {
     await saveWeek({ ...next, days: r.days }, today)
     return true
   }
-  /** Can't train that day: its workout moves to the days left. */
-  const rest = async (date: string) => {
+  /** Can't train that day: its workout moves to the days left. `also`: something to save with it, as one step to undo. */
+  const rest = async (date: string, also?: () => Promise<void>, label?: string) => {
     const { plan: wp, i, ti, trained } = await at(date)
     const { plan: next, r } = restOn(wp, i, ti, trained)
-    await undoable(`${i === ti ? 'Rest today' : `Rest ${WEEKDAYS[i]}`} · ${describe(r)}`, () => fit(next, r))
+    await undoable(label ?? `${i === ti ? 'Rest today' : `Rest ${WEEKDAYS[i]}`} · ${describe(r)}`, async () => { await also?.(); return fit(next, r) }, label ? { detail: moves(r) || undefined } : {})
   }
   /** Put a workout on a day; if it's already on another day the two swap. */
   const put = async (date: string, id: string) => {

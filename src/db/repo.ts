@@ -1,3 +1,4 @@
+import type { DayChange, Life } from '../logic/day'
 import { db } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { DayType, Entry, Exercise, Food, LoggedSet, Settings, TrainSession, WeeklyReport, WeekPlan } from './types'
@@ -48,6 +49,10 @@ export async function syncRestDays(today: string): Promise<void> {
   await setRestDays(restWeekdays(s.trainingWeek ?? DEFAULT_WEEK), today)
 }
 
+let logAt: number | null = null
+/** Food added from an earlier meal on My day is logged at that meal's time. Null = now, as everywhere else. */
+export const logFoodAt = (at: number | null) => { logAt = at }
+
 export async function logFood(date: string, food: Food, amount: number): Promise<number> {
   return (await db.entries.add({
     date,
@@ -56,13 +61,13 @@ export async function logFood(date: string, food: Food, amount: number): Promise
     amount,
     unit: food.unit,
     estimate: food.estimate,
-    createdAt: Date.now(),
+    createdAt: logAt ?? Date.now(),
     ...scaleFood(food, amount),
   }))!
 }
 
 export async function logQuick(date: string, item: Omit<Entry, 'id' | 'date' | 'createdAt'>): Promise<number> {
-  return (await db.entries.add({ ...item, date, createdAt: Date.now() }))!
+  return (await db.entries.add({ ...item, date, createdAt: logAt ?? Date.now() }))!
 }
 
 /** Changes the amount of a logged item and rescales its macros from the stored snapshot. */
@@ -307,6 +312,22 @@ const emptyReport = (week: string): WeeklyReport => ({ week, photos: {}, oldDiet
 /** Only the current week's report is kept: removes older ones. Background tidy-up, not undoable. */
 export async function dropOldReports(week: string): Promise<void> {
   await db.reports.where('week').below(week).delete()
+}
+
+/** Your answers for My day. Today's changes were made for the old ones, so they go. */
+export async function saveLife(life: Life): Promise<void> {
+  await db.transaction('rw', db.settings, db.changes, async () => {
+    await saveSettings({ ...(await getSettings()), life })
+    await db.changes.clear()
+  })
+}
+
+/** Something about a day on My day changed. Only that day is kept: what was changed last week is of no use. */
+export async function saveDayChange(c: DayChange): Promise<void> {
+  await db.transaction('rw', db.changes, async () => {
+    await db.changes.where('date').notEqual(c.date).delete()
+    await db.changes.put(c)
+  })
 }
 
 /** Changes part of a week's report, creating it the first time. */

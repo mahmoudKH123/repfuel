@@ -1,14 +1,17 @@
-import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { getSettings, logFoodAt } from './db/repo'
 import { todayKey } from './logic/dates'
 import { Today } from './screens/Today'
-import { Week } from './screens/Week'
+import { Day } from './screens/Day'
 import { Report } from './screens/Report'
 import { Settings } from './screens/Settings'
 import { AddFood } from './screens/AddFood'
 import { Train } from './screens/Train'
+import { afterIntro } from './ui/introGate'
 import { Missed } from './ui/Missed'
+import { rollAway } from './ui/plateEngine'
 import { UndoPill } from './ui/UndoPill'
-import { IconPlus, IconSettings, IconToday, IconTrain, IconWeek } from './ui/icons'
+import { IconPlus, IconSettings, IconToday, IconTrain, IconDay } from './ui/icons'
 import { useTabBubble } from './ui/tabBubble'
 import { scrollToTop } from './ui/scroller'
 import { Stage } from './ui/Stage'
@@ -16,10 +19,13 @@ import { Stage } from './ui/Stage'
 type Tab = 'today' | 'week' | 'train' | 'settings'
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'today', label: 'Today', icon: <IconToday /> },
-  { id: 'week', label: 'Week', icon: <IconWeek /> },
+  { id: 'week', label: 'My day', icon: <IconDay /> },
   { id: 'train', label: 'Train', icon: <IconTrain /> },
   { id: 'settings', label: 'Settings', icon: <IconSettings /> },
 ]
+
+/** Set once the first questions have come up by themselves; after that they wait on My day. */
+const ASKED = 'rf-day-asked'
 
 /** Keeps "today" correct if the app stays open past midnight or is resumed the next day. */
 function useToday(): string {
@@ -39,7 +45,7 @@ export default function App() {
   const [date, setDate] = useState(today)
   const [adding, setAdding] = useState(false)
   const [addTabs, setAddTabs] = useState(true) // Add food opens on its list, which keeps the bar
-  // Week's report page: opened from the card on Week; any tab change closes it.
+  // The weekly report: opened from My day or from Home; any tab change closes it.
   const [report, setReport] = useState(false)
   const [seenToday, setSeenToday] = useState(today)
   if (seenToday !== today) {
@@ -48,7 +54,8 @@ export default function App() {
     setDate(today)
   }
 
-  const openAdd = () => {
+  const openAdd = (at?: number) => {
+    logFoodAt(at ?? null)
     // Only Today shows which day you're on, so from any other tab food always goes to today.
     if (tab !== 'today') setDate(today)
     // Settings and Train have no food day on screen, so come back to Today after adding.
@@ -56,14 +63,33 @@ export default function App() {
     setAdding(true)
   }
 
+  // The first time the app opens, the intro ends in the questions My day is made from: Home's plate rolls off, theirs rolls in.
+  const [first, setFirst] = useState(() => !localStorage.getItem(ASKED))
+  const free = useRef(true)
+  useEffect(() => { free.current = tab === 'today' && !adding }, [tab, adding])
+  useEffect(() => {
+    if (!first) return
+    let timer = 0
+    const cancel = afterIntro(() => {
+      timer = window.setTimeout(async () => {
+        const answered = !!(await getSettings()).life
+        // Already busy with something else: they come up next time.
+        if (answered || free.current) localStorage.setItem(ASKED, '1')
+        if (answered || !free.current) setFirst(false)
+        else rollAway(() => { setTab('week'); setFirst(false) })
+      }, 1300)
+    })
+    return () => { cancel(); window.clearTimeout(timer) }
+  }, [first])
+
   // Like an iOS tab bar: a new screen opens at its top, not where the last one was scrolled to.
   useEffect(() => { scrollToTop() }, [tab, adding, report])
 
   // Each tab has its own colour world (see index.css); on <html> so sheets and panels follow too.
-  useEffect(() => { document.documentElement.dataset.world = adding ? 'add' : tab }, [adding, tab])
+  useEffect(() => { document.documentElement.dataset.world = adding ? 'add' : tab === 'week' && !report ? 'settings' : tab }, [adding, tab, report])
 
   // The tab bar. On Add food's list it stays up with the bubble behind the + (you're adding); a tab takes you there.
-  const go = (t: Tab) => { if (t === tab && !adding) window.dispatchEvent(new Event('rf-again')); setAdding(false); setReport(false); setTab(t) }
+  const go = (t: Tab) => { logFoodAt(null); if (t === tab && !adding) window.dispatchEvent(new Event('rf-again')); setAdding(false); setReport(false); setTab(t) }
   // Slide a finger along the bar and let go: open the tab under it (slot 2 is the +).
   const slot = adding ? 2 : [0, 1, 3, 4][TABS.findIndex((t) => t.id === tab)] ?? 0
   const navRef = useTabBubble(slot, (slot) => {
@@ -77,7 +103,7 @@ export default function App() {
         {TABS.map((t, i) => (
           <Fragment key={t.id}>
             {i === 2 && (
-              <button onClick={adding ? undefined : openAdd} aria-label="Add food" aria-current={adding ? 'page' : undefined}><IconPlus /></button>
+              <button onClick={adding ? undefined : () => openAdd()} aria-label="Add food" aria-current={adding ? 'page' : undefined}><IconPlus /></button>
             )}
             <button aria-current={!adding && tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
               {t.icon}
@@ -90,19 +116,19 @@ export default function App() {
   )
 
   // The undo pill stays mounted in the same place whichever view is showing. (The pool of light comes with Add food's plate.)
-  if (adding) return <><><div className="aurora" aria-hidden="true"><Stage /><div className="stage"><i className="stage-pool" style={{ opacity: 0 }} /></div></div><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => { setAdding(false); setAddTabs(true) }} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div></><UndoPill /></>
+  if (adding) return <><><div className="aurora" aria-hidden="true"><Stage /><div className="stage"><i className="stage-pool" style={{ opacity: 0 }} /></div></div><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => { logFoodAt(null); setAdding(false); setAddTabs(true) }} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div></><UndoPill /></>
 
   return (
     <><div className="app">
       <div className="aurora" aria-hidden="true"><Stage /><div className="stage"><i className="stage-pool" /></div></div>
-      {/* Keeps the pages clear of the status bar; each page's own masthead (ui/PageTitle.tsx) is its title. */}
+      {/* Keeps the pages clear of the status bar; each page's own masthead is its title. */}
       <div className="scroller">
       <header className="appbar" />
       <main key={report && tab === 'week' ? 'report' : tab} className="screen">
         {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); scrollToTop() }} />}
         {tab === 'week' && (report
           ? <Report today={today} onClose={() => setReport(false)} />
-          : <Week date={date} today={today} onDateChange={setDate} onOpenDay={(d) => { setDate(d); setTab('today') }} onOpenReport={() => { setReport(true); scrollToTop() }} />)}
+          : <Day onTrain={() => setTab('train')} onAdd={openAdd} onReport={() => { setReport(true); scrollToTop() }} />)}
         {tab === 'train' && <Train today={today} />}
         {tab === 'settings' && (
           <Settings today={today} onOpenFoods={() => { setDate(today); setAdding(true) }} />
@@ -110,6 +136,6 @@ export default function App() {
       </main>
       </div>
       {tabBar}
-    </div><UndoPill /><Missed today={today} canAsk={tab === 'today' || tab === 'train'} /></>
+    </div><UndoPill /><Missed today={today} canAsk={!first && (tab === 'today' || tab === 'train')} /></>
   )
 }
