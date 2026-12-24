@@ -150,10 +150,12 @@ function RestSide({ settings }: { settings: SettingsT }) {
 
 /* ---------- one workout day ---------- */
 
-/** The day on the plate: one piece of the rim per lift. */
+/** Past this many lifts the rim has no pieces, so the list has no numbers either. */
+const MAX_PIECES = 14
+/** The day on the plate: one piece of the rim per lift, with the lift's number in the list. */
 const dayFace = (day: PlanDay, short: string, list: DayExercise[], lit: string | null) => ({
   key: `day-${day.id}`, big: short.toUpperCase() || day.short.toUpperCase(), caption: `${list.length} LIFT${list.length === 1 ? '' : 'S'}`,
-  pieces: list.length && list.length <= 14 ? list.map((e) => ({ label: `${e.sets}×${e.reps || 'F'}`, on: e.id === lit ? 1.9 : 1 })) : undefined,
+  pieces: list.length && list.length <= MAX_PIECES ? list.map((e, i) => ({ label: String(i + 1), on: e.id === lit ? 1.9 : 1 })) : undefined,
 })
 
 function DayPage({ day, plan, exercises, go }: { day: PlanDay; plan: PlanDay[]; exercises: Exercise[]; go: (n: Nav) => void }) {
@@ -253,6 +255,15 @@ function DayPage({ day, plan, exercises, go }: { day: PlanDay; plan: PlanDay[]; 
     return undefined
   }
 
+  /** The row's number: its place if you let go now, same as on the plate. */
+  const place = (j: number) => {
+    if (!drag) return j + 1
+    if (j === drag.from) return drag.to + 1
+    if (j > drag.from && j <= drag.to) return j
+    if (j >= drag.to && j < drag.from) return j + 2
+    return j + 1
+  }
+
   /* Swipe a row left to show Remove; a long swipe removes straight away. Vertical moves stay a normal scroll. */
   const OPEN = 96
   const [swiped, setSwiped] = useState<string | null>(null)
@@ -314,7 +325,7 @@ function DayPage({ day, plan, exercises, go }: { day: PlanDay; plan: PlanDay[]; 
               <li key={e.id} className={drag?.from === i ? 'lifted' : ''} style={{ transform: shift(i) }}>
                 {dx < 0 && <button type="button" className={`sx-off${swipe?.id === e.id ? ' moving' : ''}`} style={{ width: -dx - 8 }} onClick={() => { setSwiped(null); void remove(e) }}>Remove</button>}
                 <div className={`sx-lift${swipe?.id === e.id ? ' moving' : ''}`} style={{ transform: dx ? `translateX(${dx}px)` : undefined }} {...swipeRow(e)}>
-                  {list.length > 1 && <button type="button" className="sx-grip" {...grip(i)} aria-label={`Drag to move ${e.name}`}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14" /></svg></button>}
+                  {list.length > 1 && <button type="button" className="sx-grip" {...grip(i)} aria-label={`Drag to move ${e.name}`}>{list.length <= MAX_PIECES && <span className="sx-place" aria-hidden="true">{place(i)}</span>}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14" /></svg></button>}
                   <button type="button" className="lf-main" {...open(e.id)} aria-label={`Edit ${e.name}`}>
                     <strong>{e.name}</strong>
                     <span>{e.sets} × {e.reps || 'failure'}{mate && `\u00a0· with ${byId.get(mate.other)?.name}`}{shared.length > 0 && `\u00a0· also ${shared.join(', ')}`}</span>
