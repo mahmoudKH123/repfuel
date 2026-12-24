@@ -1,0 +1,156 @@
+/* Train: Home's stage, masthead, plate and rows (today.css) with one lift on the plate (ui/liftEngine.ts). */
+.lf.docked { padding-bottom: 84px; }
+.lf-day { display: inline-flex; align-items: center; gap: 6px; margin: 0 -8px 0 0; padding: 8px; border: 0; background: none; }
+.lf .hm-kick .td-back { background: color-mix(in srgb, var(--hm-ink) 11%, transparent); color: var(--hm-ink); }
+.lf .hm-word { cursor: default; }
+
+/* ---------- on the plate ---------- */
+/* − and + (or −15 and +15) beside the hub */
+.lf-pm { position: absolute; z-index: 5; top: calc(5px + var(--hm-pr) - 46px); left: calc(50% - var(--hm-pr) * 0.51 - 46px); width: 92px; height: 92px; padding: 0; border: 0; border-radius: 50%; background: none; touch-action: none; }
+.lf-pm.r { left: calc(50% + var(--hm-pr) * 0.51 - 46px); }
+.lf-pm:active { transform: none; background: rgba(243, 241, 232, 0.08); opacity: 1; }
+/* The plate as plain shapes, for a phone that can't draw the real one: the ring fills with the sets. */
+.lf-flat {
+  position: absolute; left: 50%; top: 5px; translate: -50% 0; width: calc(var(--hm-pr) * 2); height: calc(var(--hm-pr) * 2); border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #f3f1e8;
+  background: radial-gradient(closest-side, #1b1e1d calc(100% - 15px), transparent calc(100% - 14px)), conic-gradient(#1b8246 calc(var(--done) * 100%), #303534 0);
+}
+.lf-flat b { font: 800 66px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.lf-flat b i { margin-left: 5px; font-size: 22px; font-style: normal; }
+.lf-flat span { font-size: 19px; font-weight: 700; }
+.lf-flat small { font-size: 13px; font-weight: 600; opacity: 0.75; }
+.lf-flat em { position: absolute; top: 50%; translate: 0 -50%; font-size: 21px; font-weight: 700; font-style: normal; opacity: 0.8; }
+.lf-flat .l { left: 12%; }
+.lf-flat .r { right: 12%; }
+
+/* ---------- the lift under it ---------- */
+.lf-now { position: relative; z-index: 4; min-height: 98px; transition: opacity 0.16s ease; }
+.lf-name { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; animation: hmDay 0.42s var(--ease) both; --hm-from: 14px; }
+.lf-name h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.lf-name h2.long { font-size: 19.5px; }
+.lf-name p { flex: none; margin: 0; font: 700 20px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
+.lf-ss { margin: 0; padding: 5px 0 0; font-size: 16px; line-height: 21px; color: var(--hm-dim); }
+.lf-ss b { font-weight: 600; color: var(--hm-ink); }
+.lf-txt { padding: 10px 0; border: 0; background: none; color: var(--hm-ink); font-size: 16px; font-weight: 400; white-space: nowrap; }
+
+/* The climb to the next weight, a line like the water on Home. */
+.lf-climb { display: flex; align-items: center; gap: 10px; height: 44px; margin-bottom: 8px; font-size: 16px; }
+.lf-climb > span { color: var(--hm-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lf-climb > span:first-child { margin-right: 4px; }
+.lf-climb > span:last-child { margin-left: 4px; color: var(--hm-dim); }
+.lf-ticks { flex: 1; display: flex; align-items: center; gap: 3px; }
+.lf-ticks i { flex: 1; height: 6px; border-radius: 3px; background: var(--hm-hair); transition: background-color 0.2s; }
+.lf { --lf-green: #2f9d5c; }
+:root[data-theme='dark'] .lf { --lf-green: #58bd82; }
+.lf-ticks i.on { background: var(--lf-green); }
+.lf-ticks i.was { background: color-mix(in srgb, var(--lf-green) 38%, transparent); }
+.lf-week { margin: 2px 0 8px; }
+
+/* Sets and reps while you change the weight. */
+.lf-edit { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; margin-bottom: 8px; }
+.lf-edit > span { display: flex; align-items: center; gap: 6px; }
+.lf-edit button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--hm-ink) 10%, transparent); color: var(--hm-ink); touch-action: none; }
+.lf-edit b { min-width: 58px; text-align: center; font: 700 22px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.lf-edit b small { margin-left: 3px; font-size: 14px; font-weight: 600; color: var(--hm-dim); }
+
+/* ---------- moving up: pick a plate ---------- */
+.lf-say { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding-top: 4px; font-size: 17px; line-height: 22px; color: var(--hm-dim); animation: hmDay 0.42s var(--ease) both; --hm-from: 14px; }
+@media (max-width: 350px) { .lf-say { font-size: 14px; } }
+.lf-say b { font-weight: 700; color: var(--hm-ink); }
+.lf-say .lf-txt { margin: -10px 0; }
+/* Where the two small plates come to rest; the plates themselves are drawn by the engine. */
+.lf-adds { position: absolute; left: 0; right: 0; top: 68px; display: flex; justify-content: center; gap: 36px; }
+.lf-adds button { position: relative; width: 122px; height: 122px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--hm-ink); }
+.lf-adds button:active { transform: none; opacity: 1; }
+.lf-adds span { position: absolute; left: 0; right: 0; top: calc(100% + 10px); font: 700 19px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; animation: rise 0.4s 0.6s var(--ease) both; }
+.lf-adds i { display: none; }
+.lf-adds.flat button { background: #1b1e1d; box-shadow: inset 0 0 0 7px #1b8246; color: #f3f1e8; }
+.lf-adds.flat i { display: block; font: 800 30px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
+.lf-adds.flat span { color: var(--hm-ink); }
+/* The page goes quiet round the choice, and the words step aside while the plate flies across. */
+.lf-now.hush { opacity: 0; }
+.lf-up, .lf .hm-kick .td-back, .lf-day { transition: opacity 0.25s ease; }
+.picking .lf-up, .picking .hm-kick .td-back, .picking .lf-day { opacity: 0; pointer-events: none; }
+.aurora.tabs-edge { transition: opacity 0.25s ease; }
+.app:has(.lf.picking) .aurora.tabs-edge { opacity: 0; }
+
+/* ---------- the list ---------- */
+.lf-up { position: relative; z-index: 4; margin-top: 10px; }
+.lf-row { position: relative; display: flex; align-items: center; gap: 14px; min-height: 67px; }
+.lf .lf-check { flex: none; position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 52px; margin: 0 -8px; padding: 0; border: 0; background: none; box-shadow: none; color: transparent; }
+.lf-check::before { content: ''; position: absolute; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--hm-dim); opacity: 0.7; transition: background-color 0.2s; }
+.lf-check svg { position: relative; }
+.lf .lf-row.done .lf-check { color: #f3f1e8; }
+.lf-row.done .lf-check::before { background: #1b8246; box-shadow: none; opacity: 1; }
+.lf-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border: 0; border-radius: 0; background: none; color: var(--hm-ink); text-align: left; }
+.lf-main:active { transform: none; }
+.lf-main strong { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-main span { font-size: 14px; font-weight: 400; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
+.lf-row.done .lf-main strong, .lf-row.done .lf-kg { color: var(--hm-dim); }
+.lf-kg { flex: none; font: 700 20px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.lf-kg small { margin-left: 3px; font-size: 14px; font-weight: 600; color: var(--hm-dim); }
+/* A superset: one line joins the two circles. */
+.lf-row.ss1 { border-top-color: transparent; }
+.lf-row.ss1::after { content: ''; position: absolute; left: 13.25px; top: -20px; width: 1.5px; height: 40px; background: var(--hm-dim); opacity: 0.7; }
+/* Held: it lifts off the page. Over another one: that one waits for it. */
+.lf-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.lf-row.lift { z-index: 2; margin: 0 -10px; padding: 0 10px; border-color: transparent; border-radius: 16px; background: var(--hm-clock); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26); }
+.lf-row.target { border-radius: 16px; box-shadow: 0 0 0 2px var(--hm-ink); }
+
+/* ---------- Edit ---------- */
+.lf-plan { margin-top: 22px; }
+.lf-minus { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--hm-ink) 11%, transparent); color: var(--hm-ink); }
+.lf-chev { flex: none; color: var(--hm-dim); transition: rotate 0.25s var(--ease); }
+.lf-chev.open { rotate: 90deg; }
+.lf-form { padding: 4px 0 18px; animation: rise 0.25s var(--ease) both; }
+.lf-form label { margin: 0 0 12px; font-size: 14px; color: var(--hm-dim); }
+.lf-form input { margin-top: 5px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--hm-ink) 9%, transparent); color: var(--hm-ink); }
+.lf-form-two { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.lf-form-two input { padding: 11px 10px; }
+.lf-form-end { display: flex; align-items: center; gap: 10px; }
+.lf-form-end .unit-seg { flex: 1; margin: 0; background: color-mix(in srgb, var(--hm-ink) 9%, transparent); }
+.lf-form-end .unit-thumb { background: var(--hm-ink); box-shadow: none; }
+.lf-form-end .unit-seg button[aria-checked='true'] { color: var(--hm-on); }
+.lf-form-end > button { padding: 11px 16px; border-radius: 20px; background: color-mix(in srgb, var(--hm-ink) 10%, transparent); color: var(--hm-ink); font-size: 15px; font-weight: 600; }
+.lf-form-end > .lf-save { background: var(--hm-ink); color: var(--hm-on); }
+
+/* ---------- the button under your thumb: flat, the cream of the + ---------- */
+.lf-dock { position: fixed; z-index: 7; left: 50%; translate: -50% 0; width: min(calc(100% - 48px), 440px); bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 6px + var(--lift)); display: flex; gap: 8px; transition: opacity 0.22s ease, transform 0.3s var(--ease); }
+.lf-dock.off { opacity: 0; transform: translateY(24px); pointer-events: none; }
+.lf-dock button, .lf-adds button { touch-action: none; }
+.lf-log { flex: 1; min-width: 0; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 16px; border: 0; border-radius: 30px; background: var(--hm-ink); color: var(--hm-on); }
+.lf-log b { display: inline-flex; align-items: center; gap: 7px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.lf-log b span { display: inline-block; animation: pop 0.2s var(--ease) both; }
+.lf-log small { font-size: 13px; font-weight: 500; opacity: 0.72; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lf-side { flex: none; display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--hm-ink) 16%, transparent); color: var(--hm-ink); animation: pop 0.3s var(--ease) both; }
+.lf-log:active, .lf-side:active { transform: scale(0.97); opacity: 1; }
+.lf-dock.go .lf-log { animation: lfGo 0.5s var(--ease) 2; }
+@keyframes lfGo { 40% { transform: scale(1.035); } }
+.app:has(.lf.docked) .aurora.tabs-edge { --edge-solid: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 62px); }
+
+/* ---------- the week ---------- */
+.lf-sheet { --hm-hair: rgba(24, 33, 28, 0.13); padding: 8px 24px calc(env(safe-area-inset-bottom) + 14px); background: #eef3ed; color: var(--hm-ink); }
+:root[data-theme='dark'] .lf-sheet { --hm-hair: rgba(240, 238, 228, 0.13); background: #1a3527; }
+:root[data-day='rest'] .lf-sheet { background: #eff2f4; }
+:root[data-theme='dark'][data-day='rest'] .lf-sheet { background: #26323b; }
+.lf-sheet .hm-eaten { padding-top: 6px; align-items: center; }
+.lf-sheet .td-note { color: var(--hm-dim); }
+.lf-sheet .past { opacity: 0.7; }
+.lf-wdb { display: grid; grid-template-columns: 104px 1fr auto; align-items: center; width: 100%; height: 50px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--hm-ink); font-size: 17px; text-align: left; }
+.lf-wdb:disabled { opacity: 1; }
+.lf-wdb span { color: var(--hm-dim); }
+.lf-wdb strong.rest { font-weight: 400; color: var(--hm-dim); }
+.lf-wdb strong.missed { font-weight: 400; text-decoration: line-through; }
+.lf-wdb em { display: grid; font-style: normal; font-size: 15px; font-weight: 600; }
+.lf-pick { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 14px; animation: rise 0.25s var(--ease) both; }
+.lf-pick button { padding: 9px 14px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--hm-ink) 10%, transparent); color: var(--hm-ink); font-size: 15px; font-weight: 600; }
+.lf-pick button[aria-pressed='true'] { background: var(--hm-ink); color: var(--hm-on); }
+.lf-full { margin: 4px 0 18px; font-size: 17px; line-height: 1.4; color: var(--hm-dim); }
+.lf-full b { font-weight: 600; color: var(--hm-ink); }
+.lf-pick.two button { flex: 1; padding: 15px 14px; border-radius: 26px; font-size: 16px; }
+
+/* ---------- short messages keep clear of the button, and of the small plates ---------- */
+body:has(.lf-dock) .ud-pill { bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 80px + var(--lift)); }
+body:has(.lf.asking) .ud-pill, body:has(.lf-sheet) .ud-pill { top: calc(var(--top) + 20px); bottom: auto; }
+
+@media (prefers-reduced-motion: reduce) { .lf-dock.go .lf-log, .lf-name, .lf-say { animation: none; } }

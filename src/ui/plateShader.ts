@@ -1,7 +1,8 @@
 /* The home plate, drawn by one shader: a ray is sent through every pixel at a solid disc (and, during the launch intro,
    at the rest of the logo's dumbbell). uA/uB hold the lettering of the two sides: red = raised rubber, green = painted.
-   ui/plateEngine.ts sets the uniforms: uM turns it, uF is how far the green reaches on each side, uCore its colour,
-   uD/uS/uAl show the dumbbell, its sleeve plate and its metal, uShade the shadow on the page. */
+   ui/plateGL.ts sets the uniforms: uM turns it, uF is how far the green reaches on each side, uCore its colour, uN cuts
+   the rim into pieces (Train: one per set) and uG paints that many of them green, uD/uS/uAl show the dumbbell, its
+   sleeve plate and its metal, uShade the shadow on the page. */
 
 export const VERTEX = `#version 300 es
 void main() {
@@ -14,7 +15,7 @@ precision highp float;
 precision highp int;
 uniform vec2 uRes,uP;
 uniform float uR,uT,uTx,uD,uS,uAl,uSh,uCam,uShade;
-uniform float uF[2];
+uniform float uF[2],uN[2],uG[2];
 uniform mat3 uM;
 uniform vec3 uCore[2],uBody,uDish;
 uniform sampler2D uA,uB;
@@ -70,6 +71,14 @@ vec3 face(vec2 p,int s,vec3 l,vec3 v,float cs) {
   float inside=1.-smoothstep(f-.003,f+.002,r);
   inside*=step(r,.79);
   vec3 base=r>.79?uBody:mix(uDish,uCore[s],inside);
+  if(r>.79&&uN[s]>.5) {
+    float sg=fract(atan(p.x,p.y)/6.2831853+1.)*uN[s],fr=fract(sg),aw=uN[s]<1.5?1.:min(fr,1.-fr)/uN[s]*6.2831853*r;
+    float band=smoothstep(.814,.82,r)*(1.-smoothstep(.95,.957,r));
+    base=mix(base,uCore[s],band*clamp((uG[s]-sg)/.02,0.,1.)*smoothstep(.012,.018,aw));
+    float gr=exp(-pow(aw/.0075,2.))*smoothstep(.8,.815,r)*(1.-smoothstep(.97,.985,r));
+    n.xy+=vec2(d.y,-d.x)*(fr<.5?-1.:1.)*gr*.9;
+    base*=1.-.55*gr;
+  }
   float gl=.075,sp=16.;
   float ink=max(m.x,m.y);
   n.xy+=(vec2(no(p*230.),no(p*230.+9.))-.5)*.15*(1.-.9*ink)*(1.-.5*inside);

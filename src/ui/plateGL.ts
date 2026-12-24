@@ -1,0 +1,328 @@
+import { FRAGMENT, VERTEX } from './plateShader'
+
+/* What every plate in the app is drawn with: one WebGL canvas with one shader (ui/plateShader.ts), the lettering, and the
+   springs that move it. Home's plate is ui/plateEngine.ts, Train's is ui/liftEngine.ts. Only one is on screen at a time;
+   the canvas goes where it is needed and each keeps its own lettering, so changing tabs is instant. */
+
+export const PI = Math.PI
+export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const isLight = () => document.documentElement.dataset.theme === 'light'
+
+/* ---------- colours ---------- */
+
+export type RGB = [number, number, number]
+export const rgb = (hex: string): RGB => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as RGB
+export const CORE = rgb('#1b8246')
+const RUBBER = { dark: { body: rgb('#17191a'), dish: rgb('#1b1e1d') }, light: { body: rgb('#1a1c1c'), dish: rgb('#1e2120') } }
+
+/* ---------- WebGL ---------- */
+
+const TEX = 1280 // lettering texture, px
+export const UNIT = TEX / 2 / 1.02 // texture px per plate radius
+export let gl: WebGL2RenderingContext | null = null
+export let canvas: HTMLCanvasElement
+let at: Record<string, WebGLUniformLocation | null> = {}
+let dead = false // this phone can't draw it: Today shows the flat Fuel Bar and Train a flat plate instead
+let lost = false // iOS took the GPU away while the app was in the background
+
+/** The lettering of one side of a plate, on its own texture unit. `key` says what's written there now. */
+export interface Sheet { unit: number; tex: WebGLTexture | null; key: string }
+const sheets: Sheet[] = []
+export function sheet(): Sheet {
+  const s: Sheet = { unit: sheets.length, tex: null, key: '' }
+  sheets.push(s)
+  return s
+}
+
+interface Painter { render: () => void; redraw: () => void }
+const painters: Painter[] = []
+/** An engine that draws on the canvas. Both calls must do nothing while it isn't on the page. */
+export const paints = (p: Painter) => { painters.push(p) }
+const redrawAll = () => painters.forEach((p) => p.redraw())
+
+/** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
+function build(g: WebGL2RenderingContext): boolean {
+  const program = g.createProgram()
+  for (const [type, source] of [[g.VERTEX_SHADER, VERTEX], [g.FRAGMENT_SHADER, FRAGMENT]] as const) {
+    const s = g.createShader(type)
+    if (!s) return false
+    g.shaderSource(s, source)
+    g.compileShader(s)
+    g.attachShader(program, s)
+  }
+  g.linkProgram(program)
+  if (!g.getProgramParameter(program, g.LINK_STATUS)) return false
+  g.useProgram(program)
+  at = {}
+  for (let i = 0; i < g.getProgramParameter(program, g.ACTIVE_UNIFORMS); i++) {
+    const { name } = g.getActiveUniform(program, i)!
+    at[name.replace('[0]', '')] = g.getUniformLocation(program, name)
+  }
+  for (const s of sheets) {
+    s.tex = g.createTexture()
+    s.key = ''
+    g.activeTexture(g.TEXTURE0 + s.unit)
+    g.bindTexture(g.TEXTURE_2D, s.tex)
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR)
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE)
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE)
+  }
+  g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true)
+  g.clearColor(0, 0, 0, 0)
+  // For the small plates on Train, which lie over the big one. On an empty canvas it changes nothing.
+  g.enable(g.BLEND)
+  g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA)
+  return true
+}
+
+/** Whether this phone can draw a plate (WebGL 2: iOS 15 and later). Sets it up on the first call. */
+export function plateWorks(): boolean {
+  if (gl || dead) return !dead
+  canvas = document.createElement('canvas')
+  canvas.className = 'pl-canvas'
+  canvas.setAttribute('aria-hidden', 'true')
+  const g = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true })
+  if (!g || !build(g)) { dead = true; return false }
+  gl = g
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true })
+  canvas.addEventListener('webglcontextrestored', () => { lost = !build(g); redrawAll() })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) redrawAll() })
+  // The rubber, the shadow and the page change together when the look switches.
+  new MutationObserver(() => painters.forEach((p) => p.render())).observe(document.documentElement, { attributeFilter: ['data-theme'] })
+  return true
+}
+
+/* ---------- the canvas on the page ---------- */
+
+let W = 0 // the page's width, px
+export const pageWidth = () => W
+
+/** Lays the canvas over the top of the page (it moves with it) and says where the plate rests in its own space, `host`. */
+export function lay(host: HTMLElement | null, minHeight: number, opacity = 1): { x: number; y: number; R: number } | null {
+  const page = host?.closest<HTMLElement>('.scroller')
+  if (!host || !page) return null
+  let top = 0, left = 0
+  for (let el: HTMLElement | null = host; el && el !== page; el = el.offsetParent as HTMLElement | null) { top += el.offsetTop; left += el.offsetLeft }
+  W = page.clientWidth
+  const R = Math.min(W / 2 - 20, 186) // as --hm-pr in today.css
+  const y = top + R + 5
+  const height = Math.ceil(Math.max(minHeight, y + R * 1.6)), d = Math.min(devicePixelRatio, 3)
+  canvas.style.cssText = `top:${-top}px;left:${-left}px;width:${W}px;height:${height}px;opacity:${opacity}`
+  if (canvas.width !== Math.round(W * d) || canvas.height !== Math.round(height * d)) {
+    canvas.width = Math.round(W * d)
+    canvas.height = Math.round(height * d)
+  }
+  return { x: W / 2, y, R }
+}
+
+/* ---------- drawing ---------- */
+
+type Mat = number[]
+export const mul = (a: Mat, b: Mat): Mat => {
+  const r: Mat = []
+  for (let c = 0; c < 3; c++) for (let i = 0; i < 3; i++) r[c * 3 + i] = a[i] * b[c * 3] + a[3 + i] * b[c * 3 + 1] + a[6 + i] * b[c * 3 + 2]
+  return r
+}
+export const turnX = (a: number): Mat => [1, 0, 0, 0, Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a)]
+export const turnY = (a: number): Mat => [Math.cos(a), 0, -Math.sin(a), 0, 1, 0, Math.sin(a), 0, Math.cos(a)]
+export const turnZ = (a: number): Mat => [Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 1]
+
+/** How far from the hub the green reaches for a share: by area, so half looks half full. */
+export const reach = (share: number) => (share <= 0 ? 0.2 : Math.sqrt(0.215 ** 2 + clamp(share) * (0.789 ** 2 - 0.215 ** 2)))
+
+/** Empties the canvas for a new frame. False when there's nothing to draw on. */
+export function wipe(): boolean {
+  if (!gl || lost || !W) return false
+  gl.viewport(0, 0, canvas.width, canvas.height)
+  gl.disable(gl.SCISSOR_TEST)
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  return true
+}
+
+/** One plate. Everything is in plate radii and radians except where it is and how big (page px). Per side: front, back. */
+export interface Disc {
+  x: number
+  y: number
+  R: number
+  turn: Mat
+  faces: [Sheet, Sheet]
+  reach: [number, number]
+  /** The rim in pieces, one per set, and how many of them are green. */
+  pieces?: [number, number]
+  green?: number[]
+  core?: RGB
+  sheen: number
+  text: number
+  /** The launch intro only: the logo's dumbbell. */
+  thick?: number
+  dumbbell?: number
+  sleeve?: number
+  alloy?: number
+  camera?: number
+  shade?: number
+  /** Draw on the whole canvas, not just the square round the plate. */
+  whole?: boolean
+}
+export function disc(o: Disc) {
+  if (!gl) return
+  const d = canvas.width / W, light = isLight(), rubber = light ? RUBBER.light : RUBBER.dark
+  const px = o.x * d, py = o.y * d
+  if (o.whole) gl.disable(gl.SCISSOR_TEST)
+  else {
+    // Only the square the plate and its shadow are in, not the whole canvas.
+    const q = o.R * 1.6 * d
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(Math.floor(px - q), Math.floor(canvas.height - py - q), Math.ceil(q * 2), Math.ceil(q * 2))
+  }
+  gl.uniform1i(at.uA, o.faces[0].unit)
+  gl.uniform1i(at.uB, o.faces[1].unit)
+  gl.uniform2f(at.uRes, canvas.width, canvas.height)
+  gl.uniform2f(at.uP, px, py)
+  gl.uniform1f(at.uR, o.R * d)
+  gl.uniform1f(at.uT, o.thick ?? 0.1)
+  gl.uniform1f(at.uTx, o.text)
+  gl.uniform1f(at.uD, o.dumbbell ?? 0)
+  gl.uniform1f(at.uS, o.sleeve ?? 0)
+  gl.uniform1f(at.uAl, o.alloy ?? 0)
+  gl.uniform1f(at.uSh, o.sheen)
+  gl.uniform1f(at.uCam, o.camera ?? 7)
+  gl.uniform1f(at.uShade, (o.shade ?? 1) * (light ? 0.62 : 1))
+  gl.uniform1fv(at.uF, o.reach)
+  gl.uniform1fv(at.uN, o.pieces ?? [0, 0])
+  gl.uniform1fv(at.uG, o.green ?? [0, 0])
+  gl.uniform3fv(at.uCore, [...(o.core ?? CORE), ...CORE])
+  gl.uniform3fv(at.uBody, rubber.body)
+  gl.uniform3fv(at.uDish, rubber.dish)
+  gl.uniformMatrix3fv(at.uM, false, o.turn)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+}
+
+/* ---------- lettering ---------- */
+
+export type Pen = CanvasRenderingContext2D
+export const BIG = '"DIN Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif'
+export const SMALL = '"DIN Alternate", "Avenir Next", Arial, sans-serif'
+export const font = (size: number, family: string) => `700 ${size}px ${family}`
+export const lengthOf = (x: Pen, text: string, gap: number) => [...text].reduce((t, c) => t + x.measureText(c).width + gap, 0) - gap
+
+let pen: Pen | null = null
+/** Writes a side afresh when `key` changed. Red = raised, green = painted; the middle of the plate is (0, 0). */
+export function engrave(s: Sheet, key: string, write: (x: Pen) => void) {
+  if (!gl || s.key === key) return
+  s.key = key
+  const x = (pen ??= Object.assign(document.createElement('canvas'), { width: TEX, height: TEX }).getContext('2d')!)
+  x.globalCompositeOperation = 'source-over'
+  x.setTransform(1, 0, 0, 1, 0, 0)
+  x.fillStyle = '#000'
+  x.fillRect(0, 0, TEX, TEX)
+  x.globalCompositeOperation = 'lighter'
+  x.setTransform(1, 0, 0, 1, TEX / 2, TEX / 2)
+  x.textAlign = 'center'
+  x.textBaseline = 'alphabetic'
+  write(x)
+  gl.activeTexture(gl.TEXTURE0 + s.unit)
+  gl.bindTexture(gl.TEXTURE_2D, s.tex)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, x.canvas)
+  gl.generateMipmap(gl.TEXTURE_2D)
+}
+
+/** Writes `text` letter by letter where `place` puts them, in the pen's font. `painted` (0 to 1) is how much of the word
+ *  is painted, from the left: a macro's name fills up as you eat it. */
+export function letters(x: Pen, text: string, size: number, gap: number, painted: number, place: (o: number) => void) {
+  const total = lengthOf(x, text, gap)
+  let s = 0
+  for (const c of text) {
+    const w = x.measureText(c).width, p = clamp((total * painted - s) / w)
+    x.save()
+    place(s + w / 2 - total / 2)
+    x.fillStyle = '#f00'
+    x.fillText(c, 0, 0)
+    if (p > 0) {
+      if (p < 1) { x.beginPath(); x.rect(-w / 2 - 2, -size, w * p + 2, size * 2); x.clip() }
+      x.fillStyle = '#0f0'
+      x.fillText(c, 0, 0)
+    }
+    x.restore()
+    s += w + gap
+  }
+}
+
+export type Part = [text: string, painted: number]
+export interface Rim { parts: Part[]; deg: number; top?: boolean }
+
+/** Words round the rim, centred on `deg` (0 = right, 90 = bottom). Too long for its arc: the letters get smaller. */
+export function rimText(x: Pen, { parts, deg, top = false }: Rim) {
+  const r = (top ? 0.846 : 0.93) * UNIT
+  let size = 0.125 * UNIT, gap = 0.018 * UNIT, space = 0.07 * UNIT
+  const measure = () => { x.font = font(size, SMALL); return parts.map(([t]) => lengthOf(x, t, gap)) }
+  let widths = measure()
+  const whole = widths.reduce((a, b) => a + b, 0) + space * (parts.length - 1)
+  const fit = Math.min(1, (r * (top ? 2.7 : 2)) / whole)
+  if (fit < 1) { size *= fit; gap *= fit; space *= fit; widths = measure() }
+  let s = -(whole * fit) / 2
+  parts.forEach(([text, painted], i) => {
+    const mid = s + widths[i] / 2
+    letters(x, text, size, gap, painted, (o) => {
+      const a = (mid + o) / r
+      x.rotate((deg * PI) / 180 + (top ? a : -a) + (top ? PI / 2 : -PI / 2))
+      x.translate(0, top ? -r : r)
+    })
+    s += widths[i] + space
+  })
+}
+
+/* ---------- motion ---------- */
+
+/** Target, velocity, stiffness, damping. */
+export type Spring = [number, number, number, number]
+export const out = (x: number) => 1 - (1 - x) ** 3
+export const inOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
+
+interface Move { tag: string; from: number; ms: number; ease: (x: number) => number; run: (v: number) => void; done?: () => void }
+
+/** Moves an engine's state: springs pull the values in `spring`, and `play` runs a timed move. Draws while anything moves. */
+export function motion<K extends string>(S: Record<K, number>, spring: Record<K, Spring>, render: () => void) {
+  let moves: Move[] = []
+  let raf = 0, last = 0
+  const keys = Object.keys(spring) as K[]
+  function kick() {
+    if (raf) return
+    last = performance.now()
+    raf = requestAnimationFrame(loop)
+  }
+  function loop(t: number) {
+    const dt = Math.min(0.032, Math.max(0, t - last) / 1000)
+    last = t
+    let busy = false
+    for (const key of keys) {
+      const s = spring[key]
+      if (!reduced() && (Math.abs(s[0] - S[key]) > 0.0004 || Math.abs(s[1]) > 0.002)) {
+        for (let i = 0; i < 4; i++) {
+          s[1] += (((s[0] - S[key]) * s[2] - s[1] * s[3]) * dt) / 4
+          S[key] = (S[key] + (s[1] * dt) / 4) as Record<K, number>[K]
+        }
+        busy = true
+      } else { S[key] = s[0] as Record<K, number>[K]; s[1] = 0 }
+    }
+    for (const m of [...moves]) {
+      if (!moves.includes(m)) continue // another move replaced it in this same frame
+      const x = clamp((t - m.from) / m.ms)
+      m.run(m.ease(x))
+      if (x >= 1) { moves = moves.filter((o) => o !== m); m.done?.() }
+    }
+    render()
+    raf = busy || moves.length ? requestAnimationFrame(loop) : 0
+  }
+  const stop = (tag: string) => { moves = moves.filter((m) => m.tag !== tag) }
+  /** Plays one move; a new one with the same tag takes over from the old. */
+  function play(tag: string, ms: number, run: (v: number) => void, ease = out, done?: () => void) {
+    stop(tag)
+    if (reduced()) { run(1); done?.(); render(); return }
+    moves.push({ tag, from: performance.now(), ms, ease, run, done })
+    kick()
+  }
+  /** Stops every move except those named. */
+  const clear = (...keep: string[]) => { moves = moves.filter((m) => keep.includes(m.tag)) }
+  return { play, stop, clear, kick }
+}

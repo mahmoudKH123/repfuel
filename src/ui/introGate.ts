@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Intro } from './Intro'
-import { plateWorks } from './plateEngine'
+import { plateWorks } from './plateGL'
 
 // Hold the page's counters, word and water until the plate has landed on Today.
 let queue: (() => void)[] | null = null

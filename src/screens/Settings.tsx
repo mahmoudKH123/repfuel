@@ -12,7 +12,7 @@ import { addDays, formatDay } from '../logic/dates'
 import { weeklyWeights } from '../logic/weight'
 import { kcalFromMacros } from '../logic/macros'
 import { DEFAULT_WEEK, FULL_DAY, WEEKDAYS, dayIndex, weekOf } from '../logic/schedule'
-import { DEFAULT_REST, applyWeights, describeChange, fmtClock, fmtWeight } from '../logic/train'
+import { DEFAULT_REST, describeChange, fmtClock, fmtWeight, withWeight } from '../logic/train'
 import { recordUndo, undoable } from '../db/undo'
 import { getPass, setPass } from '../logic/ai'
 import { ACTIVITY, suggestedWaterMl, waterGoalMl } from '../logic/water'
@@ -515,8 +515,8 @@ function TrainingPanel({ today, settings, plan }: { today: string; settings: Set
       <p className="st-note">{!tracking
         ? 'Off: one check per exercise.'
         : notify
-          ? 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses Go and your phone gets a notification, even when locked. Sound and buzz follow iPhone Settings → Notifications → RepFuel.'
-          : 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses Go (and buzzes where the phone allows), no sound.'}</p>
+          ? 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses and your phone gets a notification, even when locked. Sound and buzz follow iPhone Settings → Notifications → RepFuel.'
+          : 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses (and buzzes where the phone allows), no sound.'}</p>
 
       <h3 className="st-h">Your normal week</h3>
       <div className="st-week">
@@ -779,7 +779,6 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
                     </button>
                     <button className="tr-wpill" onClick={tapGuard(e.id, () => setDial(dial?.id === e.id ? null : e))} aria-label={`${e.name} weight, tap to change`} aria-expanded={dial?.id === e.id}>
                       <span key={e.weight} className="tr-w">{e.noWeight ? 'Set weight' : `${fmtWeight(e.weight)} ${e.unit}`}</span>
-                      {e.next && <small className="st-goal">→ {fmtWeight(e.next.weight)}</small>}
                     </button>
                     {list.length > 1 && (
                       <button className="st-dgrip" {...grip(i)} aria-label={`Drag to move ${e.name}`}>
@@ -792,7 +791,7 @@ function DayPage({ day, tone, plan, exercises, on, onBack }: { day: PlanDay; ton
                 {dial?.id === e.id && (
                   <li className="st-dplate">
                     <PlateBar weight={e.weight} unit={e.unit} label={`${e.name} weight`} autoEdit empty={e.noWeight} onClose={() => setDial(null)}
-                      onCommit={async (w) => { const next = applyWeights(e, w, undefined); await undoable(describeChange(e, next), () => saveExercise(next)) }} />
+                      onCommit={async (w) => { const next = withWeight(e, w); await undoable(describeChange(e, next), () => saveExercise(next)) }} />
                   </li>
                 )}
               </Fragment>
@@ -901,7 +900,7 @@ function ExerciseSheet({ e, day, list, tone, dayShort, shared, onClose, onRemove
     if (!ok) return
     let next: DayExercise = { ...e, name: name.trim(), sets, reps, restSec: rest > 0 ? rest : undefined }
     if (empty) next = { ...next, weight: 0, noWeight: true }
-    else if (w !== e.weight || e.noWeight) next = { ...applyWeights(next, w, undefined), noWeight: undefined }
+    else if (w !== e.weight || e.noWeight) next = { ...withWeight(next, w), noWeight: undefined }
     const partner = mate ? list.find((x) => x.id === mate) : undefined
     const label = mate !== was ? (partner ? `Superset · ${next.name} + ${partner.name}` : `${next.name} out of its superset`) : describeChange(e, next)
     await undoable(label, async () => {
