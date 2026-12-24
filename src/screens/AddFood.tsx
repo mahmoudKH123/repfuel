@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { logFood, logQuick, setFoodPicture } from '../db/repo'
@@ -9,8 +9,8 @@ import { kindOf, labelGrams, portionOf, type MealItem, type SourceType } from '.
 import { formatDay } from '../logic/dates'
 import type { AiFood } from '../logic/ai'
 import { PICS } from '../logic/foodArt'
-import { createPortal } from 'react-dom'
-import { findFoods, shelves } from '../logic/shelves'
+import { createPortal, flushSync } from 'react-dom'
+import { findFoods, shelves, topOf } from '../logic/shelves'
 import { fitStart, leftTarget, type FitState } from '../logic/fit'
 import { STEP, availableUnits, convert, fmtQty, labelWithWeight, quickAmounts, servingNoun, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
 import { FoodForm } from './FoodForm'
@@ -64,6 +64,9 @@ interface Draft extends Macros {
 
 type View = { kind: 'home' } | { kind: 'describe'; auto?: boolean } | { kind: 'new' } | { kind: 'fit' } | { kind: 'edit'; food: Food } | { kind: 'detail'; draft: Draft; from?: 'fit' | 'describe' }
 const TITLE: Record<View['kind'], string> = { home: 'Food', describe: 'Describe', new: 'New food', fit: 'By macros', edit: 'Edit food', detail: 'Food' }
+/** The tab bar's bubble has landed by then (ms), so drawing the rest of the list can't hold it up. */
+const LANDED = 650
+const ROW = 67 // a food's row, px (add.css)
 const none: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10
@@ -122,6 +125,19 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
 
   const byId = useMemo(() => new Map(foods.map((f) => [f.id!, f])), [foods])
   const groups = useMemo(() => shelves(foods, logged ?? []), [foods, logged])
+  // The list is drawn once, when everything in it has loaded, so nothing jumps: first the foods that fit on the screen, then
+  // the rest once the bubble has landed (or as soon as you scroll).
+  const ready = !!stored && !!logged && !!week
+  const [whole, setWhole] = useState(false)
+  useEffect(() => {
+    if (!ready || whole) return
+    const s = scroller()
+    const t = window.setTimeout(() => startTransition(() => setWhole(true)), LANDED)
+    const scrolled = () => { if (s && s.scrollTop > 0) setWhole(true) }
+    s?.addEventListener('scroll', scrolled, { passive: true })
+    return () => { window.clearTimeout(t); s?.removeEventListener('scroll', scrolled) }
+  }, [ready, whole])
+  const drawn = useMemo(() => (whole ? groups : topOf(groups, Math.ceil(window.innerHeight / ROW))), [groups, whole])
   const q = query.trim()
   const found = useMemo(() => (q ? findFoods(foods, q) : []), [foods, q])
   const picked = picks.map((p) => ({ ...p, food: byId.get(p.id) })).filter((p): p is { id: number; amount: number; food: Food } => !!p.food)
@@ -224,7 +240,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   )
   const sheetFood = sheet === null ? undefined : byId.get(sheet)
   const dayLong = formatDay(date, { weekday: 'long', day: 'numeric', month: 'long' })
-  const listed = !q && !only
+  const listed = ready && !q && !only
   // One number everywhere: what's left with your picks in it, as on the plate below.
   const leftNow = target - eaten - total.kcal
 
@@ -285,10 +301,10 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
             </div>
           )}
 
-          {listed && groups.length > 1 && <Jump groups={groups} />}
-          {listed && groups.map((g, i) => (
+          {listed && groups.length > 1 && <Jump groups={groups} onJump={() => { if (!whole) flushSync(() => setWhole(true)) }} />}
+          {listed && drawn.map((g, i) => (
             <section key={g.id} className={`fa-group${g.id === 'check' ? ' check' : ''}`} data-group={g.id} aria-label={g.name}>
-              <h2>{g.name}<span>{g.foods.length}</span></h2>
+              <h2>{g.name}<span>{groups.find((x) => x.id === g.id)!.foods.length}</span></h2>
               <ul className="fa-list">{g.foods.map((f, n) => row(f, i === 0 ? n : 99))}</ul>
             </section>
           ))}
@@ -395,7 +411,7 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
 }
 
 /** The food groups' names in one line: they follow the scroll, and a tap jumps to that group. Floats under the clock while you scroll. */
-function Jump({ groups }: { groups: { id: string; name: string; foods: Food[] }[] }) {
+function Jump({ groups, onJump }: { groups: { id: string; name: string; foods: Food[] }[]; onJump: () => void }) {
   const nav = useRef<HTMLElement>(null)
   // Until you scroll it is the first group, whichever that is by then: Recent loads a moment after the rest.
   const [at, setNow] = useState<string>()
@@ -432,6 +448,7 @@ function Jump({ groups }: { groups: { id: string; name: string; foods: Food[] }[
   }, [now])
   const go = (id: string) => {
     jump.current = Date.now() + 700
+    onJump() // the group may not be drawn yet
     setNow(id)
     document.querySelector(`.fa-group[data-group="${id}"]`)?.scrollIntoView({ behavior: lessMotion() ? 'auto' : 'smooth', block: 'start' })
   }
