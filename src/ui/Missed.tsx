@@ -31,9 +31,9 @@ export function Missed({ today, canAsk }: { today: string; canAsk: boolean }) {
     let off = false, cancel = () => {}
     void fitMissed(today).then((m) => {
       if (!m) return
-      // The opening animation finishes first.
-      if (!m.r.drop.length) afterIntro(() => setToast(`Missed ${m.missed.map(short).join(', ')} · ${describe(m.r)}`))
-      else if (canAsk && !off) cancel = afterIntro(() => ask(m.plan, m.r))
+      // The opening animation finishes first, and Home is seen for a moment.
+      if (!m.r.drop.length) afterIntro(() => setToast(`Missed ${m.missed.map(short).join(', ')} · ${describe(m.r)}`), 1300)
+      else if (canAsk && !off) cancel = afterIntro(() => ask(m.plan, m.r), 1300)
     })
     return () => { off = true; cancel() }
     // eslint-disable-next-line react-hooks/exhaustive-deps

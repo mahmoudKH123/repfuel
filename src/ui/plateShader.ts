@@ -1,8 +1,8 @@
-/* The home plate, drawn by one shader: a ray is sent through every pixel at a solid disc (and, during the launch intro,
-   at the rest of the logo's dumbbell). uA/uB hold the lettering of the two sides: red = raised rubber, green = painted.
-   ui/plateGL.ts sets the uniforms: uM turns it, uF is how far the green reaches on each side, uCore its colour, uN cuts
-   the rim into pieces (Train: one per set) and uG paints that many of them green, uD/uS/uAl show the dumbbell, its
-   sleeve plate and its metal, uShade the shadow on the page. */
+/* The home plate, drawn by one shader: a ray is sent through every pixel at a solid disc. uA/uB hold the lettering of the
+   two sides: red = raised rubber, green = painted. ui/plateGL.ts sets the uniforms: uM turns it, uF is how far the green
+   reaches on each side, uCore its colour, uN cuts the rim into pieces (Train: one per set) and uG paints that many of them
+   green, uShade the shadow on the page. Settings' plate (ui/dialShader.ts) and the launch film (ui/filmShader.ts) are made
+   from this shader by changing some of its lines. */
 
 export const VERTEX = `#version 300 es
 void main() {
@@ -14,7 +14,7 @@ export const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 uRes,uP;
-uniform float uR,uT,uTx,uD,uS,uAl,uSh,uCam,uShade;
+uniform float uR,uT,uTx,uSh,uCam,uShade;
 uniform float uF[2],uN[2],uG[2];
 uniform mat3 uM;
 uniform vec3 uCore[2],uBody,uDish;
@@ -106,41 +106,11 @@ vec3 face(vec2 p,int s,vec3 l,vec3 v,float cs) {
   c+=vec3(.9,1.,.95)*exp(-pow((p.x+p.y*.45-uSh)/.2,2.))*(.045+.16*m.y+.05*inside);
   return c;
 }
-bool cyl(vec3 a,vec3 d,float r,float z0,float z1,inout float b,inout vec3 n,inout vec3 p) {
-  bool hit=false;
-  float dz=abs(d.z)<1e-5?1e-5:d.z,t=((dz<0.?z1:z0)-a.z)/dz;
-  vec3 q=a+d*t;
-  if(t>0.&&t<b&&length(q.xy)<=r) {
-    b=t;
-    n=vec3(0,0,-sign(dz));
-    p=q;
-    hit=true;
-  }
-  float A=dot(d.xy,d.xy),B=dot(a.xy,d.xy),C=dot(a.xy,a.xy)-r*r,h=B*B-A*C;
-  if(h>0.&&A>1e-7) {
-    t=(-B-sqrt(h))/A;
-    q=a+d*t;
-    if(t>0.&&t<b&&q.z>z0&&q.z<z1) {
-      b=t;
-      n=vec3(q.xy/r,0);
-      p=q;
-      hit=true;
-    }
-  }
-  return hit;
-}
-vec3 alloy(vec3 n,vec3 p,vec3 l,vec3 v) {
-  vec3 c=vec3(.62,.8,.72);
-  float r=length(p.xy);
-  vec3 t=abs(n.z)>.5?normalize(vec3(-p.y,p.x,0)):normalize(cross(n,vec3(0,0,1)));
-  return metal(n,t,l,v,c,.6)+c*.2;
-}
 void main() {
   vec2 w=vec2(gl_FragCoord.x-uP.x,gl_FragCoord.y-uRes.y+uP.y)/uR;
   vec3 a=vec3(0,0,uCam),d=normalize(vec3(w,0)-a);
   vec3 la=a*uM,ld=d*uM,l=normalize(KEY)*uM,v=-ld;
-  float best=1e5;
-  vec3 n=vec3(0),p=vec3(0),c=vec3(0);
+  vec3 c=vec3(0);
   float al=0.;
   float px=1./uR;
   // the plate itself
@@ -150,17 +120,14 @@ void main() {
   float cs=abs(ld.z);
   bool hole=false;
   if(t>0.&&r<1.+px) {
-    if(r>.1||uD>0.) {
+    if(r>.1) {
       int s=dz<0.?0:1;
       float k=s==0?1.:-1.;
       vec2 fp=vec2(q.x*k,q.y);
       vec3 fl=vec3(l.x*k,l.y,l.z*k),fv=vec3(v.x*k,v.y,v.z*k);
       c=face(fp,s,fl,fv,cs);
-      if(uD>0.&&r<.1)c=mix(vec3(.004,.007,.006),c,uS);
-      if(uAl>0.)c=mix(c,alloy(vec3(0,0,k),vec3(q.xy,0),l,v),uAl);
       al=clamp((1.-r)*uR*cs+.5,0.,1.);
-      if(r<.1+px&&uD<=0.)al*=clamp((r-.1)*uR*cs+.5,0.,1.);
-      best=t;
+      if(r<.1+px)al*=clamp((r-.1)*uR*cs+.5,0.,1.);
     } else hole=true;
   }
   float A=dot(ld.xy,ld.xy),B=dot(la.xy,ld.xy);
@@ -175,10 +142,8 @@ void main() {
         nn=normalize(nn);
         vec3 cc=uBody*(.22+.95*max(dot(nn,l),0.))+.05*pow(max(dot(nn,normalize(l+v)),0.),14.);
         cc*=1.-.35*smoothstep(.02,.0,abs(qs.z));
-        cc=mix(cc,alloy(normalize(vec3(qs.xy,0)),qs,l,v),uAl);
         c=mix(cc,c,al);
         al=1.;
-        best=ts;
       }
     }
     if(hole) {
@@ -192,33 +157,6 @@ void main() {
           al=1.;
         }
       }
-    }
-  }
-  // the rest of the logo's dumbbell, only while the intro turns it
-  if(uD>0.) {
-    float b=best;
-    if(al<.5)b=1e5;
-    vec3 nn=n,pp=p;
-    float T=uT;
-    if(uS>.002) {
-      float z0=T-.001,z1=T+.08*uS+.36*uS;
-      if(cyl(la,ld,.66,z0,z1,b,nn,pp)) {
-        float rr=length(pp.xy);
-        vec3 ac=alloy(nn,pp,l,v);
-        vec3 gc=uCore[0]*(.3+.9*max(dot(vec3(0,0,1),l),0.));
-        if(rr<.219&&abs(nn.z)>.5)gc=face(pp.xy,0,l,v,cs);
-        c=abs(nn.z)>.5?mix(gc,ac,smoothstep(.0,.75,uS)):ac;
-        al=1.;
-      }
-    }
-    if(cyl(la,ld,.27,-T-.42,-T,b,nn,pp)||cyl(la,ld,1.,-T-5.02,-T-4.46,b,nn,pp)||cyl(la,ld,.66,-T-5.46,-T-5.1,b,nn,pp)||cyl(la,ld,.27,-T-4.46,-T-4.0,b,nn,pp)) {
-      c=alloy(nn,pp,l,v);
-      al=1.;
-    }
-    if(cyl(la,ld,.6,-T-4.02,-T-.4,b,nn,pp)) {
-      float z=pp.z+T;
-      c=z>-.62||z<-3.8||abs(dot(nn,vec3(0,1,0)*uM))>.86?alloy(nn,pp,l,v):mix(vec3(.004,.03,.012),vec3(.06,.62,.2),smoothstep(-2.0,-2.06,z))*(.35+.8*max(dot(nn,l),0.))+.12*pow(max(dot(nn,normalize(l+v)),0.),30.);
-      al=1.;
     }
   }
   float nz=abs((uM*vec3(0,0,1)).z),cy=max(nz,.3);
