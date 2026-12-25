@@ -1,5 +1,5 @@
 import {
-  PI, SMALL, UNIT, bigLine, canvas, clamp, dialPlate, engrave, font, gl, inOut, lay, letters, motion, mul, out, pageWidth, paints, reach, reduced, rimArc,
+  PI, SMALL, UNIT, bigLine, canvas, clamp, dialPlate, dialWorks, engrave, font, gl, inOut, lay, letters, motion, mul, out, pageWidth, paints, reach, reduced, renderAll, rimArc,
   rimText, sheet, turnX, turnY, turnZ, wipe, type Pen, type Sheet, type Spring,
 } from './plateGL'
 
@@ -45,7 +45,7 @@ export interface Look {
   /** The number of the question it belongs to. Another question is another plate: this one rolls off, the new one rolls in. */
   page?: number
   /** The list: the row it points at, of how many, and how tall a row is. */
-  list?: { at: number; of: number; row: number }
+  list?: { at: number; of: number; row: number; lead: number }
 }
 
 /* ---------- state ---------- */
@@ -58,12 +58,15 @@ const spring: Record<Key, Spring> = {
   core0: [0, 0, 60, 14], core1: [0, 0, 60, 14], c0: soft(), c1: soft(), c2: soft(), c3: soft(), c4: soft(), c5: soft(),
 }
 const faces: [Sheet, Sheet] = [sheet(), sheet()]
+/** The knob on the list keeps its own lettering: it never changes, so Settings opens without writing it again. */
+const knobFace = sheet()
 /** What each side shows now. */
 let sides: [Look | null, Look | null] = [null, null]
 let vis: 0 | 1 = 0
 let cur: Look | null = null
 let host: HTMLElement | null = null
 let pool: HTMLElement | null = null
+let mark: HTMLElement | null = null
 let home = { x: 0, y: 0, R: 0 }
 let waiting = false // the plate is rolling and hasn't changed its lettering yet
 let passing: number | null = null // the question whose plate is rolling in
@@ -72,23 +75,25 @@ let entering = -1e9 // when the page asked for the next plate to roll in
 let held = false // a finger is turning the ring: it follows the finger, not the number
 const watch = new ResizeObserver(() => place())
 
-/** The knob on the list: its middle is off the page, so its left edge curves past the rows. */
-export function knob(width: number, row: number, of: number) {
-  const R = Math.max(width * 0.655, (row * of) / 2 + 30)
-  return { x: width * 0.59 + R, y: (row * of) / 2, R }
-}
+/** The knob's mark rides on the rim, this far out in radii, and climbs this near its highest point for the first row. */
+const MARK = 0.89, TOP = 0.97
+/** The plate's radius, in row heights: so that its mark stands exactly level with every row, the first and the last too. */
+export const SPAN = (of: number) => (of - 1) / 2 / (MARK * TOP)
+/** The knob on the list: exactly half a plate, as tall as the list. Its middle stands on the screen's edge, level with the
+ *  middle of the list, which starts `lead` px down. */
+export const knob = (width: number, { row, of, lead }: NonNullable<Look['list']>) => ({ x: width, y: lead + (row * of) / 2, R: row * SPAN(of) })
 const spot = () => {
   const l = cur?.list ?? lastList
   const top = home.y - home.R - 5
   if (!l) return { x: home.x * 3, y: home.y, R: home.R * 1.8 }
-  const k = knob(pageWidth(), l.row, l.of)
+  const k = knob(pageWidth(), l)
   return { x: k.x, y: top + k.y, R: k.R }
 }
 let lastList: Look['list']
-/** Where the knob's painted mark sits, in radii: that is what stands level with a row. */
-export const MARK = 0.89
 /** How far the knob has turned (clockwise) to point at a row. */
-export const pointAt = (l: NonNullable<Look['list']>) => Math.asin(clamp((((l.of - 1) / 2 - l.at) * l.row) / (knob(pageWidth(), l.row, l.of).R * MARK), -1, 1))
+export const pointAt = ({ at, of }: { at: number; of: number }) => Math.asin((1 - (2 * at) / (of - 1)) * TOP)
+/** The row its mark is level with. */
+export const rowAt = (of: number) => clamp(Math.round(((1 - Math.sin(S.turn) / TOP) * (of - 1)) / 2), 0, of - 1)
 
 /* ---------- lettering ---------- */
 
@@ -147,18 +152,18 @@ function writeDay(x: Pen, day: NonNullable<Look['day']>) {
   }
 }
 
+/** The name moulded round the knob in plain rubber. Its mark is not painted on: it stays level (`level`, below). */
+const writeKnob = () => engrave(knobFace, 'knob', (x) => {
+  for (const a of [-146, -34, 34, 146]) arc(x, 'REPFUEL', 0.1, (Math.abs(a) > 90 ? 0.914 : 0.843) * UNIT, a, 0, Math.abs(a) > 90)
+})
+
 function write(i: 0 | 1) {
   const s = sides[i]
   if (!s) return
+  if (s.list) { writeKnob(); return }
   const d = s.dial, near = d ? Math.round(d.value / d.every) : 0
-  const key = JSON.stringify([s.key, s.big, s.unit, s.caption, s.top, s.bottom, s.pieces?.map((p) => [p.label, p.sub]), s.day, d && [s.day ? 0 : near, d.mark, d.per], s.wedge, s.chars, s.marks, !!s.list])
+  const key = JSON.stringify([s.key, s.big, s.unit, s.caption, s.top, s.bottom, s.pieces?.map((p) => [p.label, p.sub]), s.day, d && [s.day ? 0 : near, d.mark, d.per], s.wedge, s.chars, s.marks])
   engrave(faces[i], key, (x) => {
-    if (s.list) {
-      // The knob: the painted mark, and the name moulded round it in plain rubber.
-      bar(x, -90, 0.835, 0.945, 0.03)
-      for (const a of [-146, -34, 34, 146]) arc(x, 'REPFUEL', 0.1, (Math.abs(a) > 90 ? 0.914 : 0.843) * UNIT, a, 0, Math.abs(a) > 90)
-      return
-    }
     const tight = s.day || s.pieces?.some((p) => p.sub) // the days' names (or the hours) stand round it
     if (s.big) bigLine(x, s.big, s.unit, 0.372 * UNIT, tight ? 0.24 : 0.3)
     if (s.caption) {
@@ -228,12 +233,13 @@ function render() {
   // `slide`: how far it has rolled along the floor, in radii. It turns by exactly as much.
   const draw = (slide: number, flip: number) => dialPlate({
     x: k.x + (home.x - k.x) * e + slide * home.R, y: k.y + (home.y - k.y) * e, R: k.R + (home.R - k.R) * e,
-    turn: mul(turnZ(-slide), mul(mul(turnX(S.tiltX), turnY(S.tiltY + flip)), turnZ(-S.turn))), faces, reach: [reach(S.core0), reach(S.core1)], sheen: S.sheen, text: S.text,
+    turn: mul(turnZ(-slide), mul(mul(turnX(S.tiltX), turnY(S.tiltY + flip)), turnZ(-S.turn))), faces: [sides[0]?.list ? knobFace : faces[0], sides[1]?.list ? knobFace : faces[1]], reach: [reach(S.core0), reach(S.core1)], sheen: S.sheen, text: S.text,
     spin: [S.spin0, S.spin1], pieces: [of(sides[0]), of(sides[1])], on: sides.flatMap((s) => Array.from({ length: 14 }, (_, i) => s?.pieces?.[i]?.on ?? 0)),
     wedge: [sides[0]?.wedge ? 1 : 0, sides[1]?.wedge ? 1 : 0], cuts: [S.c0, S.c1, S.c2, S.c3, S.c4, S.c5], day: [sides[0]?.day ? 1 : 0, sides[1]?.day ? 1 : 0],
   })
   if (ghost) draw(ghost.slide, ghost.side * PI)
   draw(S.slide, S.flip)
+  level(k.x + (home.x - k.x) * e, k.y + (home.y - k.y) * e, k.R + (home.R - k.R) * e)
   // The light on the page follows the plate: it dims as it rolls away.
   const away = Math.min(Math.abs(S.slide), Math.abs(ghost?.slide ?? 9))
   if (pool) pool.style.opacity = ((0.55 + 0.45 * e) * (1 - 0.5 * Math.min(1, away / 1.6))).toFixed(3)
@@ -367,7 +373,7 @@ export function onPlate(clientX: number, clientY: number): { a: number; r: numbe
   const b = host.getBoundingClientRect()
   let x: number, y: number, R: number
   if (cur?.list) {
-    const page = host.closest('.scroller')!.getBoundingClientRect(), k = knob(page.width, cur.list.row, cur.list.of)
+    const page = host.closest('.scroller')!.getBoundingClientRect(), k = knob(page.width, cur.list)
     x = page.left + k.x; y = b.top + k.y; R = k.R
   } else { R = Math.min(document.documentElement.clientWidth / 2 - 20, 186); x = b.left + b.width / 2; y = b.top + R + 5 }
   const dx = clientX - x, dy = clientY - y
@@ -392,7 +398,12 @@ export function holdKnob(by: number) {
   spring.turn[1] = 0
   kick()
 }
-export const knobTurn = () => S.turn
+/** The white line that rides the knob's rim. It turns with the knob but never tilts, so it always points straight at a row. */
+function level(x: number, y: number, R: number) {
+  if (!mark) return
+  mark.style.opacity = sides[vis]?.list ? S.text.toFixed(3) : '0'
+  mark.style.transform = `translate(${(x - Math.cos(S.turn) * R * MARK - home.x).toFixed(2)}px, ${(y - Math.sin(S.turn) * R * MARK - (home.y - home.R - 5)).toFixed(2)}px)`
+}
 export function letGo() {
   held = false
   if (cur?.dial) spring[`spin${vis}`][0] = ringAt(cur.dial)
@@ -422,12 +433,22 @@ export function unpull() {
   play('roll', 320, (e) => { S.at = a + (1 - a) * e; S.turn = spring.turn[0] = t * (1 - e); S.text = x + (1 - x) * e })
 }
 
+/** Makes the plate ready while Home is still, so opening My day or Settings the first time doesn't hold up the tab bar. */
+export function dialReady() {
+  if (host || !dialWorks()) return
+  // The phone finishes the shader at its first drawing: one speck in the corner, wiped as the page's own plate is drawn again.
+  dialPlate({ x: 0, y: 0, R: 1, turn: turnZ(0), faces, reach: [0.2, 0.2], sheen: -3, text: 0, spin: [0, 0], pieces: [0, 0], on: Array(28).fill(0), wedge: [0, 0], cuts: Array(6).fill(0), day: [0, 0] })
+  renderAll()
+  window.setTimeout(writeKnob, 250)
+}
+
 /* ---------- on the page ---------- */
 
 export function attach(el: HTMLElement) {
   host = el
   if (!gl) return
   pool = document.querySelector<HTMLElement>('.stage-pool')
+  mark = el.querySelector<HTMLElement>('.sx-mark')
   el.prepend(canvas)
   watch.observe(el.closest('.sx') ?? el)
   place()
@@ -444,5 +465,5 @@ export function detach() {
   for (const k of ['flip', 'tiltX', 'tiltY'] as const) spring[k][0] = spring[k][1] = 0
   if (gl) canvas.remove()
   if (pool) pool.style.opacity = ''
-  host = pool = null
+  host = pool = mark = null
 }

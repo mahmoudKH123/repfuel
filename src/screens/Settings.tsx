@@ -9,6 +9,7 @@ import type { DayType, Macros, Settings as SettingsT } from '../db/types'
 import { addDays, formatDay } from '../logic/dates'
 import { weeklyWeights } from '../logic/weight'
 import { kcalFromMacros } from '../logic/macros'
+import { say } from '../logic/day'
 import { DEFAULT_WEEK, WEEKDAYS, dayIndex, weekOf } from '../logic/schedule'
 import { fmtWeight } from '../logic/train'
 import { recordUndo, undoable } from '../db/undo'
@@ -23,7 +24,7 @@ import { NUM, WHOLE, WORD } from '../ui/keys'
 import { lessMotion } from '../ui/addParts'
 import { scrollPage, scroller, scrollToTop } from '../ui/scroller'
 import { onTapUp } from '../ui/tap'
-import { click, holdKnob, knob, knobTurn, letGo, MARK, pull, thump, unpull } from '../ui/dialEngine'
+import { click, holdKnob, knob, letGo, pull, rowAt, SPAN, thump, unpull } from '../ui/dialEngine'
 import { SetPlate, seatStyle, useDial, usePlate, type Grab } from '../ui/SetPlate'
 import { Choice, Go, Sides, Step, whole } from '../ui/setParts'
 import { TrainingPages } from './SettingsTraining'
@@ -48,6 +49,16 @@ const ICONS: Record<string, ReactNode> = {
 }
 /** The row the knob points at: the one you opened last. */
 let lastRow = 0
+/** The height the list can fill, from the masthead (113 px) to the note above the tab bar's fade (82 px). Measured once per screen height. */
+let room = { screen: 0, list: 0 }
+function listRoom() {
+  if (room.screen !== window.innerHeight) {
+    const bar = document.querySelector('.tabs')?.getBoundingClientRect().top ?? window.innerHeight - 92
+    const clock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0
+    room = { screen: window.innerHeight, list: bar - clock - 113 - 82 }
+  }
+  return room.list
+}
 
 export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: () => void }) {
   const settings = useSettings()
@@ -66,37 +77,39 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
 
   const trainDays = (wp?.days ?? DEFAULT_WEEK).filter((d) => d !== 'rest').length
   const done = new Set(sessions.filter((s) => s.finishedAt).map((s) => dayIndex(week, s.date))).size
-  const rows: { id: PageId | 'foods'; title: string; value?: string }[] = [
-    { id: 'life', title: 'My day' },
-    { id: 'targets', title: 'Targets' },
-    { id: 'training', title: 'Training', value: `${done}/${trainDays}` },
-    { id: 'weight', title: 'Weight', value: latest ? `${fmtWeight(latest.kg)} kg` : undefined },
-    { id: 'foods', title: 'My foods', value: String(foodCount) },
+  const rows: { id: PageId | 'foods'; title: string; value: string }[] = [
+    { id: 'life', title: 'My day', value: settings.life ? `Wake up ${say(settings.life.wake)}` : 'Not set up yet' },
+    { id: 'targets', title: 'Targets', value: `${k(settings.targets.training.kcal)} kcal` },
+    { id: 'training', title: 'Training', value: `${done} of ${trainDays} done` },
+    { id: 'weight', title: 'Weight', value: latest ? `${fmtWeight(latest.kg)} kg` : 'Not logged' },
+    { id: 'foods', title: 'My foods', value: `${foodCount} saved` },
     { id: 'ai', title: 'AI', value: getPass() ? 'Connected' : 'Set passcode' },
     { id: 'backup', title: 'Backup', value: backupAgo(today, useBackupStamp().last) },
   ]
 
   /* ---------- the knob ---------- */
-  const row = Math.max(54, Math.min(74, (window.innerHeight - 330) / rows.length))
-  const width = scroller()?.clientWidth || window.innerWidth
-  const spot = knob(width, row, rows.length)
-  /** Where a row ends: at the plate's edge. */
-  const edge = (i: number) => spot.x - Math.sqrt(spot.R ** 2 - ((i - (rows.length - 1) / 2) * row) ** 2)
+  const width = scroller()?.clientWidth || window.innerWidth, space = listRoom()
+  // The plate is as tall as the list, and leaves the rows at least 160 px beside it.
+  const row = Math.max(46, Math.min(space / rows.length, Math.min(width * 0.58, width - 160) / SPAN(rows.length)))
+  const lead = Math.max(0, (space - row * rows.length) / 2)
+  const spot = knob(width, { at: aim, of: rows.length, row, lead })
+  /** How far a row (or the line above it) reaches, `at` rows down: to the plate, or to the page's margin where there is none. */
+  const reach = (at: number) => Math.min(width - 48, spot.x - 24 - Math.sqrt(Math.max(0, spot.R ** 2 - (lead + at * row - spot.y) ** 2)))
   const openRow = (i: number) => {
     lastRow = i
     setAim(i)
     const { id } = rows[i]
     if (id === 'foods') onOpenFoods(); else setNav({ id })
   }
-  usePlate(nav ? null : { key: 'list', list: { at: aim, of: rows.length, row } }, {
+  usePlate(nav ? null : { key: 'list', list: { at: aim, of: rows.length, row, lead } }, {
     grab: (g: Grab) => {
       if (g.phase === 'tap') {
-        const i = Math.round(-Math.cos(g.a * 2 * Math.PI) * g.r * (spot.R / row) + (rows.length - 1) / 2)
+        const i = Math.round((spot.y - lead - Math.cos(g.a * 2 * Math.PI) * g.r * spot.R) / row - 0.5)
         if (rows[i]) { haptic(); openRow(i) }
       } else if (g.phase === 'move') {
         holdKnob(g.da * 2 * Math.PI)
         setTurning(true)
-        const i = Math.max(0, Math.min(rows.length - 1, Math.round((rows.length - 1) / 2 - (Math.sin(knobTurn()) * spot.R * MARK) / row)))
+        const i = rowAt(rows.length)
         if (i !== aim) { haptic(); setAim(i) }
       } else if (g.phase === 'up' && turning) {
         letGo()
@@ -184,15 +197,14 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
         </div>
       </header>
 
-      <div className="sx-stage" style={{ '--rows': `${rows.length * row}px` } as CSSProperties}>
+      <div className="sx-stage" style={{ '--rows': `${rows.length * row + lead * 2}px`, '--knob': `${spot.R}px` } as CSSProperties}>
         <SetPlate open={!!nav} />
-        <ul className={`sx-rows${turning ? ' turning' : ''}`} inert={!!nav} style={{ '--row': `${row}px` } as CSSProperties}>
+        <ul className={`sx-rows${turning ? ' turning' : ''}`} inert={!!nav} style={{ '--row': `${row}px`, top: lead } as CSSProperties}>
           {rows.map((r, i) => (
-            <li key={r.id} className={i === aim ? 'aim' : ''} style={{ '--w': `${edge(i) - 24}px`, '--i': i } as CSSProperties}>
-              <button type="button" {...onTapUp(() => openRow(i))} aria-label={`${r.title}${r.value ? `: ${r.value}` : ''}`}>
+            <li key={r.id} className={i === aim ? 'aim' : ''} style={{ '--w': `${reach(i + 0.5)}px`, '--l': `${reach(i)}px`, '--i': i } as CSSProperties}>
+              <button type="button" {...onTapUp(() => openRow(i))} aria-label={`${r.title}: ${r.value}`}>
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[r.id]}</svg>
-                <b>{r.title}</b>
-                {r.value && <span>{r.value}</span>}
+                <span><b>{r.title}</b><small>{r.value}</small></span>
               </button>
             </li>
           ))}

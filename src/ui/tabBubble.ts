@@ -306,8 +306,7 @@ function hold(bar: HTMLElement, pick: (slot: number) => void) {
 
 /**
  * The bubble on the tab bar. `on` is the slot of the page that's open; `onPick` opens the one the finger let go on.
- * Returns a callback ref for the <nav>. Add food shows its own copy of the bar: the canvas moves over to it with the
- * bubble still in flight, so the glide carries on across the change of page.
+ * Returns a callback ref for the <nav>. The bar steps aside while you pick foods; the canvas moves over to it when it's back.
  */
 export function useTabBubble(on: number, onPick: (slot: number) => void) {
   const pick = useRef(onPick)

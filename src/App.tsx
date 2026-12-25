@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { getSettings, logFoodAt } from './db/repo'
 import { todayKey } from './logic/dates'
 import { Today } from './screens/Today'
@@ -7,6 +7,7 @@ import { Report } from './screens/Report'
 import { Settings } from './screens/Settings'
 import { AddFood } from './screens/AddFood'
 import { Train } from './screens/Train'
+import { dialReady } from './ui/dialEngine'
 import { afterIntro } from './ui/introGate'
 import { Missed } from './ui/Missed'
 import { rollAway } from './ui/plateEngine'
@@ -82,11 +83,26 @@ export default function App() {
     return () => { cancel(); window.clearTimeout(timer) }
   }, [first])
 
+  // The numbers on Home have counted up by then, and nothing moves.
+  useEffect(() => {
+    let timer = 0
+    const cancel = afterIntro(() => { timer = window.setTimeout(dialReady, 1100) })
+    return () => { cancel(); window.clearTimeout(timer) }
+  }, [])
+
   // Like an iOS tab bar: a new screen opens at its top, not where the last one was scrolled to.
   useEffect(() => { scrollToTop() }, [tab, adding, report])
 
   // Each tab has its own colour world (see index.css); on <html> so sheets and panels follow too.
   useEffect(() => { document.documentElement.dataset.world = adding ? 'add' : tab === 'week' && !report ? 'settings' : tab }, [adding, tab, report])
+
+  // Add food's list has no plate, so no pool of light; its plates bring their own (ui/foodEngine.ts).
+  useLayoutEffect(() => {
+    const pool = adding ? document.querySelector<HTMLElement>('.stage-pool') : null
+    if (!pool) return
+    pool.style.opacity = '0'
+    return () => { pool.style.opacity = '' }
+  }, [adding])
 
   // The tab bar. On Add food's list it stays up with the bubble behind the + (you're adding); a tab takes you there.
   const go = (t: Tab) => { logFoodAt(null); if (t === tab && !adding) window.dispatchEvent(new Event('rf-again')); setAdding(false); setReport(false); setTab(t) }
@@ -115,27 +131,28 @@ export default function App() {
     </>
   )
 
-  // The undo pill stays mounted in the same place whichever view is showing. (The pool of light comes with Add food's plate.)
-  if (adding) return <><><div className="aurora" aria-hidden="true"><Stage /><div className="stage"><i className="stage-pool" style={{ opacity: 0 }} /></div></div><div className="app"><div className="scroller"><AddFood date={date} today={today} onClose={() => { logFoodAt(null); setAdding(false); setAddTabs(true) }} onTabs={setAddTabs} /></div>{addTabs && tabBar}</div></><UndoPill /></>
-
+  // One frame for every page: Add food only changes what's inside it, so the lights and the bar stay up and the bubble never
+  // waits for them to be built again.
   return (
     <><div className="app">
       <div className="aurora" aria-hidden="true"><Stage /><div className="stage"><i className="stage-pool" /></div></div>
-      {/* Keeps the pages clear of the status bar; each page's own masthead is its title. */}
       <div className="scroller">
-      <header className="appbar" />
-      <main key={report && tab === 'week' ? 'report' : tab} className="screen">
-        {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); scrollToTop() }} />}
-        {tab === 'week' && (report
-          ? <Report today={today} onClose={() => setReport(false)} />
-          : <Day onTrain={() => setTab('train')} onAdd={openAdd} onReport={() => { setReport(true); scrollToTop() }} />)}
-        {tab === 'train' && <Train today={today} />}
-        {tab === 'settings' && (
-          <Settings today={today} onOpenFoods={() => { setDate(today); setAdding(true) }} />
-        )}
-      </main>
+        {adding ? <AddFood date={date} today={today} onClose={() => { logFoodAt(null); setAdding(false); setAddTabs(true) }} onTabs={setAddTabs} /> : <>
+          {/* Keeps the pages clear of the status bar; each page's own masthead is its title. */}
+          <header className="appbar" />
+          <main key={report && tab === 'week' ? 'report' : tab} className="screen">
+            {tab === 'today' && <Today date={date} today={today} onDateChange={setDate} onOpenReport={() => { setAdding(false); setTab('week'); setReport(true); scrollToTop() }} />}
+            {tab === 'week' && (report
+              ? <Report today={today} onClose={() => setReport(false)} />
+              : <Day onTrain={() => setTab('train')} onAdd={openAdd} onReport={() => { setReport(true); scrollToTop() }} />)}
+            {tab === 'train' && <Train today={today} />}
+            {tab === 'settings' && (
+              <Settings today={today} onOpenFoods={() => { setDate(today); setAdding(true) }} />
+            )}
+          </main>
+        </>}
       </div>
-      {tabBar}
-    </div><UndoPill /><Missed today={today} canAsk={!first && (tab === 'today' || tab === 'train')} /></>
+      {(!adding || addTabs) && tabBar}
+    </div><UndoPill /><Missed today={today} canAsk={!first && !adding && (tab === 'today' || tab === 'train')} /></>
   )
 }
