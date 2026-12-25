@@ -17,6 +17,9 @@ export interface Look extends Macros {
   servingLabel?: string
 }
 
+/** What every food without a picture of its own shows: a dish under a silver dome. */
+const COVERED = 'dome'
+
 /** The ready picture a food shows, or null (own photo, plain pack, or no sure match). */
 export const shownPic = (f: Pick<Look, 'name' | 'pic' | 'photo'>): string | null =>
   f.photo || f.pic === 'pack' ? null : f.pic && PICS[f.pic] ? f.pic : picFor(f.name)
@@ -36,15 +39,15 @@ export function PackPrint({ pack, macros: m, bottom = 4 }: { pack: string; macro
 }
 
 /**
- * A food's picture: your own photo, then the one you picked, then a sure match from its name. With none of those it gets
- * its pack (or a plate) with its real macros printed on it. Never a wrong food.
+ * A food's picture: your own photo, then the one you picked, then a sure match from its name. With none of those it is
+ * the covered dish. Never a wrong food, never an empty space.
  */
 export function FoodPic({ food: f }: { food: Look }) {
   if (f.photo) return <span className="fp fp-shot"><img src={f.photo} alt="" draggable={false} /></span>
   const pic = shownPic(f)
   if (pic) return <img className="fp fp-dish" src={picUrl(pic)} alt="" loading="lazy" decoding="async" draggable={false} />
+  if (f.pic !== 'pack') return <img className="fp fp-dish" src={picUrl(COVERED)} alt="" draggable={false} />
   const drink = f.unit === 'ml' || /\d ?ml\b/i.test(f.servingLabel ?? '')
-  if (!drink && f.pic !== 'pack' && (f.category === 'combo' || f.category === 'restaurant' || f.category === 'home')) return <img className="fp fp-dish" src={picUrl('plate')} alt="" draggable={false} />
   const pack = drink ? 'carton' : PACK[f.unit === 'g' ? 'g' : 'serving']
   return <span className="fp fp-pack"><img src={picUrl(pack)} alt="" draggable={false} /><PackPrint pack={pack} macros={f} /></span>
 }
@@ -58,7 +61,7 @@ export function PicSheet({ food, onPick, onClose, children }: {
   children?: ReactNode
 }) {
   const [error, setError] = useState('')
-  const now = food.photo ? 'photo' : food.pic === 'pack' ? 'pack' : shownPic(food) ?? 'pack'
+  const now = food.photo ? 'photo' : food.pic === 'pack' ? 'pack' : shownPic(food)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const before = document.activeElement
