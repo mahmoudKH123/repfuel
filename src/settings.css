@@ -14,7 +14,9 @@
 .sx .hm-word { cursor: default; }
 .sx-back { display: flex; align-items: center; gap: 9px; margin: -16px 0 -16px -12px; padding: 16px 16px 16px 12px; border: 0; background: none; color: var(--hm-ink); font: inherit; letter-spacing: inherit; text-transform: inherit; touch-action: none; }
 .sx-back:active { transform: none; }
-.sx-face { align-self: center; padding: 0; border: 0; border-radius: 50%; background: none; touch-action: none; }
+/* Your picture beside your name, lifted clear of the word. The padding makes both one easy tap without moving anything. */
+.sx-face { position: relative; z-index: 1; top: -7px; display: flex; align-items: center; gap: 9px; margin: -8px 0 -8px -12px; padding: 8px 16px 8px 12px; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; touch-action: none; }
+.sx-face:active { transform: none; }
 
 /* ---------- the plate and the list ---------- */
 .sx-stage { position: relative; margin-top: 14px; }

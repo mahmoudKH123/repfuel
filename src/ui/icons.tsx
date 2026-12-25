@@ -7,7 +7,11 @@ export const IconToday = () => (
 /** My day: its day plate, small. The pointer on top, the ring split into work, gym and sleep.
  *  The toolbar (tabBubble.ts) only strokes, so the pointer is small enough for its own line to fill it. */
 export const IconDay = () => (
-  <svg {...base}><path d="M17.29 5.22A8.6 8.6 0 0 1 18.78 17.29M14.94 20.08A8.6 8.6 0 0 1 7.07 19.04M4.08 15.36A8.6 8.6 0 0 1 6.71 5.22" /><path d="M10.2 2.9h3.6L12 5.6z" /><path d="M12 10.2V13l2.2 1.5" /></svg>
+  <svg {...base}><DayGlyph /></svg>
+)
+/** Its lines alone, for the My day row in Settings. The fill closes the pointer there, where the line is thinner. */
+export const DayGlyph = () => (
+  <><path d="M17.29 5.22A8.6 8.6 0 0 1 18.78 17.29M14.94 20.08A8.6 8.6 0 0 1 7.07 19.04M4.08 15.36A8.6 8.6 0 0 1 6.71 5.22" /><path d="M10.2 2.9h3.6L12 5.6z" fill="currentColor" /><path d="M12 10.2V13l2.2 1.5" /></>
 )
 export const IconFoods = () => (
   <svg {...base}><path d="M5 6h14M5 12h14M5 18h9" /></svg>

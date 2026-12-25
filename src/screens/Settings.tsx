@@ -20,6 +20,7 @@ import { AVATARS, Avatar, isPhoto } from '../ui/Avatar'
 import { PhotoCrop } from '../ui/PhotoCrop'
 import { prepPhoto, type Crop } from '../ui/photo'
 import { haptic } from '../ui/haptic'
+import { DayGlyph } from '../ui/icons'
 import { NUM, WHOLE, WORD } from '../ui/keys'
 import { lessMotion } from '../ui/addParts'
 import { scrollPage, scroller, scrollToTop } from '../ui/scroller'
@@ -39,7 +40,7 @@ export interface Nav { id: PageId; day?: string; lift?: string }
 const k = (v: number) => Math.round(v).toLocaleString('en-US')
 const WORDS: Record<PageId, string> = { life: 'My day', targets: 'Targets', training: 'Training', weight: 'Weight', ai: 'AI', backup: 'Backup', me: 'Profile' }
 const ICONS: Record<string, ReactNode> = {
-  life: <><path d="M5 4.5v15M10 6h9M10 12h6M10 18h9" /><circle cx="5" cy="12" r="2.1" fill="currentColor" /></>,
+  life: <DayGlyph />,
   targets: <path d="M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1" />,
   training: <path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" />,
   weight: <><rect x="3.5" y="4" width="17" height="16" rx="4" /><path d="M8.5 9.5a5 5 0 0 1 7 0L12 13" /></>,
@@ -188,11 +189,10 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
         <small className="hm-kick">
           {nav
             ? <button type="button" className="sx-back" {...onTapUp(back)}><svg width="9" height="14" viewBox="0 0 8 13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 1.5l-5 5 5 5" /></svg>{nav.lift === 'from' ? 'New lift' : nav.lift ? day?.name : nav.day ? (nav.id === 'life' ? 'My day' : 'Training') : 'Settings'}</button>
-            : <span>{name}</span>}
+            : <button ref={face} type="button" className="sx-face" aria-label="Edit name and picture" {...onTapUp(() => { from.current = face.current?.firstElementChild?.getBoundingClientRect() ?? null; setNav({ id: 'me' }) })}><Avatar value={settings.avatar} name={name} size={28} />{name}</button>}
         </small>
         <div className="hm-line">
           <Word word={word.toUpperCase()} outline={nav?.id === 'targets' && restSide} />
-          {!nav && <button ref={face} type="button" className="sx-face" aria-label="Edit name and picture" {...onTapUp(() => { from.current = face.current?.getBoundingClientRect() ?? null; setNav({ id: 'me' }) })}><Avatar value={settings.avatar} name={name} size={46} /></button>}
           {day && on && <span className="hm-day next">{on}</span>}
         </div>
       </header>
