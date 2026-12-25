@@ -26,7 +26,7 @@ hawawshi:hawawshi,hawawshy,hawashi,حواوشي
 fasolia:fasolia,fasolya,green bean,فاصوليا
 lentil:lentil soup,shorbet ads,shorbet adas,adas soup,ads soup,شوربه عدس,عدس
 chickensoup:chicken soup,chicken noodle soup,chicken vermicelli soup,shorbet ferakh,شوربه فراخ,شوربه دجاج
-salad:salad,green salad,garden salad,vegetable salad,baladi salad,salata,salata baladi,salata khadra,سلطه,سلطه خضرا,سلطه خضراء,سلطه بلدي
+salad:salad,cucumber salad,green salad,garden salad,vegetable salad,baladi salad,salata,salata baladi,salata khadra,سلطه,سلطه خضرا,سلطه خضراء,سلطه بلدي
 cucumbertomato:cucumber and tomato,tomato and cucumber,cucumber tomato,tomato cucumber,cucumber tomato salad,tomato cucumber salad,cucumber and tomato salad,tomato and cucumber salad,خيار وطماطم,طماطم وخيار
 rice:rice,white rice,roz,رز,ارز
 brownrice:brown rice,brown basmati rice,رز بني,ارز بني
@@ -75,7 +75,7 @@ coffee:coffee,black coffee,turkish coffee,ahwa,قهوه,قهوه تركي
 latte:latte,قهوه بلبن,قهوه باللبن,قهوه بحليب,قهوه بالحليب,cafe latte,coffee latte,latte coffee,cappuccino,milk coffee,coffee milk,لاتيه,كابتشينو,كابوتشينو
 water:water,mineral water,still water,water bottle,bottle water,bottled water,مياه,ميه,مياه معدنيه
 cola:cola,coca cola,coke,pepsi,كولا,كوكاكولا,كوكا كولا,بيبسي
-juice:orange juice,mango juice,peach juice,juice,عصير برتقال,عصير مانجو,عصير مانجا
+juice:orange juice,peach juice,juice,عصير برتقال
 lemonwater:lemon water,water with lemon,pre workout drink,preworkout drink,lemonade,lemon juice,عصير لمون,عصير ليمون,لمون,ليموناده
 mango:mango,مانجو,مانجا
 banana:banana,موز,موزه
@@ -104,7 +104,7 @@ spread:chocolate spread,hazelnut spread,nutella
 peanutbutter:peanut butter,زبده فول سوداني,زبده الفول السوداني
 ketchup:ketchup,كاتشب
 bbq:bbq sauce,barbecue sauce,barbeque sauce,صوص باربكيو,باربكيو
-mayo:mayo,mayonnaise,مايونيز
+mayo:mayo,garlic mayo,mayonnaise,مايونيز
 soysauce:soy sauce,soya sauce,oyster sauce,صويا صوص,صوص صويا
 burgersauce:burger sauce,texas sauce,thousand island,thousand island sauce,special sauce,صوص برجر
 toum:toum,tomeya,tomeyya,garlic dip,garlic sauce,toum garlic dip,توميه,ثوميه
@@ -125,7 +125,7 @@ wafer:wafer,wafer roll
 basbousa:basbousa,basboosa,بسبوسه
 kunafa:kunafa,konafa,kunafeh,knafeh,كنافه
 cookies:cookie,chocolate chip cookie,choc chip cookie,كوكيز
-chocolate:chocolate,dark chocolate,milk chocolate,dairy milk,cadbury dairy milk,شوكولاته,شيكولاته
+chocolate:chocolate,almond chocolate,chocolate with almond,dark chocolate,milk chocolate,dairy milk,cadbury dairy milk,شوكولاته,شيكولاته
 croissant:croissant,كرواسون
 pancakes:pancake,protein pancake,بان كيك,بانكيك
 donut:donut,doughnut,دونات
@@ -134,15 +134,128 @@ puffs:puff,protein puff,cheese puff
 chips:chip,potato chip,crisp,potato crisp,chipsy,lay,lay chip,شيبس,شيبسي
 popcorn:popcorn,فشار
 ricecake:rice cake
--:fried rice,chocolate milk,condensed milk,coconut milk,almond milk,milk powder,green tea,iced tea,ice tea,tea bag,honey mustard,strawberry ice cream,mango ice cream,pistachio ice cream,date syrup,apple juice,guava juice,strawberry juice,grape juice,cream puff,ground turkey,chicken wing,chicken thigh,beef jerky,oil free,fried fish,breaded fish,smoked fish,canned fish,fish finger,fish stick,fish cake,fried shrimp,breaded shrimp,سمك مقلي,سمك بانيه,جمبري مقلي
--:tuna salad,chicken salad,caesar salad,greek salad,fruit salad,pasta salad,potato salad,egg salad,tahini salad,yogurt salad,cheese salad,سلطه تونه,سلطه فراخ,سلطه طحينه,سلطه زبادي,سلطه فواكه,shawarma rice,shawerma rice,shawarma plate,shawerma plate,veggie burger,fish burger,shrimp burger,burger bun,white sauce pasta,alfredo pasta,pesto pasta,pasta sauce,pizza sauce,pizza dough,salad dressing,egg mayo,tuna mayo,chicken mayo,jelly bean
--:chicken kofta,kofta rice,cream of chicken soup,smoked salmon,tuna steak,chicken steak,fish steak,cheese steak,philly cheese steak,cauliflower steak,air fried chicken,popcorn shrimp,meat kabsa,beef kabsa,كبسه لحمه,كبسه لحم,avocado juice,watermelon juice,tomato juice,tomato paste,sun dried tomato,عصير بطيخ,عصير فراوله,عصير افوكادو,عصير عنب,ورق عنب,grape leaf,grape leave,vine leave,stuffed grape leave,hot chocolate,white chocolate,chocolate chip,chocolate drink,tortilla chip,corn chip,rice chip,rice crisp,apple crisp,corn bread,baby corn,onion ring,green onion,spring onion,red onion,red pepper,yellow pepper,red bell pepper,yellow bell pepper,black pepper,chili pepper,hot pepper,mozzarella stick,rice water,coconut water,sparkling water,soda water,matcha latte,chai latte,pine nut,hot dog`
+greentea:green tea,green tea with mint,شاي اخضر
+icedtea:iced tea,ice tea,lemon iced tea,lemon ice tea,peach iced tea,peach ice tea,ايس تي,شاي مثلج
+karkade:karkade,karkadeh,karkadee,hibiscus,hibiscus tea,hibiscus juice,hibiscus drink,كركديه
+hotchocolate:hot chocolate,hot cocoa,هوت شوكليت,شوكولاته ساخنه
+chocolatemilk:chocolate milk,choc milk,لبن بالشوكولاته,لبن شوكولاته
+icedcoffee:iced coffee,ice coffee,iced latte,ice latte,iced coffee latte,ايس كوفي,ايس لاتيه,قهوه مثلجه
+espresso:espresso,double espresso,espresso shot,اسبريسو
+sahlab:sahlab,sahlap,sahlep,salep,سحلب
+mangojuice:mango juice,عصير مانجو,عصير مانجا
+guavajuice:guava juice,عصير جوافه
+applejuice:apple juice,عصير تفاح
+strawberryjuice:strawberry juice,عصير فراوله
+watermelonjuice:watermelon juice,عصير بطيخ
+avocadojuice:avocado juice,عصير افوكادو
+sugarcane:sugarcane juice,sugar cane juice,sugarcane,sugar cane,asab,aseer asab,3aseer asab,عصير قصب,قصب
+lemonmint:lemon mint,lemon mint juice,lemon and mint,mint lemonade,mint lemon juice,ليمون نعناع,ليمون بالنعناع,لمون بالنعناع,عصير ليمون بالنعناع
+tamrhindi:tamr hindi,tamr hendi,tamarind juice,tamarind drink,تمر هندي
+soda:sprite,7up,7 up,seven up,lemon soda,lime soda,lemon lime soda,sparkling water,soda water,سبرايت,سفن اب
+orangesoda:fanta,fanta orange,orange fanta,orange soda,mirinda,mirinda orange,فانتا,ميرندا
+energydrink:energy drink,red bull,redbull,monster energy,monster energy drink,sting energy,power horse,ريد بول,مشروب طاقه
+butter:butter,salted butter,unsalted butter,زبده
+labneh:labneh,labna,lebnah,labneh cheese,لبنه
+cheddar:cheddar,cheddar cheese,شيدر,جبنه شيدر
+halloumi:halloumi,haloumi,halloumi cheese,haloumi cheese,حلوم,جبنه حلوم,جبنه حلومي
+roumy:roumy,gebna roumy,gebna roumi,gebna romy,gebna rumi,roumy cheese,roumi cheese,rumi cheese,romy cheese,ras cheese,جبنه رومي,جبنه روميه
+wings:chicken wing,wing,buffalo wing,buffalo chicken wing,اجنحه,اجنحه فراخ,جناح فراخ,جوانح,جوانح فراخ
+thigh:chicken thigh,وراك فراخ,ورك فراخ
+tawook:shish tawook,shish tawouk,shish taouk,shish tawuk,tawook,tawouk,chicken tawook,chicken shish tawook,شيش طاووق,شيش طاوق,طاووق
+kebab:kebab,kabab,shish kebab,shish kabab,beef kebab,meat kebab,beef shish kebab,كباب
+lambchops:lamb chop,lamb rib,lamb cutlet,ريش ضاني,ريش مشويه
+luncheon:luncheon,luncheon meat,beef luncheon,chicken luncheon,mortadella,لانشون,مرتديلا
+salami:salami,beef salami,سلامي
+sardines:sardine,sardine in oil,سردين
+calamari:calamari,calamary,fried calamari,calamari ring,كاليماري,كالاماري
+ringa:ringa,renga,smoked herring,herring,رنجه,رينجه
+fino:fino,fino bread,aish fino,eish fino,3eish fino,عيش فينو,فينو
+baguette:baguette,french bread,باجيت
+bagel:bagel,plain bagel,بيجل
+couscous:couscous,cous cous,كسكسي,كسكس
+quinoa:quinoa,كينوا
+cornflakes:corn flake,cornflake,كورن فليكس
+mashed:mashed potato,potato mash,mash potato,بطاطس مهروسه,بطاطس بوريه
+besara:besara,bessara,bissara,bisara,بصاره
+okra:okra,bamia,bamya,bamieh,okra stew,باميه,باميا
+peas:besela,besella,bisella,bisela,pea stew,peas and carrots,pea and carrot,بسله,بسله بالجزر
+moussaka:moussaka,mousaka,musakka,mesa2a3a,mesaka3a,مسقعه
+babaghanoush:baba ghanoush,baba ghanouj,baba ganoush,baba ganouj,baba ghannoug,بابا غنوج,سلطه بابا غنوج
+chickpeas:chickpea,garbanzo,garbanzo bean,حمص
+blackbeans:black bean,فاصوليا سوداء,فاصوليا سودا
+tunasalad:tuna salad,سلطه تونه
+caesar:caesar salad,chicken caesar salad,chicken caesar,سلطه سيزر
+greeksalad:greek salad,سلطه يوناني,سلطه يونانيه
+coleslaw:coleslaw,cole slaw,كول سلو,كولسلو
+cucumber:cucumber,خيار
+carrots:carrot,جزر
+lettuce:lettuce,خس
+broccoli:broccoli,brocoli,بروكلي
+spinach:spinach,baby spinach,spinach leave,spinach leaf
+mushrooms:mushroom,white mushroom,مشروم
+garlic:garlic,garlic clove,توم,ثوم
+lemon:lemon,ليمون,ليمونه
+eggplant:eggplant,aubergine,betengan,betingan,باذنجان,بتنجان,بدنجان
+pear:pear,كمثري
+peach:peach,خوخ
+pineapple:pineapple,اناناس
+kiwi:kiwi,kiwi fruit,كيوي
+pomegranate:pomegranate,رمان
+guava:guava,gawafa,جوافه
+figs:fig,تين
+blueberries:blueberry,blueberries,توت ازرق
+raspberries:raspberry,raspberries
+apricot:apricot,mishmish,meshmesh,مشمش
+plums:plum,برقوق
+almonds:almond,لوز
+cashews:cashew,cashew nut,كاجو
+peanuts:peanut,sudani,فول سوداني,سوداني
+walnuts:walnut,عين جمل
+pistachios:pistachio,pistachio nut,فستق
+seeds:lebb,leb,leb soury,sunflower seed,pumpkin seed,لب,لب سوري,لب ابيض,لب سوبر
+fattah:fattah,fatta,fatteh,beef fattah,meat fattah,فته,فته لحمه,فته باللحمه
+pigeon:hamam mahshi,hamam,stuffed pigeon,pigeon,حمام,حمام محشي
+vineleaves:stuffed grape leaf,stuffed grape leave,stuffed vine leaf,stuffed vine leave,grape leaf,grape leave,vine leaf,vine leave,wara2 enab,wara2 3enab,wara enab,warak enab,warak 3enab,mahshi wara2 enab,mahshi wara2 3enab,mahshi warak enab,ورق عنب,محشي ورق عنب
+cabbagerolls:mahshi koromb,mahshi kromb,mahshi koronb,cabbage roll,stuffed cabbage,stuffed cabbage roll,محشي كرنب
+spaghetti:spaghetti,spaghetti bolognese,pasta bolognese,bolognese,spaghetti with meat sauce,macarona bolognese,سباجيتي,سباجتي
+noodles:noodle,instant noodle,ramen noodle,chicken noodle,beef noodle,vegetable noodle,indomie,indomie noodle,indomie chicken,indomie vegetable,indomie beef,chicken indomie,vegetable indomie,اندومي,نودلز
+lasagna:lasagna,lasagne,lasagna bolognese,beef lasagna,لازانيا
+biryani:biryani,chicken biryani,biryani rice,chicken biryani rice,برياني,برياني فراخ,برياني دجاج
+stirfry:stir fry,chicken stir fry,chicken vegetable stir fry,chicken and vegetable stir fry,chicken and veggie stir fry,vegetable chicken stir fry
+sushi:sushi,sushi roll,سوشي
+hotdog:hot dog,hotdog,هوت دوج
+burrito:burrito,beef burrito,bean burrito,beef and bean burrito,بوريتو
+taco:taco,beef taco,تاكو
+quesadilla:quesadilla,chicken quesadilla,chicken cheese quesadilla,كساديا
+cheesesandwich:cheese sandwich,grilled cheese sandwich,grilled cheese,toasted cheese sandwich,cheese toast,cheese toastie
+strawberryicecream:strawberry ice cream,ايس كريم فراوله
+cremecaramel:creme caramel,cream caramel,caramel flan,flan,كريم كراميل,كريم كرامل
+waffle:waffle,belgian waffle,وافل
+muffin:muffin,chocolate chip muffin,chocolate muffin,مافن
+cheesecake:cheesecake,cheese cake,تشيز كيك
+chocolatecake:chocolate cake,choc cake,chocolate fudge cake,كيك شوكولاته,كيكه شوكولاته,كيك بالشوكولاته
+omali:om ali,omali,umm ali,om 3ali,oum ali,ام علي
+baklava:baklava,baklawa,ba2lawa,بقلاوه
+zalabya:zalabya,zalabia,loqmet el qady,lo2met el 2ady,luqaimat,لقمه القاضي,زلابيه,لقيمات
+kahk:kahk,ka7k,kahk el eid,كحك,كحك العيد
+biscuits:biscuit,digestive biscuit,digestive,tea biscuit,plain biscuit,butter biscuit,بسكويت,بسكوت
+oreo:oreo,oreo cookie,oreo biscuit,اوريو
+halawa:halawa,halva,halawa tahini,halawa with pistachio,halawa tehineya,حلاوه,حلاوه طحينيه
+jam:jam,strawberry jam,مربي,مربي فراوله
+tahini:tahini,tehina,tahina,te7ina,tahini sauce,tehina sauce,tahini salad,tehina salad,tahini dip,طحينه,سلطه طحينه
+mustard:mustard,yellow mustard,mustard sauce,مسطرده,موستارده
+-:بتنجان مقلي,باذنجان مقلي,بدنجان مقلي,بتنجان مشوي,باذنجان مشوي,grilled eggplant,محشي بتنجان,محشي باذنجان,mahshi betengan,vegetable stir fry,veggie stir fry,vegetable lasagna,veggie lasagna,chicken lasagna,lemon tea,mint tea,ginger tea,iced americano,iced black tea,iced mocha,rice noodle,glass noodle,beef stir fry,shrimp stir fry,chicken fattah,chicken fatta,shawarma fattah,shawerma fattah,فته فراخ,فته شاورما,فته حمص,mahshi koromb roll,chicken kebab,doner kebab,grilled calamari,grilled squid,butter chicken,butter cookie,butter milk,peanut cookie,chocolate biscuit,oreo ice cream,oreo cake,oreo cheesecake,english muffin,egg muffin,sausage muffin,blueberry muffin,banana muffin,jam cookie
+-:beef biryani,meat biryani,lamb biryani,shrimp biryani,fish biryani,vegetable biryani,chicken burrito,chicken taco,fish taco,shrimp taco,taco salad,beef quesadilla,cheese quesadilla,vegetable quesadilla,ham cheese sandwich,ham and cheese sandwich,egg cheese sandwich,egg and cheese sandwich,shrimp caesar salad,fried eggplant,pickled eggplant,pickled cucumber,pickled lemon,pickled carrot,dried fig,dried apricot,dried plum,prickly pear,chia pudding,garlic butter,peanut sauce,spinach dip,chickpea salad,quinoa salad,white bean,sobia,سوبيا
+-:pineapple juice,pomegranate juice,carrot juice,beetroot juice,beet juice,cocktail juice,fruit juice,mixed juice,mix juice,fruit cocktail juice,vegetable juice,cranberry juice,cherry juice,banana juice,kiwi juice,grapefruit juice,lime juice,tamarind sauce,coconut juice
+-:fried rice,condensed milk,coconut milk,almond milk,milk powder,tea bag,honey mustard,mango ice cream,pistachio ice cream,date syrup,grape juice,cream puff,ground turkey,beef jerky,oil free,fried fish,breaded fish,smoked fish,canned fish,fish finger,fish stick,fish cake,fried shrimp,breaded shrimp,سمك مقلي,سمك بانيه,جمبري مقلي
+-:chicken salad,fruit salad,pasta salad,potato salad,egg salad,yogurt salad,cheese salad,سلطه فراخ,سلطه زبادي,سلطه فواكه,shawarma rice,shawerma rice,shawarma plate,shawerma plate,veggie burger,fish burger,shrimp burger,burger bun,white sauce pasta,alfredo pasta,pesto pasta,pasta sauce,pizza sauce,pizza dough,salad dressing,egg mayo,tuna mayo,chicken mayo,jelly bean
+-:chicken kofta,kofta rice,cream of chicken soup,smoked salmon,tuna steak,chicken steak,fish steak,cheese steak,philly cheese steak,cauliflower steak,air fried chicken,popcorn shrimp,meat kabsa,beef kabsa,كبسه لحمه,كبسه لحم,tomato juice,tomato paste,sun dried tomato,عصير عنب,white chocolate,chocolate chip,chocolate drink,tortilla chip,corn chip,rice chip,rice crisp,apple crisp,corn bread,baby corn,onion ring,green onion,spring onion,red onion,red pepper,yellow pepper,red bell pepper,yellow bell pepper,black pepper,chili pepper,hot pepper,mozzarella stick,rice water,coconut water,matcha latte,chai latte,pine nut`
 
 /** Words that turn a food into a different dish: "rice soup" is not rice. */
 const VETO_WORDS = 'soup shorba shorbet شوربه salad سلطه pizza بيتزا pasta مكرونه macaroni spaghetti pie cake wrap shawarma shawerma شاورما taco burrito noodle stew tagine طاجن casserole sandwich سندوتش burger برجر mayo mayonnaise jelly jam eggplant aubergine besara biryani kabsa كبسه fatta فته fattah pudding pancake waffle croissant cookie biscuit muffin donut feteer فطير hawawshi حواوشي taameya طعميه falafel lasagna bechamel بشاميل sausage sogok سجق kofta كفته hotdog hot-dog butter peanut flour vinegar cracker chip crisp popcorn vanilla smoothie lemonade coffee قهوه latte cappuccino cola pepsi salmon shrimp fish سمك steak wing thigh drumstick mashed water sauce dip dressing seasoning flavoured flavored curry kebab كباب risotto sushi patty bun dough عصير'
 
 /** These must be typed right: one letter off is often another word. */
-const EXACT = new Set('crispy fried cheesy juicy toasted roasted baked grilled water butter better broast'.split(' '))
+const EXACT = new Set('crispy fried cheesy juicy toasted roasted baked grilled water butter better broast fatta fattah fatteh fatty باميه بانيه'.split(' '))
 
 export const norm = (s: string): string => s.toLowerCase().normalize('NFKD')
   .replace(/[\u064B-\u0655\u0300-\u036f\u0640]/g, '')
@@ -211,14 +324,18 @@ const FRONT = new Set(['milk', 'tea', 'blacktea', 'coffee', 'water'])
 const FRONT_OK = new Set('ml g glass bottle natural litre liter lamar juhayna almarai beyti labanita dina farm cow skimmed skim full fat cream half low light fresh cold hot warm zero of cup a an the i had with and my small big large'.split(' '))
 const NUMBERS = new Set('a an one two three four five six seven eight nine ten half quarter couple واحد واحده اتنين تلاته تلات اربعه اربع خمسه خمس نص ربع'.split(' '))
 /** After another food these are a different dish ("chicken mayo", "tuna pasta"), so the pair has no sure picture. */
-const MIXED = new Set(['ketchup', 'bbq', 'mayo', 'ghee', 'oil', 'honey', 'salad', 'pasta', 'water', 'chocolate', 'soysauce', 'burgersauce', 'toum'])
+const MIXED = new Set(['ketchup', 'bbq', 'mayo', 'ghee', 'oil', 'honey', 'salad', 'pasta', 'water', 'chocolate', 'soysauce', 'burgersauce', 'toum',
+  'butter', 'jam', 'tahini', 'mustard', 'lemon', 'garlic', 'cucumber', 'carrots', 'lettuce', 'broccoli', 'spinach', 'mushrooms', 'eggplant', 'pear', 'peach', 'pineapple', 'kiwi', 'pomegranate', 'guava', 'figs', 'blueberries', 'raspberries', 'apricot', 'plums', 'almonds', 'cashews', 'peanuts', 'walnuts', 'pistachios', 'seeds', 'chickpeas', 'blackbeans', 'quinoa', 'couscous', 'peas', 'cheddar', 'halloumi', 'roumy', 'labneh', 'cheesesandwich', 'biscuits', 'chocolatemilk'])
 /** A main dish named with something else ("steak and rice") has no one sure picture. */
-const MAIN = new Set(['kofta', 'salmon', 'steak', 'sausage', 'fesikh', 'kabsa', 'halfchicken', 'friedchicken', 'bechamel'])
+const MAIN = new Set(['kofta', 'salmon', 'steak', 'sausage', 'fesikh', 'kabsa', 'halfchicken', 'friedchicken', 'bechamel', 'fattah', 'okra', 'pigeon', 'vineleaves', 'cabbagerolls',
+  'moussaka', 'tawook', 'kebab', 'lambchops', 'wings', 'thigh', 'sardines', 'calamari', 'ringa', 'spaghetti', 'noodles', 'lasagna', 'biryani', 'stirfry', 'sushi', 'hotdog', 'burrito', 'taco', 'quesadilla',
+  'tunasalad', 'caesar', 'greeksalad', 'orangesoda', 'energydrink'])
 
 /** In front of another food these make it a different one ("banana milk", "oat bread", "fish burger")... */
-const FLAVOUR = new Set(['banana', 'apple', 'orange', 'oats', 'coffee', 'cola', 'fish', 'shrimp', 'strawberries', 'watermelon', 'grapes', 'nuts', 'peanutbutter'])
+const FLAVOUR = new Set(['banana', 'apple', 'orange', 'oats', 'coffee', 'cola', 'fish', 'shrimp', 'strawberries', 'watermelon', 'grapes', 'nuts', 'peanutbutter',
+  'pear', 'peach', 'kiwi', 'pomegranate', 'guava', 'figs', 'blueberries', 'raspberries', 'apricot', 'plums', 'almonds', 'cashews', 'peanuts', 'walnuts', 'pistachios', 'carrots', 'chickpeas', 'quinoa'])
 /** ...except here, where they are only its flavour ("banana yogurt"). */
-const FLAVOURED = new Set(['yogurt', 'shake', 'bar', 'whey', 'granola', 'oats', 'jelly'])
+const FLAVOURED = new Set(['yogurt', 'shake', 'bar', 'whey', 'granola', 'oats', 'jelly', 'icedtea', 'energydrink', 'kunafa', 'baklava', 'halawa', 'basbousa', 'croissant', 'kahk', 'waffle', 'pancakes'])
 
 /** True when a word before or after the food makes it unsure what it is. */
 function unsure(words: Word[], hits: Hit[]): boolean {
@@ -271,7 +388,7 @@ export function picFor(name: string): string | null {
 }
 
 /** Pictures of a round plate (or a flat cake) seen from above: on the New food scale these lie down, the rest stand as they are. */
-export const FLAT = new Set('baladi basbousa bechamel boiled breakfast chicken eggs fesikh friedchicken halfchicken kofta kunafa mahshi pancakes pastirma pizza ricecake salmon sausage scrambled shrimp steak strips turkey'.split(' '))
+export const FLAT = new Set('baladi basbousa bechamel boiled breakfast chicken eggs fesikh friedchicken halfchicken kofta kunafa mahshi pancakes pastirma pizza ricecake salmon sausage scrambled shrimp steak strips turkey pigeon vineleaves cabbagerolls tawook kebab lambchops wings thigh luncheon salami sardines calamari ringa halloumi lasagna biryani sushi taco quesadilla baklava kahk cheesecake chocolatecake cremecaramel'.split(' '))
 
 /** Every ready picture: its name (under the dish and in the picker), how big it sits on the table (1 = a full plate) and
  *  its colour (the page warms to the last food's). */
@@ -400,19 +517,129 @@ blacktea|Black tea|.85|#bd6348
 cola|Cola|.85|#bd7548
 juice|Orange juice|.85|#bd9448
 lemonwater|Lemon drink|.85|#bdae73
-water|Water|.85|#bdbcb8`.split('\n').map((l) => { const [key, name, size, color] = l.split('|'); return [key, { name, size: Number(size), color }] }))
+water|Water|.85|#bdbcb8
+greentea|Green tea|.85|#bdaa48
+icedtea|Iced tea|.85|#bd8648
+karkade|Karkade|.85|#bd4852
+hotchocolate|Hot chocolate|.85|#bd9077
+chocolatemilk|Chocolate milk|.85|#bd937c
+icedcoffee|Iced coffee|.85|#bd8655
+espresso|Espresso|.8|#bd966b
+sahlab|Sahlab|.85|#bda285
+mangojuice|Mango juice|.85|#bd9648
+guavajuice|Guava juice|.85|#bd7f6f
+applejuice|Apple juice|.85|#bd9648
+strawberryjuice|Strawberry juice|.85|#bd4f48
+watermelonjuice|Watermelon juice|.85|#bd5148
+avocadojuice|Avocado juice|.85|#b8bd5c
+sugarcane|Sugarcane juice|.85|#bdb95d
+lemonmint|Lemon mint|.85|#adbd48
+tamrhindi|Tamr hindi|.85|#bd6748
+soda|Clear soda|.85|#bcbcbd
+orangesoda|Orange soda|.85|#bd8148
+energydrink|Energy drink|.85|#bdbab8
+butter|Butter|.8|#bda365
+labneh|Labneh|.9|#bda75f
+cheddar|Cheddar|.8|#bd8f48
+halloumi|Halloumi|.95|#bd8a53
+roumy|Roumy cheese|.85|#bd9755
+wings|Chicken wings|1|#bd834b
+thigh|Chicken thighs|1|#bd8c5e
+tawook|Shish tawook|1|#bd7d48
+kebab|Kebab|1|#bd957a
+lambchops|Lamb chops|1|#bd9477
+luncheon|Luncheon|.95|#bd8a85
+salami|Salami|.95|#bd766f
+sardines|Sardines|1|#bda173
+calamari|Calamari|1|#bd8a48
+ringa|Ringa|1|#bd9b6d
+fino|Fino bread|.9|#bd8549
+baguette|Baguette|.95|#bd8048
+bagel|Bagel|.85|#bd7e48
+couscous|Couscous|1|#bd9a55
+quinoa|Quinoa|1|#bd9659
+cornflakes|Corn flakes|1|#bd9248
+mashed|Mashed potatoes|1|#bda363
+besara|Besara|.95|#bd9c4d
+okra|Bamia (okra)|1|#bd7848
+peas|Peas and carrots|1|#bd7948
+moussaka|Moussaka|1|#bd7348
+babaghanoush|Baba ghanoush|.95|#bd9755
+chickpeas|Chickpeas|.95|#bd8848
+blackbeans|Black beans|.95|#bd8f86
+tunasalad|Tuna salad|1|#bd8856
+caesar|Caesar salad|1.05|#bda25d
+greeksalad|Greek salad|1.05|#bd7d55
+coleslaw|Coleslaw|.95|#bd9260
+cucumber|Cucumber|.9|#9dbd5d
+carrots|Carrots|.95|#bd8548
+lettuce|Lettuce|.95|#a1bd48
+broccoli|Broccoli|.9|#9abd55
+spinach|Spinach|.9|#90bd48
+mushrooms|Mushrooms|.85|#bda489
+garlic|Garlic|.75|#bd9d8e
+lemon|Lemon|.75|#bd9f48
+eggplant|Eggplant|.95|#bd9c85
+pear|Pear|.8|#bdac48
+peach|Peach|.8|#bd7e48
+pineapple|Pineapple|1|#bd9948
+kiwi|Kiwi|.75|#bda648
+pomegranate|Pomegranate|.85|#bd484d
+guava|Guava|.8|#bd8e52
+figs|Figs|.8|#bd6958
+blueberries|Blueberries|.8|#8698bd
+raspberries|Raspberries|.8|#bd484e
+apricot|Apricots|.8|#bd8548
+plums|Plums|.8|#bd8748
+almonds|Almonds|.9|#bd7448
+cashews|Cashews|.9|#bd9c6c
+peanuts|Peanuts|.9|#bd8b48
+walnuts|Walnuts|.9|#bd8148
+pistachios|Pistachios|.9|#bd9a63
+seeds|Seeds (lebb)|.9|#bdab98
+fattah|Fattah|1.05|#bd7048
+pigeon|Stuffed pigeon|1.05|#bd7d48
+vineleaves|Stuffed vine leaves|1|#bd9d60
+cabbagerolls|Cabbage mahshi|1|#bd8c48
+spaghetti|Spaghetti bolognese|1|#bd7648
+noodles|Noodles|1|#bd9148
+lasagna|Lasagna|1|#bd7e48
+biryani|Chicken biryani|1.05|#bd8a48
+stirfry|Chicken stir fry|1.05|#bd7c48
+sushi|Sushi|1|#bd7b55
+hotdog|Hot dog|.95|#bd8548
+burrito|Burrito|1|#bd8048
+taco|Tacos|1|#bd9348
+quesadilla|Quesadilla|1|#bd8648
+cheesesandwich|Cheese sandwich|.95|#bd8a48
+strawberryicecream|Strawberry ice cream|.95|#bd817b
+cremecaramel|Creme caramel|.9|#bd8148
+waffle|Waffle|.9|#bd8548
+muffin|Muffin|.8|#bd8148
+cheesecake|Cheesecake|.95|#bd9256
+chocolatecake|Chocolate cake|.95|#bd8972
+omali|Om ali|.95|#bd8548
+baklava|Baklava|.95|#bd8d48
+zalabya|Zalabya|.95|#bd8248
+kahk|Kahk|.95|#bda184
+biscuits|Biscuits|.8|#bd8448
+oreo|Oreo|.8|#bd9686
+halawa|Halawa|.85|#bda274
+jam|Jam|.8|#bd5048
+tahini|Tahini|.8|#bda07e
+mustard|Mustard|.8|#bd9d48`.split('\n').map((l) => { const [key, name, size, color] = l.split('|'); return [key, { name, size: Number(size), color }] }))
 
 /** The food groups on Add food, in order, with the pictures that belong to each (also the picture picker's order). */
 export const GROUPS: { id: string; name: string; pics: string[] }[] = [
-  ['dairy', 'Dairy & eggs', 'eggs scrambled eggwhite boiled breakfast yogurt cottage cheese creamcheese mozzarella milk'],
-  ['meat', 'Meat & fish', 'chicken halfchicken friedchicken strips liver beef steak mince kofta sausage turkey pastirma tuna fish salmon shrimp fesikh'],
-  ['carbs', 'Bread & rice', 'baladi toast tortilla feteer rice brownrice vermicelli pasta potato sweetpotato sweetfries corn granola oats pops cerelac ricecake'],
-  ['veg', 'Beans, veg & fruit', 'foul taameya hummus lentil molokhia fasolia salad cucumbertomato tomato pepper onion avocado mango banana apple orange strawberries watermelon grapes dates nuts'],
-  ['meals', 'Meals', 'koshary mahshi hawawshi shawerma beefshawerma chickenrice kabsa bechamel chickensoup tacobowl katsu pizza burger sandwich tunasandwich turkeysandwich eggsandwich'],
+  ['dairy', 'Dairy & eggs', 'eggs scrambled eggwhite boiled breakfast yogurt cottage cheese creamcheese mozzarella labneh cheddar halloumi roumy butter milk'],
+  ['meat', 'Meat & fish', 'chicken halfchicken friedchicken strips thigh wings tawook liver beef steak mince kofta kebab lambchops sausage turkey luncheon salami pastirma tuna sardines fish salmon shrimp calamari fesikh ringa'],
+  ['carbs', 'Bread & rice', 'baladi toast fino baguette bagel tortilla feteer rice brownrice vermicelli couscous quinoa pasta noodles potato mashed sweetpotato sweetfries corn granola oats cornflakes pops cerelac ricecake'],
+  ['veg', 'Beans, veg & fruit', 'foul taameya hummus besara babaghanoush chickpeas blackbeans lentil molokhia okra peas fasolia moussaka salad cucumbertomato greeksalad caesar tunasalad coleslaw tomato cucumber pepper onion garlic lemon carrots lettuce spinach broccoli mushrooms eggplant avocado mango banana apple orange pear peach apricot plums figs guava kiwi pineapple pomegranate strawberries raspberries blueberries watermelon grapes dates nuts almonds cashews peanuts walnuts pistachios seeds'],
+  ['meals', 'Meals', 'koshary mahshi vineleaves cabbagerolls pigeon fattah hawawshi shawerma beefshawerma chickenrice kabsa biryani bechamel lasagna spaghetti chickensoup stirfry tacobowl katsu sushi pizza burger hotdog sandwich tunasandwich turkeysandwich eggsandwich cheesesandwich burrito taco quesadilla'],
   ['protein', 'Protein', 'bar chunk whey shake strawberryshake jelly'],
-  ['snacks', 'Snacks', 'icecream vanillaicecream vanillashake brownie poundcake wafer chocolate cookies croissant donut pancakes basbousa kunafa ricepudding bakerolz puffs chips popcorn spread peanutbutter honey'],
-  ['sauces', 'Oils & sauces', 'oil ghee ketchup bbq mayo burgersauce toum soysauce'],
-  ['drinks', 'Drinks', 'tea blacktea coffee latte juice lemonwater cola water'],
+  ['snacks', 'Snacks', 'icecream vanillaicecream strawberryicecream vanillashake brownie poundcake chocolatecake cheesecake muffin wafer chocolate cookies oreo biscuits croissant donut waffle pancakes basbousa kunafa baklava zalabya kahk omali ricepudding cremecaramel bakerolz puffs chips popcorn spread peanutbutter halawa jam honey'],
+  ['sauces', 'Oils & sauces', 'oil ghee ketchup mustard bbq mayo burgersauce toum tahini soysauce'],
+  ['drinks', 'Drinks', 'tea blacktea greentea icedtea karkade coffee espresso latte icedcoffee hotchocolate chocolatemilk sahlab juice mangojuice guavajuice strawberryjuice applejuice watermelonjuice avocadojuice sugarcane tamrhindi lemonwater lemonmint cola orangesoda soda energydrink water'],
 ].map(([id, name, pics]) => ({ id, name, pics: pics.split(' ') }))
 
 const GROUP_OF = new Map(GROUPS.flatMap((g) => g.pics.map((p, i) => [p, { id: g.id, order: i }] as const)))
