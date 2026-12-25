@@ -272,7 +272,7 @@ const RULES_SPOT = `
 - x and y: where the middle of the item is in the photo, in percent from the left and from the top (1 to 99).`
 
 /** The ready food pictures the app has: "key=Name, key=Name". Anything that doesn't look like that is dropped. */
-const picList = (v) => (typeof v === 'string' ? v.slice(0, 4_000).split(',').map((p) => p.trim()).filter((p) => /^[a-z0-9-]{2,20}=[A-Za-z ,&'()-]{2,40}$/.test(p)).slice(0, 150) : [])
+const picList = (v) => (typeof v === 'string' ? v.slice(0, 12_000).split(',').map((p) => p.trim()).filter((p) => /^[a-z0-9-]{2,20}=[A-Za-z ,&'()-]{2,40}$/.test(p)).slice(0, 500) : [])
 const rulesPics = (pics) => (pics.length ? `
 - pic: the key of the ready picture that shows this food, or one that looks almost the same. "" when none would look right on a plate next to it. Pictures: ${pics.join(', ')}` : '')
 

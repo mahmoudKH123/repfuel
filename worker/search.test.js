@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from './index.js'
+import { PICS } from '../src/logic/foodArt'
 
 // Claude and the web search are faked: these tests check what is sent to them and what the app gets back.
 const env = { ALLOWED_ORIGINS: 'https://mahmoudkh123.github.io', PASSCODE: 'pass', PROVIDER: 'claude', ANTHROPIC_API_KEY: 'k', TAVILY_API_KEY: 't' }
@@ -138,6 +139,17 @@ describe('the app version before (no v)', () => {
     const { done } = await ask({ mode: 'photo', image: 'AAAA', foods })
     expect(fields(to('answer').at(-1))).not.toContain('x')
     expect(done.meal.items[0]).toEqual(item)
+  })
+})
+
+describe('ready pictures', () => {
+  it('offers every picture the app has, and takes the last one as an answer', async () => {
+    const all = Object.entries(PICS).map(([key, p]) => `${key}=${p.name}`)
+    const last = Object.keys(PICS).at(-1)
+    answer.items = [{ ...item, pic: last }]
+    const { done } = await ask({ mode: 'search', stream: true, v: 2, text: 'mustard', foods: '', pics: all.join(', ') })
+    expect(words(to('answer')[0])).toContain(`Pictures: ${all.join(', ')}`)
+    expect(done.meal.items[0].pic).toBe(last)
   })
 })
 
