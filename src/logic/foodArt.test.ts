@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GROUPS, PICS, fuzzyHas, groupOf, mentions, picFor, scanFoods } from './foodArt'
+import { FLAT, GROUPS, PICS, fuzzyHas, groupOf, mentions, picFor, scanFoods } from './foodArt'
 import { SEED_FOODS } from '../db/seedFoods'
 
 /** Name -> picture. null = we are not sure, so no picture (never a wrong one). Lists written by hand, four rounds. */
@@ -564,8 +564,9 @@ describe('food pictures', () => {
     expect(new Set(grouped).size).toBe(grouped.length)
     expect([...grouped].sort()).toEqual(Object.keys(PICS).sort())
     // Every one has its file, and nothing is shipped that nothing uses.
-    const extra = ['dome', 'tub', 'pouch', 'carton']
+    const extra = ['dome', 'scale', 'jug', 'tub', 'pouch', 'carton']
     expect([...FILES].sort()).toEqual([...grouped, ...extra].sort())
+    expect([...FLAT].filter((p) => !PICS[p])).toEqual([])
   })
 
   it('every built-in food has a picture and a group', () => {
