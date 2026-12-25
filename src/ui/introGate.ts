@@ -1,16 +1,21 @@
-import { createElement } from 'react'
-import { createRoot } from 'react-dom/client'
-import { Intro } from './Intro'
-import { plateWorks } from './plateGL'
+import { LAND } from './introFilm'
+import { cutFilm, plateReady, playFilm, settlePlate, threadFilm } from './plateEngine'
+import { drawn, filmOver, filmSoon, plateWorks } from './plateGL'
+
+/* The launch film on the page. What it looks like is ui/introFilm.ts; Home's plate engine plays it on Home's own canvas,
+   over Home's own light, which a black sheet (.intro) keeps dark. The rest of the page waits, already drawn (index.css),
+   and comes in as the plate lands. */
 
 // Hold the page's counters, word and water until the plate has landed on Today.
 let queue: (() => void)[] | null = null
 
-/** Runs `f` now, or when the intro releases the page. Returns a cancel function. */
-export function afterIntro(f: () => void): () => void {
+/** Runs `f` now, or when the intro releases the page (`later` ms after that). Returns a cancel function. */
+export function afterIntro(f: () => void, later = 0): () => void {
   if (!queue) { f(); return () => {} }
-  queue.push(f)
-  return () => { if (queue) queue = queue.filter((x) => x !== f) }
+  let timer = 0
+  const run = later ? () => { timer = window.setTimeout(f, later) } : f
+  queue.push(run)
+  return () => { window.clearTimeout(timer); if (queue) queue = queue.filter((x) => x !== run) }
 }
 
 /** True while the launch intro is still holding the page. */
@@ -24,27 +29,97 @@ function flush() {
   q.forEach((f) => f())
 }
 
+const layer = (name: string) => {
+  const el = document.createElement('div')
+  el.className = name
+  el.setAttribute('aria-hidden', 'true')
+  return document.body.appendChild(el)
+}
+
 /** Cold start only: main.tsx runs once per launch, so this plays after the app was fully closed,
  *  not when it comes back from the background. Off when the phone has Reduce Motion on, or can't draw the plate. */
 export function mountIntro() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !plateWorks()) return
+  const root = document.documentElement
+  filmSoon()
   queue = []
-  document.documentElement.dataset.intro = 'build'
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-  const root = createRoot(host)
-  let done = false
+  root.dataset.intro = 'film'
+  const veil = layer('intro'), skip = layer('intro-skip')
+  let frame = 0, over = false
+  /** Off the page. Before the plate has landed, that puts it straight in its place. */
   const finish = () => {
-    if (done) return
-    done = true
+    if (over) return
+    over = true
+    cancelAnimationFrame(frame)
+    settlePlate()
     if (queue) flush()
-    delete document.documentElement.dataset.intro
-    root.unmount()
-    host.remove()
+    filmOver()
+    veil.remove()
+    skip.remove()
+    delete root.dataset.intro
   }
   const land = () => {
-    document.documentElement.dataset.intro = 'reveal'
+    root.dataset.intro = 'reveal'
+    skip.remove()
+    veil.style.opacity = '0'
     flush()
+    arrive()
+    // The page goes back to normal once nothing moves any more.
+    window.setTimeout(finish, 1500)
   }
-  root.render(createElement(Intro, { onLand: land, onDone: finish }))
+
+  // The name's picture; without it there is no film.
+  const name = new Image()
+  let ready = false
+  name.src = `${import.meta.env.BASE_URL}name.webp`
+  name.decode().then(() => { ready = true }, finish)
+
+  // It starts when Today is on the page, the graphics card has drawn everything once and the phone is calm (three frames
+  // in a row on time), so nothing gets in its way. Until then the screen is black, which is also how the film begins.
+  let done: (() => boolean) | null = null, waited = 0, calm = 0, last = 0
+  const start = (time: number) => {
+    frame = requestAnimationFrame(start)
+    calm = time - last < 25 ? calm + 1 : 0
+    last = time
+    if (!done) {
+      if (!ready || !plateReady()) return
+      if (!threadFilm(name)) { finish(); return }
+      done = drawn()
+      waited = time
+    } else if ((done() && calm > 2) || time - waited > 600) {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timeout)
+      window.setTimeout(() => { if (root.dataset.intro !== 'reveal') finish() }, LAND * 2)
+      let lit = false
+      // Opened from the Home Screen, iOS takes its own launch screen away during the first half second and stalls once as it
+      // goes: the film stays in the black until then.
+      playFilm('standalone' in root.dataset ? 460 : 0, (dark) => {
+        veil.style.opacity = Math.min(0.99, dark).toFixed(3)
+        // The strip under the clock comes up with the room (today.css).
+        if (!lit && dark < 0.279) { lit = true; root.dataset.intro = 'light' }
+      }, land)
+    }
+  }
+  frame = requestAnimationFrame(start)
+  const timeout = window.setTimeout(finish, 5200)
+  skip.addEventListener('pointerdown', cutFilm)
+}
+
+/** The page comes in around the plate, pushed outwards as it lands; the big word drops in by itself (ui/DayWord.tsx).
+ *  Individual translate leaves the tab bar's centring transform intact. */
+function arrive() {
+  // The page is on screen from here on, so its own fade-in (.screen, index.css) must not play again when the intro ends.
+  const page = document.querySelector<HTMLElement>('.screen')
+  if (page) page.style.animationDuration = '0s'
+  const enter = (selector: string, from: number, delay: number) => {
+    document.querySelectorAll(selector).forEach((el) => el.animate([
+      { opacity: 0, translate: `0 ${from}px` }, { opacity: 1, translate: '0 0' },
+    ], { duration: 540, delay, easing: 'cubic-bezier(0.22, 1.25, 0.36, 1)', fill: 'backwards' }))
+  }
+  enter('.hm-kick, .hm-day, .hm-word svg', 16, 0)
+  enter('.hm .td-report', 16, 50)
+  enter('.hm-water', -18, 0)
+  enter('.hm .dayview', -18, 50)
+  enter('.hm .hm-week', -18, 100)
+  enter('.app > .tabs', 26, 90)
 }

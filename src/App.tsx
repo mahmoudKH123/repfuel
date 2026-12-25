@@ -83,12 +83,13 @@ export default function App() {
     return () => { cancel(); window.clearTimeout(timer) }
   }, [first])
 
-  // The numbers on Home have counted up by then, and nothing moves.
+  // The numbers on Home have counted up by then, the water is still, and nothing moves. The first questions need it sooner.
+  const [soon] = useState(first)
   useEffect(() => {
     let timer = 0
-    const cancel = afterIntro(() => { timer = window.setTimeout(dialReady, 1100) })
+    const cancel = afterIntro(() => { timer = window.setTimeout(dialReady, soon ? 1100 : 2800) })
     return () => { cancel(); window.clearTimeout(timer) }
-  }, [])
+  }, [soon])
 
   // Like an iOS tab bar: a new screen opens at its top, not where the last one was scrolled to.
   useEffect(() => { scrollToTop() }, [tab, adding, report])

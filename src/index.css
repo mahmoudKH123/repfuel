@@ -613,68 +613,17 @@ body:has(.lf-dock) .tr-toast { bottom: calc(env(safe-area-inset-bottom) + 172px 
 /* Tiles */
 @keyframes fadeOut { to { opacity: 0; } }
 @keyframes pulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--kcal) 0%, transparent); } }
-/* One Rep. The tile sits above Today's own background (layer 0), behind its scroller (layer 1). Of the page only the
-   plate's canvas is visible until the reveal: at the top of the press it takes over the logo's dumbbell. */
+/* One Rep, the launch film (ui/introGate.ts). It plays on the plate's canvas in the page's scroller (layer 1), over Today's
+   own light (layer 0), which the black sheet keeps dark. The rest of the page is there all along on layers of its own,
+   already drawn but see-through, so nothing has to be made ready at the moment the plate lands. For the same reason the
+   sheet is never quite solid: the light behind it is drawn from the start. */
 :root[data-intro] .screen { animation: none; }
-:root[data-intro]:not([data-intro='reveal']) :is(.scroller, .app > .tabs) { visibility: hidden; }
-:root[data-intro='turn'] .pl-canvas { visibility: visible; }
-.intro {
-  --tile: clamp(166px, 55vmin, 292px);
-  position: fixed; inset: 0; z-index: 0; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: calc(var(--tile) * 0.12); pointer-events: none; overflow: hidden;
-}
+/* No fade-in of its own in the dark: when it ended, the phone drew the light again in the middle of the film. */
+:root[data-intro] :is(.stage, .stage i) { transition: none; }
+.intro { position: fixed; inset: 0; z-index: 0; background: #000; opacity: 0.99; will-change: opacity; pointer-events: none; }
 .intro-skip { position: fixed; inset: 0; z-index: 1000; touch-action: none; }
-.intro-slot { position: relative; width: var(--tile); height: var(--tile); }
-.intro-bar { position: absolute; left: 18.75%; top: 65.43%; width: 62.5%; height: 19.53%; }
-.intro-bar svg { display: block; overflow: visible; }
-.intro-bar * { transform-box: fill-box; transform-origin: center; }
-.intro-tile { width: var(--tile); height: var(--tile); }
-.intro-tile {
-  width: 100%; height: 100%;
-  transform-origin: 50% 75.1953125%; /* 770 / 1024 */
-}
-.intro::before {
-  content: ''; position: absolute; inset: 0;
-  /* The app icon's green room with the lights low; they come up when the dumbbell turns. */
-  background: radial-gradient(ellipse 95% 62% at 50% 50%, #1f4d37, #12301f 46%, #0a1c12 100%);
-}
-.intro-tile svg { overflow: visible; display: block; }
-.intro-camera { transform-origin: 50% 75.1953125%; }
-.intro-disc { transform-box: view-box; transform-origin: 50% 75.1953125%; }
-.intro-word {
-  position: relative; opacity: 0; color: #f3f1e8;
-  font: 900 calc(var(--tile) * 0.27)/1.15 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; letter-spacing: -0.035em;
-}
-:root[data-intro='build'] .intro-camera { opacity: 0; }
-:root[data-intro]:not([data-intro='build']) .intro {
-  &::before { animation: introExit 0.54s ease 2.02s both; }
-  /* The plate turns edge-on where the dumbbell comes together. */
-  .intro-disc { animation: introEdge 0.3s cubic-bezier(0.5, 0, 0.8, 0.4) 0.56s both; }
-}
-@keyframes introExit { to { opacity: 0; } }
-@keyframes introEdge {
-  88% { opacity: 1; }
-  100% { transform: scaleX(0.09); opacity: 0; }
-}
-/* Seat the hardware in mirrored pairs. */
-:root[data-intro='build'] .intro-bar { opacity: 0; }
-:root[data-intro]:not([data-intro='build']) .intro-bar {
-  .intro-core { animation: introGrip 0.38s var(--ease) 0.73s backwards; }
-  .intro-collar { animation: introGrip 0.27s var(--ease) 0.88s backwards; }
-  .intro-plate { animation: introLock 0.42s 0.84s backwards; }
-  .intro-plate.small { animation-delay: 0.99s; }
-}
-@keyframes introGrip {
-  from { opacity: 0; scale: 0.06 0.7; }
-  to { opacity: 1; scale: 1; }
-}
-@keyframes introLock {
-  0% { translate: calc(var(--side) * 470px) 0; opacity: 0; animation-timing-function: ease-in; }
-  26% { opacity: 1; }
-  67% { translate: 0 0; scale: 1; animation-timing-function: ease-out; }
-  76% { translate: calc(var(--side) * 10px) 0; scale: 0.94 1.035; animation-timing-function: ease-in; }
-  100% { translate: 0 0; scale: 1; }
-}
+:root[data-intro] :is(.hm-kick, .hm-day, .hm-word svg, .hm .td-report, .hm-water, .hm .dayview, .hm .hm-week, .app > .tabs) { will-change: opacity, translate; }
+:root[data-intro]:not([data-intro='reveal']) :is(.hm-kick, .hm-day, .hm-word svg, .hm .td-report, .hm-water, .hm .dayview, .hm .hm-week, .app > .tabs) { opacity: 0; }
 
 /* Rows only light up on a real press: the highlight waits a moment, and is dropped as soon as the finger starts to scroll
    (main.tsx sets .scrolling), so a scroll that starts on a row or button doesn't flash it (like iOS). */

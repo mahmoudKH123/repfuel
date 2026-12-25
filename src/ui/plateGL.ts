@@ -1,4 +1,5 @@
 import { DIAL } from './dialShader'
+import { FILM } from './filmShader'
 import { FOOD_PLATE } from './foodPlateShader'
 import { FRAGMENT, VERTEX } from './plateShader'
 
@@ -30,6 +31,8 @@ let main: WebGLProgram | null = null
 let dinner: { program: WebGLProgram; at: Spots } | null = null
 /** Settings' plate, made the same way. */
 let dial: { program: WebGLProgram; at: Spots } | null = null
+/** The launch film's; only there while it plays. */
+let film: { program: WebGLProgram; at: Spots } | null = null
 let noDial = false // this phone draws the other plates but not that one
 let dead = false // this phone can't draw it: Today shows the flat Fuel Bar and Train a flat plate instead
 let lost = false // iOS took the GPU away while the app was in the background
@@ -51,7 +54,8 @@ const redrawAll = () => painters.forEach((p) => p.redraw())
 /** Draws whichever plate is on the page once more, as it stands. */
 export const renderAll = () => painters.forEach((p) => p.render())
 
-function compile(g: WebGL2RenderingContext, fragment: string): { program: WebGLProgram; at: Spots } | null {
+/** Gives the graphics card a shader to compile, without waiting for it. */
+function begin(g: WebGL2RenderingContext, fragment: string): WebGLProgram | null {
   const program = g.createProgram()
   for (const [type, source] of [[g.VERTEX_SHADER, VERTEX], [g.FRAGMENT_SHADER, fragment]] as const) {
     const s = g.createShader(type)
@@ -61,7 +65,10 @@ function compile(g: WebGL2RenderingContext, fragment: string): { program: WebGLP
     g.attachShader(program, s)
   }
   g.linkProgram(program)
-  if (!g.getProgramParameter(program, g.LINK_STATUS)) return null
+  return program
+}
+function compile(g: WebGL2RenderingContext, fragment: string, program = begin(g, fragment)): { program: WebGLProgram; at: Spots } | null {
+  if (!program || !g.getProgramParameter(program, g.LINK_STATUS)) return null
   const spots: Spots = {}
   for (let i = 0; i < g.getProgramParameter(program, g.ACTIVE_UNIFORMS); i++) {
     const { name } = g.getActiveUniform(program, i)!
@@ -73,7 +80,7 @@ function compile(g: WebGL2RenderingContext, fragment: string): { program: WebGLP
 /** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
 function build(g: WebGL2RenderingContext): boolean {
   const made = compile(g, FRAGMENT)
-  dinner = dial = null
+  dinner = dial = film = null
   if (!made) return false
   main = made.program
   at = made.at
@@ -182,48 +189,121 @@ export interface Disc {
   core?: RGB
   sheen: number
   text: number
-  /** The launch intro only: the logo's dumbbell. */
-  thick?: number
-  dumbbell?: number
-  sleeve?: number
-  alloy?: number
-  camera?: number
-  shade?: number
-  /** Draw on the whole canvas, not just the square round the plate. */
-  whole?: boolean
 }
 export function disc(o: Disc) {
   if (!gl) return
-  const d = canvas.width / W, rubber = RUBBER
-  const px = o.x * d, py = o.y * d
-  if (o.whole) gl.disable(gl.SCISSOR_TEST)
-  else {
-    // Only the square the plate and its shadow are in, not the whole canvas.
-    const q = o.R * 1.6 * d
-    gl.enable(gl.SCISSOR_TEST)
-    gl.scissor(Math.floor(px - q), Math.floor(canvas.height - py - q), Math.ceil(q * 2), Math.ceil(q * 2))
-  }
+  const d = canvas.width / W, px = o.x * d, py = o.y * d, q = o.R * 1.6 * d
+  // Only the square the plate and its shadow are in, not the whole canvas.
+  gl.enable(gl.SCISSOR_TEST)
+  gl.scissor(Math.floor(px - q), Math.floor(canvas.height - py - q), Math.ceil(q * 2), Math.ceil(q * 2))
+  describe(at, o)
+  gl.uniform1f(at.uCam, 7)
+  gl.uniform1f(at.uShade, 1)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+}
+/** What Home's plate and the film's are told alike. */
+function describe(at: Spots, o: Disc) {
+  if (!gl) return
+  const d = canvas.width / W, px = o.x * d, py = o.y * d
   gl.uniform1i(at.uA, o.faces[0].unit)
   gl.uniform1i(at.uB, o.faces[1].unit)
   gl.uniform2f(at.uRes, canvas.width, canvas.height)
   gl.uniform2f(at.uP, px, py)
   gl.uniform1f(at.uR, o.R * d)
-  gl.uniform1f(at.uT, o.thick ?? 0.1)
+  gl.uniform1f(at.uT, 0.1)
   gl.uniform1f(at.uTx, o.text)
-  gl.uniform1f(at.uD, o.dumbbell ?? 0)
-  gl.uniform1f(at.uS, o.sleeve ?? 0)
-  gl.uniform1f(at.uAl, o.alloy ?? 0)
   gl.uniform1f(at.uSh, o.sheen)
-  gl.uniform1f(at.uCam, o.camera ?? 7)
-  gl.uniform1f(at.uShade, o.shade ?? 1)
   gl.uniform1fv(at.uF, o.reach)
   gl.uniform1fv(at.uN, o.pieces ?? [0, 0])
   gl.uniform1fv(at.uG, o.green ?? [0, 0])
   gl.uniform3fv(at.uCore, [...(o.core ?? CORE), ...CORE])
-  gl.uniform3fv(at.uBody, rubber.body)
-  gl.uniform3fv(at.uDish, rubber.dish)
+  gl.uniform3fv(at.uBody, RUBBER.body)
+  gl.uniform3fv(at.uDish, RUBBER.dish)
   gl.uniformMatrix3fv(at.uM, false, o.turn)
+}
+
+/* ---------- the launch film ---------- */
+
+type Vec = [number, number, number]
+/** A moment of the film (ui/introFilm.ts): Home's plate, and the dumbbell it is the end of. Left out = as on Home. */
+export interface FilmDisc extends Disc {
+  /** The dumbbell; without it there is only the plate. */
+  bar?: {
+    /** From the middle of the picture to the plate that faces you, in plate radii. */
+    at: Vec
+    /** How far the black, green and outer plates are pulled apart. */
+    gaps: Vec
+    /** From the dumbbell's middle to its end plates. */
+    half: number
+    /** Level (-1 to 1) and tilt. */
+    fuel: [number, number]
+  }
+  /** The plate says the app's name instead of its lettering. */
+  name?: boolean
+  /** How dark the hole is; 0 = you see the page through it. */
+  bore?: number
+  /** How high it is above the page (0 to 1): its shadow spreads. */
+  lift?: number
+  shade?: number
+  /** Where the light comes from. */
+  key?: Vec
+  /** How far away it is seen from, in plate radii. */
+  camera?: number
+}
+const KEY: Vec = [-0.46, 0.62, 0.64] // as in ui/plateShader.ts
+const NAME = 15 // the name's texture unit: every phone with WebGL 2 has 16
+let named: WebGLTexture | null = null
+let filming: WebGLProgram | null = null
+
+/** The film is coming: its shader compiles while the app's data loads. */
+export function filmSoon() { if (gl && !lost) filming = begin(gl, FILM) }
+/** Gets the film ready: its shader, and the picture of the name (public/name.webp). False when this phone can't. */
+export function filmReady(name: TexImageSource): boolean {
+  if (!plateWorks() || !gl || lost) return false
+  film ??= compile(gl, FILM, filming && gl.isProgram(filming) ? filming : undefined)
+  filming = null
+  gl.useProgram(main)
+  if (!film) return false
+  named ??= gl.createTexture()
+  gl.activeTexture(gl.TEXTURE0 + NAME)
+  gl.bindTexture(gl.TEXTURE_2D, named)
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, name)
+  return true
+}
+/** It has been shown: its shader and picture leave the graphics card. */
+export function filmOver() {
+  gl?.deleteTexture(named)
+  if (film) gl?.deleteProgram(film.program)
+  named = film = null
+}
+/** One moment of it, on the whole canvas. False when it can't be drawn. */
+export function filmPlate(o: FilmDisc): boolean {
+  if (!gl || !film) return false
+  const u = film.at, bar = o.bar
+  gl.disable(gl.SCISSOR_TEST)
+  gl.useProgram(film.program)
+  describe(u, o)
+  gl.uniform1f(u.uCam, o.camera ?? 7)
+  gl.uniform1f(u.uShade, o.shade ?? 1)
+  gl.uniform3fv(u.uKey, o.key ?? KEY)
+  gl.uniform1f(u.uLift, o.lift ?? 0)
+  gl.uniform1f(u.uBore, o.bore ?? 0)
+  gl.uniform1f(u.uNm, o.name ? 1 : 0)
+  gl.uniform1i(u.uW, NAME)
+  gl.uniform1f(u.uDb, bar ? 1 : 0)
+  gl.uniform3fv(u.uO, bar?.at ?? [0, 0, 0])
+  gl.uniform4fv(u.uX, bar ? [...bar.gaps, bar.half] : [0, 0, 0, 0])
+  gl.uniform2fv(u.uFuel, bar?.fuel ?? [0, 0])
   gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.useProgram(main)
+  return true
+}
+/** Says when the graphics card has finished everything it has been given so far. */
+export function drawn(): () => boolean {
+  const g = gl, mark = g?.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  g?.flush()
+  return () => !g || !mark || g.isContextLost() || g.clientWaitSync(mark, 0, 0) !== g.TIMEOUT_EXPIRED
 }
 
 /** Gets Add food's plate ready before it is first shown, so it doesn't stutter then. */

@@ -1,8 +1,9 @@
 import type { Macros } from '../db/types'
+import { DROP, LAND, SLAM, film, type Shot } from './introFilm'
 import { introRunning } from './introGate'
 import {
-  BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, font, gl, inOut, lay, lengthOf, letters, motion, mul, out, pageWidth, paints, reach, rgb, rimText,
-  sheet, turnX, turnY, turnZ, wipe, type Part, type RGB, type Rim, type Sheet, type Spring,
+  BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, filmReady, font, gl, inOut, lay, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
+  rimText, sheet, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Rim, type Sheet, type Spring,
 } from './plateGL'
 import { slosh } from './waterChannel'
 
@@ -10,7 +11,7 @@ import { slosh } from './waterChannel'
    food (calories left bent over the steel hub, the macros round the rim, the green growing with what you've eaten), the
    back is the workout. It is one object for the whole app: the canvas, its shader and the last numbers shown are kept
    while other tabs are open, so coming back is instant and the numbers carry on from where they were.
-   The launch intro (ui/Intro.tsx) hands it the logo's dumbbell, which turns end-on and becomes the plate. */
+   The launch film (ui/introFilm.ts) is played here too: it ends with this plate landing in its place. */
 
 export interface PlateData {
   rest: boolean
@@ -85,8 +86,9 @@ function drawBack() {
 
 /** Everything the shader needs, in plate radii and radians. `slide` is how far it has rolled sideways. */
 const S = {
-  slide: 0, flip: 0, tiltX: 0, tiltY: 0, R: 0, x: 0, y: 0,
-  thick: 0.1, dumbbell: 0, sleeve: 0, alloy: 0, text: 1, camera: 7, shade: 1, sheen: -3, reach: null as number | null, lit: 1,
+  slide: 0, flip: 0, tiltX: 0, tiltY: 0, R: 0, x: 0, y: 0, sheen: -3,
+  // Just landed from the launch film: how high it still hops, and how dark the hole still is.
+  hop: 0, bore: 0,
 }
 const spring: Record<'tiltX' | 'tiltY' | 'flip', Spring> = {
   tiltX: [0, 0, 190, 17], tiltY: [0, 0, 190, 17], flip: [0, 0, 62, 11.5],
@@ -95,8 +97,8 @@ interface Shown { date: string; data: PlateData }
 let cur: Shown | null = null
 /** What the plate shows right now; counts towards the day's numbers. */
 let now = zero(), goal = zero()
-/** hold: the intro has the screen. turn: its dumbbell is becoming the plate. */
-let mode: 'live' | 'hold' | 'turn' = 'live'
+/** hold: waiting, unseen, for the launch film. film: it plays. */
+let mode: 'live' | 'hold' | 'film' = 'live'
 let fresh = false
 let host: HTMLElement | null = null
 let pool: HTMLElement | null = null
@@ -106,23 +108,30 @@ const watch = new ResizeObserver(() => place())
 
 /** The plate at rest in its own space on the page. */
 function place() {
-  const spot = lay(host, Math.max(640, innerHeight * 0.7), mode === 'hold' ? 0 : 1)
+  // As tall as the screen, so the launch film has all of it and the canvas never changes size when it ends.
+  const h = host?.closest('.scroller')?.clientHeight ?? 0
+  const spot = lay(host, Math.max(640, h), mode === 'hold' ? 0 : 1)
   if (!spot) return
   home = spot
-  if (mode === 'live') { S.R = home.R; S.x = home.x; S.y = home.y }
+  if (mode === 'live') { S.R = home.R; S.x = home.x; S.y = home.y } else shot = film(pageWidth(), h, home)
   render()
 }
 
 function render() {
   if (!host || !cur || mode === 'hold' || !wipe()) return
-  const over = goal.kcal ? now.kcal / goal.kcal - 1 : 0
-  disc({
-    x: S.x + S.slide * S.R, y: S.y, R: S.R, turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)),
-    faces: sides, reach: [S.reach ?? reach(goal.kcal ? now.kcal / goal.kcal : 0), reach(cur.data.back.done)], core: over > 0 ? heat(over) : CORE,
-    thick: S.thick, text: S.text, dumbbell: S.dumbbell, sleeve: S.sleeve, alloy: S.alloy, sheen: S.sheen, camera: S.camera, shade: S.shade, whole: mode !== 'live',
-  })
+  const share = goal.kcal ? now.kcal / goal.kcal : 0
+  const side: Pick<Disc, 'faces' | 'reach' | 'core' | 'text'> = { faces: sides, reach: [reach(share), reach(cur.data.back.done)], core: share > 1 ? heat(share - 1) : CORE, text: 1 }
+  if (mode === 'film') {
+    const s = shot(reel.t)
+    // The name stands on a full green core.
+    filmPlate(s.name ? { ...s, ...side, reach: [reach(1), side.reach[1]], core: CORE } : { ...s, ...side })
+    reel.room?.(s.dark)
+    return
+  }
+  const plate: Disc = { x: S.x + S.slide * S.R, y: S.y, R: S.R * (1 + 0.035 * S.hop), turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), sheen: S.sheen, ...side }
+  if (!S.bore || !filmPlate({ ...plate, bore: S.bore, lift: 0.3 * S.hop })) disc(plate)
   // The light on the page follows the plate: it dims as it rolls away.
-  if (pool) pool.style.opacity = (S.lit * (1 - 0.55 * Math.min(1, Math.abs(S.slide) / 1.6))).toFixed(3)
+  if (pool) pool.style.opacity = (1 - 0.55 * Math.min(1, Math.abs(S.slide) / 1.6)).toFixed(3)
 }
 paints({ render, redraw: () => { drawFront(); drawBack(); render() } })
 
@@ -190,9 +199,10 @@ export function showPlate(date: string, data: PlateData) {
     if (!cur) goal = pick(data.target)
     cur = { date, data }
     fresh = false
-    if (mode !== 'live') { now = zero(); goal = pick(data.target); warmUp(); return }
+    if (mode !== 'live') { now = zero(); goal = pick(data.target) }
     drawBack()
     drawFront()
+    if (mode !== 'live') return
     if (grew) land()
     count()
     return
@@ -212,7 +222,8 @@ export function showPlate(date: string, data: PlateData) {
   const was = cur.data
   cur = { date, data }
   drawBack()
-  if (mode !== 'live') return // the intro counts up to the newest numbers when it lands
+  if (mode === 'hold') { goal = pick(data.target); drawFront() }
+  if (mode !== 'live') return // it counts up to the newest numbers when it lands
   if (same(was.eaten, data.eaten) && same(was.target, data.target)) { render(); return }
   if (data.eaten.kcal > was.eaten.kcal) land()
   else if (was.target.kcal !== data.target.kcal) { spring.tiltY[1] = -2.2; slosh(1.4) } // training / rest switched
@@ -275,7 +286,7 @@ export function attachPlate(el: HTMLElement, day: (dir: 1 | -1) => void) {
   fresh = true
   mode = introRunning() ? 'hold' : 'live'
   pool = document.querySelector<HTMLElement>('.stage-pool')
-  if (pool) pool.style.opacity = mode === 'hold' ? '0' : '1'
+  if (pool) pool.style.opacity = '1'
   el.prepend(canvas)
   watch.observe(el.closest('.td') ?? el)
   place()
@@ -283,80 +294,79 @@ export function attachPlate(el: HTMLElement, day: (dir: 1 | -1) => void) {
 export function detachPlate() {
   watch.disconnect()
   window.clearTimeout(waiting)
+  cancelAnimationFrame(reel.raf)
   clear()
   next = roll = null
   rest()
   canvas?.remove()
   host = pool = onDay = null
 }
-/** Everything as it stands on the page: facing front, in its own space, fully lit. */
+/** Everything as it stands on the page: facing front, in its own space. */
 function rest() {
-  Object.assign(S, { slide: 0, tiltX: 0, tiltY: 0, R: home.R, x: home.x, y: home.y, thick: 0.1, dumbbell: 0, sleeve: 0, alloy: 0, text: 1, camera: 7, shade: 1, sheen: -3, reach: null, lit: 1 })
+  Object.assign(S, { slide: 0, tiltX: 0, tiltY: 0, R: home.R, x: home.x, y: home.y, sheen: -3, hop: 0, bore: 0 })
   for (const k of ['tiltX', 'tiltY'] as const) spring[k][0] = spring[k][1] = 0
   flat()
 }
 
-/* ---------- the launch intro (ui/Intro.tsx) ---------- */
+/* ---------- the launch film (ui/introFilm.ts, started by ui/introGate.ts) ---------- */
 
-/** Draws one tiny frame with everything on while the screen is still dark, so the phone compiles the shader now and not
- *  in the middle of the turn. */
-function warmUp() {
-  mode = 'turn'
-  Object.assign(S, { R: 1, x: 0, y: 0, dumbbell: 1, sleeve: 1, alloy: 1 })
-  drawBack()
-  drawFront()
-  render()
-  mode = 'hold'
-}
-/** Today is on the page and the plate is drawn and waiting. */
+let shot: (t: number) => Shot
+/** Where it is (ms), and who to tell how dark the room is and that the plate has landed. */
+const reel: { t: number; last: number; raf: number; room?: (dark: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0 }
+
+/** Today is on the page and its plate waits for the film. */
 export const plateReady = (): boolean => mode === 'hold' && !!host && !!cur && home.R > 0
 
-/** The logo's dumbbell, at (`cx`, `cy`) on screen with `unit` px per logo unit, turns end-on, grows and settles as the
- *  day's plate; then the numbers count up. Starts on the exact frame the drawn dumbbell leaves. */
-export function turnToPlate(cx: number, cy: number, unit: number) {
-  if (mode !== 'hold') return
-  mode = 'turn'
-  const box = canvas.getBoundingClientRect()
-  canvas.style.opacity = '1'
-  const r0 = 100 * unit, x0 = cx - box.left, y0 = cy - box.top
-  const aside = (568 - 320) * unit // the big right-hand plate's distance from the bar's middle
-  play('turn', 880, (x) => {
-    const turn = inOut(clamp(x / 0.74)), grow = inOut(clamp((x - 0.06) / 0.94))
-    S.R = r0 * (home.R / r0) ** grow
-    S.flip = spring.flip[0] = (PI / 2) * (1 - turn)
-    S.x = x0 + (home.x - x0) * grow + aside * (1 - grow) * (1 - turn * 0.6)
-    S.y = y0 + (home.y - y0) * grow
-    S.dumbbell = x < 1 ? 1 : 0
-    S.thick = 0.28 - 0.18 * clamp((x - 0.3) / 0.7)
-    S.sleeve = 1 - inOut(clamp((x - 0.5) / 0.5))
-    S.alloy = 1 - clamp((x - 0.18) / 0.42)
-    S.camera = 7 + 33 * (1 - grow) ** 3
-    S.text = 0
-    S.shade = clamp((x - 0.55) / 0.45)
-    S.lit = grow
-    S.reach = 0.66
-  }, (x) => x, () => {
-    rest()
-    mode = 'live'
-    if (!cur) return
-    now = zero()
-    goal = pick(cur.data.target)
-    S.text = 0
-    S.reach = 0.66
-    play('settle', 1050, (e) => {
-      S.text = clamp(e / 0.5)
-      S.reach = cur && cur.data.target.kcal ? 0.66 + (reach(cur.data.eaten.kcal / cur.data.target.kcal) - 0.66) * e : 0.66
-    }, out, () => { S.reach = null; S.text = 1 })
-    count(1050)
-    spring.tiltX[1] = -1.6
-    sweep(1150)
-  })
+/** Draws the plate as it will lie on the page and then a few of the film's moments, the first one last, all unseen: the
+ *  graphics card has met everything before it counts. `name` is the picture of the app's name. False when this phone
+ *  can't play it. */
+export function threadFilm(name: TexImageSource): boolean {
+  if (!plateReady() || !filmReady(name)) return false
+  mode = 'live'
+  rest()
+  render()
+  mode = 'film'
+  const from = reel.t // a tap may already have cut it
+  for (const t of [DROP, SLAM, 300, 0]) { reel.t = t; render() }
+  reel.t = from
+  return true
 }
-/** The intro was skipped or cut short: the plate is simply there. */
+/** Plays it, after `lead` ms more of its first, black frame. */
+export function playFilm(lead: number, room: (dark: number) => void, land: () => void) {
+  Object.assign(reel, { t: Math.max(reel.t, -lead), last: 0, room, land })
+  canvas.style.opacity = '1'
+  const step = (time: number) => {
+    // A late frame slows it for a moment; it never jumps ahead.
+    if (reel.last) reel.t += Math.min(34, time - reel.last)
+    reel.last = time
+    if (reel.t >= LAND) { touchDown(); return }
+    render()
+    reel.raf = requestAnimationFrame(step)
+  }
+  reel.raf = requestAnimationFrame(step)
+}
+/** A tap: straight to the end, where the plate drops. */
+export function cutFilm() { reel.t = Math.max(reel.t, DROP) }
+
+/** The plate hits the page: a hop, a rock, and the numbers run to today's. */
+function touchDown() {
+  mode = 'live'
+  rest()
+  S.bore = 1
+  play('hop', 230, (e) => { S.hop = Math.sin(PI * e) }, (x) => x)
+  play('bore', 320, (e) => { S.bore = 1 - e }, inOut)
+  spring.tiltX[1] = -2.6
+  render()
+  reel.land?.()
+  slosh(2.4)
+  count(1050)
+  sweep(1150)
+}
+/** The film can't be played, or not to its end: the plate is simply there. */
 export function settlePlate() {
   if (mode === 'live' || !gl) return
+  cancelAnimationFrame(reel.raf)
   mode = 'live'
-  stop('turn')
   rest()
   place()
   drawBack()
