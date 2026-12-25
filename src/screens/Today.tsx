@@ -51,12 +51,14 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
   const now = useNow()
   const name = settings.name || 'Mahmoud'
   const week = useWeek(date, today)
-  const loaded = useLiveQuery(() => db.entries.where('date').equals(date).sortBy('createdAt'), [date])
-  const entries = loaded ?? []
   // Each food shows its own picture: the saved food's (your photo, or the one you picked), otherwise from its name.
-  const foodIds = [...new Set(entries.flatMap((e) => (e.foodId ? [e.foodId] : [])))]
-  const foods = useLiveQuery(async () => new Map((await db.foods.bulkGet(foodIds)).flatMap((f) => (f ? [[f.id!, f] as const] : []))), [foodIds.join()])
-  useSeen(date, loaded)
+  const loaded = useLiveQuery(async () => {
+    const entries = await db.entries.where('date').equals(date).sortBy('createdAt')
+    const saved = await db.foods.bulkGet([...new Set(entries.flatMap((e) => (e.foodId ? [e.foodId] : [])))])
+    return { entries, foods: new Map(saved.flatMap((f) => (f ? [[f.id!, f] as const] : []))) }
+  }, [date])
+  const entries = loaded?.entries ?? []
+  useSeen(date, loaded?.entries)
   const water = useLiveQuery(() => db.water.get(date), [date])
   const latestKg = useLiveQuery(() => db.weights.orderBy('date').last(), [])?.kg
   // Report day (Thursday): a reminder on Today until the report is exported or the reminder is closed.
@@ -89,18 +91,21 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
 
   // The giant word: the workout planned (or done) on this day, or REST.
   const planWeek = weekOf(date)
-  const plan = useLiveQuery(() => db.weeks.get(planWeek), [planWeek])
-  const planDays = useLiveQuery(() => db.plan.toArray(), [])
-  const session = useLiveQuery(() => db.sessions.where('date').equals(date).first(), [date])
-  const exercises = useLiveQuery(() => db.exercises.toArray(), [])
-  const following = useLiveQuery(() => db.weeks.get(addDays(planWeek, 7)), [planWeek])
+  const train = useLiveQuery(async () => {
+    const [plan, planDays, session, exercises, following] = await Promise.all([
+      db.weeks.get(planWeek), db.plan.toArray(), db.sessions.where('date').equals(date).first(), db.exercises.toArray(), db.weeks.get(addDays(planWeek, 7)),
+    ])
+    return { plan, planDays, session, exercises, following }
+  }, [date, planWeek])
 
   const day = week?.days.find((d) => d.date === date)
   const training = day?.type === 'training'
   const total = useCountUp(day?.eaten.kcal ?? 0, 850, 0, 'today-eaten')
   // The page's light follows the day: green for training, blue-grey for rest (today.css).
   useLayoutEffect(() => { if (day) document.documentElement.dataset.day = training ? 'training' : 'rest' }, [day, training])
-  if (!week || !day) return null
+  // The page comes up once, with everything on it: the plate's lettering is costly to paint twice.
+  if (!week || !day || !loaded || !train) return null
+  const { plan, planDays, session, exercises, following } = train
 
   const yesterday = addDays(date, -1)
   const copyYesterday = async () => {
@@ -215,7 +220,7 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
           <p>{k(total)} <small>kcal</small></p>
         </div>
         {entries.length > 0
-          ? <ul className="hm-list">{[...entries].reverse().map((e) => <EntryRow key={e.id} entry={e} food={foods && (e.foodId ? foods.get(e.foodId) ?? null : null)} onUsed={hideHint} onDelete={remove} />)}</ul>
+          ? <ul className="hm-list">{[...entries].reverse().map((e) => <EntryRow key={e.id} entry={e} food={e.foodId ? loaded.foods.get(e.foodId) ?? null : null} onUsed={hideHint} onDelete={remove} />)}</ul>
           : <p className="hm-none">Nothing yet. Tap + to add {date === today ? 'your first meal' : 'a meal'}.</p>}
         <button className="hm-copy" onClick={copyYesterday}>{entries.length ? 'Same as yesterday' : `Copy ${formatDay(yesterday, { weekday: 'long' })}`}</button>
         {showHint && entries.length > 0 && <p className="td-note">Tap a food to change it, swipe left to delete.</p>}

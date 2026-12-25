@@ -10,9 +10,10 @@ export function useSettings(): Settings {
   return useLiveQuery(() => db.settings.get('settings'), [])?.value ?? DEFAULT_SETTINGS
 }
 
-/** Live weekly summary for the Sat→Fri week containing `date`. Re-renders whenever data changes. */
+/** Live weekly summary for the Sat→Fri week containing `date`. Re-renders whenever data changes. Undefined until your own
+ *  targets are loaded too, so no page shows the starting ones for a blink. */
 export function useWeek(date: string, today: string): WeekSummary | undefined {
-  const settings = useSettings()
+  const settings = useLiveQuery(async () => (await db.settings.get('settings'))?.value ?? DEFAULT_SETTINGS, [])
   const days = weekDays(date)
   const data = useLiveQuery(async () => {
     const [entries, overrides] = await Promise.all([
@@ -21,7 +22,7 @@ export function useWeek(date: string, today: string): WeekSummary | undefined {
     ])
     return { entries, overrides }
   }, [days[0]])
-  return data ? summarizeWeek(date, data.entries, data.overrides, settings, today) : undefined
+  return data && settings ? summarizeWeek(date, data.entries, data.overrides, settings, today) : undefined
 }
 
 /** Re-reads the time every minute so the hello and its colour follow the time of day. */

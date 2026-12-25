@@ -83,7 +83,8 @@
 .fa-row output { flex: none; min-width: 20px; margin: 0 -7px; text-align: center; font: 700 18px/1 var(--round); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fa-row.on :is(output, .fa-round:not(.more)) { animation: faPop 0.3s var(--ease); }
 @keyframes faPop { from { opacity: 0; transform: translateX(12px); } }
-.fa-row.rise { animation: rise 0.5s var(--ease) both; animation-delay: calc(var(--i) * 28ms); }
+.fa-row.rise { animation: rise 0.5s var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }
+.fa-row.wait { opacity: 0; }
 
 .fa-group { scroll-margin-top: calc(var(--top) + 60px); }
 .fa-group h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: 22px 0 10px; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
@@ -404,5 +405,6 @@ body:has(.ap-tray) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 176px +
   .fa-packbox { zoom: 0.84; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .fa-row.wait { opacity: 1; }
   .fa-row, .fa-row *, .ap-dish, .ap-dish *, .ap-shot, .ap-shot img, .fa-result, .fa-pack, .fa-face-pic, .fp-print i { animation: none !important; transition: none !important; }
 }

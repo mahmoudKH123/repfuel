@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type PointerEvent } from 'react'
-import { pointAt, attach, detach, hold, letGo, onPlate, press, release, show, thump, type Dial, type Look } from './dialEngine'
+import { pointAt, attach, detach, hold, knob, letGo, onPlate, press, release, show, thump, type Dial, type Look } from './dialEngine'
 import { haptic } from './haptic'
 import { dialWorks } from './plateGL'
 import { useHold } from './tap'
@@ -97,6 +97,7 @@ export function SetPlate({ open }: { open: boolean }) {
   return (
     <div ref={box} className={`sx-seat${open ? ' open' : ''}`}>
       {!dialWorks() && l && <FlatPlate l={l} />}
+      {dialWorks() && <i className="sx-mark" aria-hidden="true" />}
       <div className={open ? 'sx-hit' : 'sx-hit knob'} aria-hidden="true" {...on} />
       {open && l?.dial && !l.pieces && <svg key={l.key} className="sx-point" width="22" height="17" viewBox="0 0 22 17" aria-hidden="true"><path d="M3 1.5h16a1.6 1.6 0 0 1 1.3 2.5l-8 11.3a1.6 1.6 0 0 1-2.6 0L1.7 4A1.6 1.6 0 0 1 3 1.5z" /></svg>}
       {open && l?.marks && <>
@@ -114,11 +115,12 @@ function FlatPlate({ l }: { l: Look }) {
   const n = l.pieces?.length ?? 0, d = l.dial, turn = (v: number) => (v / d!.per) * 360
   const txt = (key: string | number, a: number, r: number, size: number, s: string) => <text key={key} transform={`translate(${at(a, r)})`} y={size * 0.35} fontSize={size}>{s}</text>
   const cuts = l.wedge ? [0, ...l.wedge.cuts] : []
+  const k = l.list && knob(document.documentElement.clientWidth, l.list)
   return (
-    <svg className={`sx-flat${l.list ? ' knob' : ''}`} viewBox="-100 -100 200 200" aria-hidden="true">
+    <svg className={`sx-flat${l.list ? ' knob' : ''}`} viewBox="-100 -100 200 200" aria-hidden="true" style={k && { left: k.x - k.R - 24, top: k.y, width: k.R * 2, height: k.R * 2 }}>
       <circle r="100" fill="#17191a" /><circle r="79" fill="#1e2221" />
       {!!l.core && <circle r={22 + 55 * l.core} fill="#1b8246" />}
-      {l.list && <rect transform={`rotate(${(pointAt(l.list) * 180) / Math.PI})`} x="-95" y="-1.6" width="12" height="3.2" rx="1" fill="#f3f1e8" />}
+      {l.list && <rect x={-89 * Math.cos(pointAt(l.list)) - 6} y={-89 * Math.sin(pointAt(l.list)) - 1.6} width="12" height="3.2" rx="1" fill="#f3f1e8" />}
       {d && l.day && <g transform={`rotate(${-turn(d.value)})`}>
         {l.day.arcs.map((a) => <path key={a.from} d={slice(a.from / 1440, a.to / 1440, 0.82, 0.95)} fill="#1b8246" fillOpacity={0.12 + 0.88 * a.tone} />)}
         {l.day.dots.map((m) => <circle key={m.at} r="2.6" transform={`translate(${at(m.at / 1440, 0.885)})`} fill={m.full ? '#f3f1e8' : 'none'} stroke="#f3f1e8" />)}

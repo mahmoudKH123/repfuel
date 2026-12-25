@@ -67,6 +67,7 @@ const TITLE: Record<View['kind'], string> = { home: 'Food', describe: 'Describe'
 /** The tab bar's bubble has landed by then (ms), so drawing the rest of the list can't hold it up. */
 const LANDED = 650
 const ROW = 67 // a food's row, px (add.css)
+const RISE = 9 // this many rows at the top rise into place
 const none: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10
@@ -381,6 +382,14 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
   onPick: (from: Element) => void; onAmount: (a: number) => void; onOpen: () => void; onPicture: () => void
 }) {
   const li = useRef<HTMLLIElement>(null)
+  // The top rows come up one after another, each made ready at its own turn: all at once they held up the tab bar's bubble.
+  const [up, setUp] = useState(index >= RISE)
+  useEffect(() => {
+    if (up) return
+    const t = window.setTimeout(() => setUp(true), index * 28)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const on = amount !== undefined
   const one = portionOf(f)
   const m = scaleFood(f, amount ?? one.start)
@@ -390,7 +399,7 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
   const start = () => { const pic = li.current?.querySelector('.fp'); if (pic) { at.current = performance.now(); onPick(pic) } }
   const step = (by: number) => { haptic(); thud(by); onAmount(r2(amount! + by * one.step)) }
   return (
-    <li ref={li} className={`fa-row${on ? ' on' : ''}${index < 9 ? ' rise' : ''}`} style={index < 9 ? { '--i': index } as CSSProperties : undefined}>
+    <li ref={li} className={`fa-row${on ? ' on' : ''}${index < RISE ? (up ? ' rise' : ' wait') : ''}`}>
       <button type="button" className="fa-pic" onClick={onPicture} aria-label={`Picture of ${f.name}: change it, set an exact amount or edit`}><FoodPic food={f} /></button>
       <button type="button" className="fa-hit" {...(on ? { onClick: () => { if (performance.now() - at.current > 450) onOpen() } } : onListTap(start))} aria-label={on ? `${f.name}: exact amount` : `Add ${f.name}, ${k(m.kcal)} calories`}>
         <span className="fa-tx">

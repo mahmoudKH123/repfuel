@@ -23,7 +23,10 @@
 /* Drawn over the rows' lines, under their words. */
 .sx .pl-canvas { z-index: 2; }
 .sx-hit { position: absolute; z-index: 4; left: 50%; top: 5px; width: calc(var(--hm-pr) * 2); height: calc(var(--hm-pr) * 2); translate: -50% 0; border-radius: 50%; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.sx-hit.knob { left: 58%; right: -24px; top: 0; width: auto; height: var(--rows); translate: none; border-radius: 0; }
+/* The white line on the knob's rim, moved by ui/dialEngine.ts. */
+.sx-mark { position: absolute; z-index: 3; left: 50%; top: 0; width: 26px; height: 6px; margin: -3px 0 0 -13px; border-radius: 2px; background: var(--hm-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.16); opacity: 0; pointer-events: none; }
+/* The knob: round, so the rows above and below it can be tapped to their ends. */
+.sx-hit.knob { left: calc(100% + 24px); top: 50%; width: calc(var(--knob) * 2); height: calc(var(--knob) * 2); translate: -50% -50%; }
 .sx-pm { left: calc(50% - var(--hm-pr) * 0.52 - 46px); }
 .sx-pm.r { left: calc(50% + var(--hm-pr) * 0.52 - 46px); }
 .sx-pm.slim { width: 56px; height: 56px; top: calc(5px + var(--hm-pr) - 28px); left: calc(50% - var(--hm-pr) * 0.52 - 28px); }
@@ -35,12 +38,13 @@
 
 .sx-rows { position: absolute; z-index: 1; inset: 0 0 auto 0; margin: 0; padding: 0; list-style: none; transition: opacity 0.3s ease 0.12s, visibility 0s; }
 .sx-rows li { position: relative; width: var(--w); height: var(--row); transition: transform 0.42s var(--ease), opacity 0.2s ease; transition-delay: calc(var(--i) * 22ms); }
-.sx-rows li + li::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--hm-hair); }
+.sx-rows li + li::before { content: ''; position: absolute; left: 0; width: var(--l); top: 0; height: 1px; background: var(--hm-hair); }
 .sx-rows button { position: relative; z-index: 3; display: flex; align-items: center; gap: 13px; width: 100%; height: 100%; padding: 0 16px 0 0; border: 0; border-radius: 0; background: none; color: var(--hm-ink); text-align: left; white-space: nowrap; }
 .sx-rows button:active { transform: none; }
 .sx-rows svg { flex: none; }
-.sx-rows b { font-size: 19px; font-weight: 600; letter-spacing: -0.015em; }
-.sx-rows span { margin-left: auto; font-size: 15px; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
+.sx-rows span { display: grid; gap: 3px; min-width: 0; }
+.sx-rows b { font-size: 19px; line-height: 22px; font-weight: 600; letter-spacing: -0.015em; }
+.sx-rows small { overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 17px; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
 .sx-rows.turning li { opacity: 0.38; transition: opacity 0.12s ease; }
 .sx-rows.turning li.aim { opacity: 1; }
 .sx.in .sx-rows { visibility: hidden; opacity: 0; transition: opacity 0.18s ease, visibility 0s 0.3s; }
@@ -166,6 +170,6 @@ body:has(.sx-dock:not(.off)) .aurora.tabs-edge { --edge-solid: calc(max(12px, ca
 /* ---------- the plate as plain shapes ---------- */
 .sx-flat { position: absolute; left: 50%; top: 5px; width: calc(var(--hm-pr) * 2); height: calc(var(--hm-pr) * 2); translate: -50% 0; }
 .sx-flat text { fill: #f3f1e8; text-anchor: middle; font-family: 'DIN Alternate', 'Avenir Next', Arial, sans-serif; font-weight: 700; }
-.sx-flat.knob { left: calc(59vw - 24px); top: 50%; width: 131vw; height: 131vw; translate: 0 -50%; }
+.sx-flat.knob { translate: 0 -50%; }
 
 @media (prefers-reduced-motion: reduce) { .sx-rows li { transition: none; } }

@@ -48,6 +48,8 @@ const painters: Painter[] = []
 /** An engine that draws on the canvas. Both calls must do nothing while it isn't on the page. */
 export const paints = (p: Painter) => { painters.push(p) }
 const redrawAll = () => painters.forEach((p) => p.redraw())
+/** Draws whichever plate is on the page once more, as it stands. */
+export const renderAll = () => painters.forEach((p) => p.render())
 
 function compile(g: WebGL2RenderingContext, fragment: string): { program: WebGLProgram; at: Spots } | null {
   const program = g.createProgram()
