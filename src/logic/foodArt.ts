@@ -270,6 +270,9 @@ export function picFor(name: string): string | null {
   return p
 }
 
+/** Pictures of a round plate (or a flat cake) seen from above: on the New food scale these lie down, the rest stand as they are. */
+export const FLAT = new Set('baladi basbousa bechamel boiled breakfast chicken eggs fesikh friedchicken halfchicken kofta kunafa mahshi pancakes pastirma pizza ricecake salmon sausage scrambled shrimp steak strips turkey'.split(' '))
+
 /** Every ready picture: its name (under the dish and in the picker), how big it sits on the table (1 = a full plate) and
  *  its colour (the page warms to the last food's). */
 export const PICS: Record<string, { name: string; size: number; color: string }> = Object.fromEntries(`eggs|Fried eggs|1|#bd8b48

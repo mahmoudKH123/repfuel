@@ -278,31 +278,38 @@ body:has(.ap-tray) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 176px +
 .addpage .grid4 label { margin: 0; font-size: 14px; color: var(--hm-dim); }
 .addpage .grid4 input { height: 46px; margin-top: 5px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--soft); }
 
-/* ---------- new food: the pack prints itself while you type ---------- */
-.fa-make { display: grid; grid-template-columns: minmax(0, 1fr) 136px; gap: 18px; align-items: center; margin: 0 0 6px; perspective: 900px; }
-.fa-packbox { position: relative; height: 290px; display: grid; place-items: center; view-transition-name: fa-pack; }
-.fa-pack { position: relative; }
-.fa-pack.spin { animation: faSpin 0.62s var(--ease); }
-@keyframes faSpin { from { transform: rotateY(-170deg) scale(0.9); } }
-.fa-pack > img { display: block; height: 100%; width: auto; filter: drop-shadow(12px 16px 14px rgba(0, 0, 0, 0.42)); }
-.fa-face { position: absolute; left: 12%; right: 12%; top: var(--ft); height: var(--fh); display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.addpage .fa-face textarea { flex: none; width: 100%; min-height: 0; height: 22px; margin: 0; padding: 0; overflow: hidden; text-align: center; border: 0; background: none; border-radius: 0; box-shadow: none !important; font: 750 19px/1.12 var(--round); color: #12291d; caret-color: #1b8246; }
-.fa-face textarea::placeholder { color: #5f6d65; opacity: 1; }
-.fa-face-pic { --ph: 72px; display: block; width: 100%; height: 72px; animation: faLand 0.5s var(--ease); }
-.fa-face-pic .fp { filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, 0.3)); }
-@keyframes faLand { from { opacity: 0; transform: translateY(-20px) scale(1.2); } }
-.addpage .fa-packbox[data-per='ml'] textarea { font-size: 16px; }
-.addpage .fa-face textarea.long, .addpage .fa-packbox[data-per='ml'] textarea.long { font-size: 14px; line-height: 1.16; }
-.fa-packbox[data-per='ml'] .fa-face-pic { --ph: 58px; height: 58px; }
-.fa-packbox .fa-face.tall .fa-face-pic { --ph: 52px; height: 52px; }
+/* ---------- new food: the dish, the kitchen scale or the measuring jug, with the food on it ---------- */
+.fa-make { display: grid; grid-template-columns: minmax(0, 1fr) 136px; gap: 18px; align-items: center; margin: 0 0 6px; }
+.fa-stand { position: relative; height: 290px; display: flex; flex-direction: column; align-items: center; view-transition-name: fa-pack; }
+.addpage .fa-stand textarea { flex: none; width: 100%; min-height: 0; height: 24px; margin: auto 0; padding: 0; overflow: hidden; text-align: center; border: 0; background: none; border-radius: 0; box-shadow: none !important; font: 750 21px/24px var(--round); }
+.fa-stand textarea::placeholder { color: var(--hm-dim); opacity: 1; }
+.addpage .fa-stand textarea.long { font-size: 16px; line-height: 20px; }
+.fa-set { position: relative; flex: none; width: 184px; height: 176px; margin-bottom: 44px; transform-origin: 50% 0; }
+.fa-set.in { animation: faSet 0.4s var(--ease); }
+@keyframes faSet { from { opacity: 0; transform: translateY(8px) scale(0.94); } }
+.fa-scale, .fa-jug { position: absolute; bottom: 0; filter: drop-shadow(5px 9px 8px var(--drop)); }
+.fa-scale { left: 4px; width: 176px; }
+.fa-scale img { display: block; width: 100%; height: auto; }
+.fa-scale b { position: absolute; left: 0; right: 0; top: 76.5%; translate: 0 -50%; text-align: center; font: 700 14px/1 var(--round); color: #c4ecd2; }
+.fa-jug { left: 12px; width: 160px; height: auto; transition: translate 0.4s var(--ease); }
+.fa-jug.by { translate: -14px 0; }
+.fa-food { position: absolute; display: block; width: var(--pw); transform-origin: 50% 100%; animation: faLand 0.5s var(--ease); }
+.fa-food .fp-dish { object-position: 50% 100%; }
+.fa-set.serving .fa-food { --pw: 176px; --ph: 172px; left: 4px; bottom: 0; }
+.fa-set.serving .fp-dish { filter: drop-shadow(5px 9px 8px var(--drop)); }
+/* On the scale the food stands in the middle of its tray. A round plate seen from above is laid down to match it. */
+.fa-set.g .fa-food { --pw: 112px; --ph: 108px; left: 36px; bottom: 70px; }
+.fa-set.g .fa-food.flat { bottom: 65px; scale: 1.08 0.66; }
+.fa-set.ml .fa-food { --pw: 84px; --ph: 104px; right: 2px; bottom: 0; }
+@keyframes faLand { from { opacity: 0; transform: translateY(-20px) scale(1.12); } }
 .fa-swap { position: absolute; right: 4px; bottom: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--hm-ink); color: var(--hm-on); display: grid; place-items: center; }
 .fa-fields label { display: grid; grid-template-columns: 1fr auto; align-items: baseline; height: 64px; margin: 0; padding-top: 10px; border-bottom: 1px solid var(--hm-hair); cursor: text; }
 .fa-fields label:last-child { border: 0; }
-/* While you type, the pack and its four numbers fit above the keyboard, so nothing jumps from one number to the next. */
-.fa-pack, .fa-swap { transition: scale 0.25s var(--ease), opacity 0.2s; }
+/* While you type, the picture and its four numbers fit above the keyboard, so nothing jumps from one number to the next. */
+.fa-set, .fa-swap { transition: scale 0.25s var(--ease), margin 0.25s var(--ease), opacity 0.2s; }
 :root[data-kb] .fa-make { margin: 0; }
-:root[data-kb] .fa-packbox { height: 216px; }
-:root[data-kb] .fa-pack { scale: 0.76; }
+:root[data-kb] .fa-stand { height: 216px; }
+:root[data-kb] .fa-set { scale: 0.8; margin-bottom: -28px; }
 :root[data-kb] .fa-swap { opacity: 0; pointer-events: none; }
 :root[data-kb] .fa-fields label { height: 54px; padding-top: 6px; }
 .fa-fields label:focus-within { border-bottom-color: var(--hm-ink); }
@@ -396,15 +403,15 @@ body:has(.ap-tray) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 176px +
 .fs-group button[aria-pressed='true'] { background: none; color: var(--hm-ink); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--hm-ink); }
 .fs-group img { display: block; width: 62px; height: 56px; margin: 0 auto 5px; object-fit: contain; filter: drop-shadow(2px 4px 4px var(--drop)); }
 
-/* The pack flies from the pencil to its page. */
+/* The picture flies from the pencil to its page. */
 :root[data-glide]::view-transition-group(*) { animation-duration: 0.55s; animation-timing-function: var(--ease); }
 :root[data-glide]::view-transition-old(root), :root[data-glide]::view-transition-new(root) { animation-duration: 0.22s; }
 
 @media (max-width: 374px) {
   .fa-make { grid-template-columns: minmax(0, 1fr) 122px; gap: 10px; }
-  .fa-packbox { zoom: 0.84; }
+  .fa-stand { zoom: 0.84; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fa-row.wait { opacity: 1; }
-  .fa-row, .fa-row *, .ap-dish, .ap-dish *, .ap-shot, .ap-shot img, .fa-result, .fa-pack, .fa-face-pic, .fp-print i { animation: none !important; transition: none !important; }
+  .fa-row, .fa-row *, .ap-dish, .ap-dish *, .ap-shot, .ap-shot img, .fa-result, .fa-set, .fa-food, .fa-jug, .fp-print i { animation: none !important; transition: none !important; }
 }

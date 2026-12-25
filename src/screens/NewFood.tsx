@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { logQuick } from '../db/repo'
 import type { Food, Macros } from '../db/types'
 import { undoable } from '../db/undo'
-import { norm } from '../logic/foodArt'
+import { FLAT, norm } from '../logic/foodArt'
 import { kcalFromMacros, scaleFood } from '../logic/macros'
 import { availableUnits, convert, labelWithWeight, toBase, toStored, unitName, type AmountUnit, type UnitInfo } from '../logic/units'
-import { FoodPic, PackPrint, PicSheet, picUrl, shownPic } from '../ui/FoodPic'
+import { FoodPic, PicSheet, picUrl, shownPic } from '../ui/FoodPic'
 import { AmountStep, Dock, GoButton, SwitchLine, cleanNum, k, leftAfter, saveNew, short, type Day } from '../ui/addParts'
 import { NUM, WORD } from '../ui/keys'
 
@@ -30,11 +30,7 @@ export interface NewFoodState extends Record<Num, string> {
 }
 export const newFood = (name = ''): NewFoodState => ({ name, per: 'serving', weight: '', liquid: false, unit: 'serving', amount: 1, auto: true, save: true, kcal: '', protein: '', carbs: '', fat: '' })
 
-const PACKS: Record<Per, { img: string; label: string; top: string; face: string; h: number }> = {
-  serving: { img: 'tub', label: '1 serving', top: '33%', face: '44%', h: 222 },
-  g: { img: 'pouch', label: '100 g', top: '27%', face: '40%', h: 274 },
-  ml: { img: 'carton', label: '100 ml', top: '34%', face: '38%', h: 284 },
-}
+const PER: { id: Per; label: string }[] = [{ id: 'serving', label: '1 serving' }, { id: 'g', label: '100 g' }, { id: 'ml', label: '100 ml' }]
 const FIELDS: { key: Num; label: string; unit: string }[] = [
   { key: 'kcal', label: 'Calories', unit: 'kcal' }, { key: 'protein', label: 'Protein', unit: 'g' }, { key: 'carbs', label: 'Carbs', unit: 'g' }, { key: 'fat', label: 'Fat', unit: 'g' },
 ]
@@ -46,7 +42,7 @@ export function NewFood({ food: f, set, foods, date, day, onHold, onDone }: {
   const eaten = day.eaten.kcal, target = day.target.kcal
   const [sheet, setSheet] = useState(false)
   const [error, setError] = useState('')
-  const [turn, setTurn] = useState(0)
+  const [turn, setTurn] = useState(false)
   const busy = useRef(false)
   const nameRef = useRef<HTMLTextAreaElement>(null)
   const kcalRef = useRef<HTMLInputElement>(null)
@@ -112,34 +108,30 @@ export function NewFood({ food: f, set, foods, date, day, onHold, onDone }: {
   }
 
   const look = { ...val, name: f.name, pic: f.pic, photo: f.photo, unit: f.per as Food['unit'] }
-  const pack = PACKS[f.per]
-  // The name takes the lines it needs (up to three small ones), and the picture under it makes room, so no word is hidden.
-  const [tall, setTall] = useState(false)
+  const pic = shownPic(look)
+  // The name takes the lines it needs, up to three small ones, so no word is hidden.
   useLayoutEffect(() => {
     const el = nameRef.current
     if (!el) return
     el.style.height = 'auto'
-    const h = Math.min(54, el.scrollHeight)
-    el.style.height = `${h}px`
-    setTall(h > 30)
-  }, [f.name, f.per])
+    el.style.height = `${Math.min(60, el.scrollHeight)}px`
+  }, [f.name])
   const label = !name ? 'Name it first' : wrong ? 'Check the numbers' : !(val.kcal > 0 || heavy > 0) ? 'Fill in the label' : `Add ${k(portion.kcal)} kcal`
   return (
     <form id="new-food" className="fa-new" onSubmit={(e) => { e.preventDefault(); void add() }}>
       <div className="fa-make">
-        <div className="fa-packbox" data-per={f.per} onClick={() => nameRef.current?.focus()}>
-          <div key={turn} className={`fa-pack${turn ? ' spin' : ''}`} style={{ height: pack.h, '--ft': pack.top, '--fh': pack.face } as CSSProperties}>
-            <img src={picUrl(pack.img)} alt="" />
-            <PackPrint pack={pack.img} macros={val} />
-            <div className={`fa-face${tall ? ' tall' : ''}`}>
-              {/* Named "What is it" on purpose: with "name" in it, iOS offers your contacts. */}
-              <textarea
-                {...WORD} ref={nameRef} rows={1} className={f.name.length > 26 ? 'long' : undefined} maxLength={60} value={f.name} placeholder="Name it" aria-label="What is it" name="label-text" enterKeyHint="next"
-                onChange={(e) => patch({ name: e.target.value.replace(/\n/g, '') })}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); kcalRef.current?.focus() } }}
-              />
-              {(f.photo || shownPic(look)) && <span key={f.photo ?? shownPic(look)} className="fa-face-pic"><FoodPic food={look} /></span>}
-            </div>
+        <div className="fa-stand" onClick={() => nameRef.current?.focus()}>
+          {/* Named "What is it" on purpose: with "name" in it, iOS offers your contacts. */}
+          <textarea
+            {...WORD} ref={nameRef} rows={1} className={f.name.length > 22 ? 'long' : undefined} maxLength={60} value={f.name} placeholder="Name it" aria-label="What is it" name="label-text" enterKeyHint="next"
+            onChange={(e) => patch({ name: e.target.value.replace(/\n/g, '') })}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); kcalRef.current?.focus() } }}
+          />
+          {/* A serving is the dish itself, 100 g sits on a kitchen scale, 100 ml stands by a measuring jug. The silver dome covers what has no picture. */}
+          <div key={f.per} className={`fa-set ${f.per}${turn ? ' in' : ''}`}>
+            {f.per === 'g' && <span className="fa-scale"><img src={picUrl('scale')} alt="" draggable={false} /><b aria-hidden="true">100 g</b></span>}
+            {f.per === 'ml' && <img className={`fa-jug${name || f.photo || f.pic ? ' by' : ''}`} src={picUrl('jug')} alt="" draggable={false} />}
+            {(f.per === 'serving' || name || f.photo || f.pic) && <span key={f.photo ?? f.pic ?? pic ?? 'dome'} className={`fa-food${f.photo || (pic && FLAT.has(pic)) ? ' flat' : ''}`}><FoodPic food={look} /></span>}
           </div>
           <button type="button" className="fa-swap" onClick={(e) => { e.stopPropagation(); setSheet(true) }} aria-label="Change the picture">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.7" /><path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4" /></svg>
@@ -164,8 +156,8 @@ export function NewFood({ food: f, set, foods, date, day, onHold, onDone }: {
 
       <div className="fa-rest">
         <div className="fa-per" role="group" aria-label="The numbers are for">
-          {(Object.keys(PACKS) as Per[]).map((p) => (
-            <button type="button" key={p} aria-pressed={f.per === p} onClick={() => { if (p !== f.per) { basis({ per: p }); setTurn((t) => t + 1) } }}>{PACKS[p].label}</button>
+          {PER.map((p) => (
+            <button type="button" key={p.id} aria-pressed={f.per === p.id} onClick={() => { if (p.id !== f.per) { basis({ per: p.id }); setTurn(true) } }}>{p.label}</button>
           ))}
         </div>
         <div className="fa-line">
