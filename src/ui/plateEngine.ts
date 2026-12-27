@@ -3,7 +3,7 @@ import { DROP, LAND, SLAM, START, film, type Shot } from './introFilm'
 import { introRunning } from './introGate'
 import {
   BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, filmReady, font, gl, inOut, lay, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
-  rimText, sheet, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Rim, type Sheet, type Spring,
+  rimText, sheet, smoke, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Rim, type Sheet, type Spring,
 } from './plateGL'
 import { slosh } from './waterChannel'
 
@@ -89,6 +89,8 @@ const S = {
   slide: 0, flip: 0, tiltX: 0, tiltY: 0, R: 0, x: 0, y: 0, sheen: -3,
   // Just landed from the launch film: how high it still hops, and how dark the hole still is.
   hop: 0, bore: 0,
+  // Seconds since it landed, while its smoke is in the air; 0 = none.
+  dust: 0,
 }
 const spring: Record<'tiltX' | 'tiltY' | 'flip', Spring> = {
   tiltX: [0, 0, 190, 17], tiltY: [0, 0, 190, 17], flip: [0, 0, 62, 11.5],
@@ -124,11 +126,14 @@ function render() {
   if (mode === 'film') {
     const s = shot(reel.t)
     // The name stands on a full green core.
+    if (s.dust) smoke(s.dust, false)
     filmPlate(s.name ? { ...s, ...side, reach: [reach(1), side.reach[1]], core: CORE } : { ...s, ...side })
-    reel.room?.(s.dark)
+    if (s.dust) smoke(s.dust, true)
+    reel.room?.(s.dark, reel.t)
     return
   }
-  const plate: Disc = { x: S.x + S.slide * S.R, y: S.y, R: S.R * (1 + 0.035 * S.hop), turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), sheen: S.sheen, ...side }
+  const plate: Disc = { x: S.x + S.slide * S.R, y: S.y, R: S.R * (1 + 0.05 * S.hop), turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), sheen: S.sheen, ...side }
+  if (S.dust) smoke({ age: S.dust, x: S.x, y: S.y, R: S.R, turn: turnX(0), camera: 7, room: 0.9 }, false, true)
   if (!S.bore || !filmPlate({ ...plate, bore: S.bore, lift: 0.3 * S.hop })) disc(plate)
   // The light on the page follows the plate: it dims as it rolls away.
   if (pool) pool.style.opacity = (1 - 0.55 * Math.min(1, Math.abs(S.slide) / 1.6)).toFixed(3)
@@ -303,7 +308,7 @@ export function detachPlate() {
 }
 /** Everything as it stands on the page: facing front, in its own space. */
 function rest() {
-  Object.assign(S, { slide: 0, tiltX: 0, tiltY: 0, R: home.R, x: home.x, y: home.y, sheen: -3, hop: 0, bore: 0 })
+  Object.assign(S, { slide: 0, tiltX: 0, tiltY: 0, R: home.R, x: home.x, y: home.y, sheen: -3, hop: 0, bore: 0, dust: 0 })
   for (const k of ['tiltX', 'tiltY'] as const) spring[k][0] = spring[k][1] = 0
   flat()
 }
@@ -312,14 +317,13 @@ function rest() {
 
 let shot: (t: number) => Shot
 /** Where it is (ms), and who to tell how dark the room is and that the plate has landed. */
-const reel: { t: number; last: number; raf: number; room?: (dark: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0 }
+const reel: { t: number; last: number; raf: number; room?: (dark: number, t: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0 }
 
 /** Today is on the page and its plate waits for the film. */
 export const plateReady = (): boolean => mode === 'hold' && !!host && !!cur && home.R > 0
 
 /** Draws the plate as it will lie on the page and then a few of the film's moments, the first one last, all unseen: the
- *  graphics card has met everything before it counts. `name` is the picture of the app's name. False when this phone
- *  can't play it. */
+ *  graphics card has met everything before it counts. `name` is the picture of the app's name. False when this phone can't play it. */
 export function threadFilm(name: TexImageSource): boolean {
   if (!plateReady() || !filmReady(name)) return false
   mode = 'live'
@@ -327,19 +331,21 @@ export function threadFilm(name: TexImageSource): boolean {
   render()
   mode = 'film'
   const from = reel.t // a tap may already have cut it
-  for (const t of [DROP, SLAM, 300, START]) { reel.t = t; render() }
+  for (const t of [DROP, SLAM + 80, 300, START]) { reel.t = t; render() }
   reel.t = from
   return true
 }
+const FADE = 90
 /** Plays it, moving from its very first frame. */
-export function playFilm(room: (dark: number) => void, land: () => void) {
+export function playFilm(room: (dark: number, t: number) => void, land: () => void) {
   Object.assign(reel, { t: Math.max(reel.t, START), last: 0, room, land })
-  canvas.style.opacity = '1'
   const step = (time: number) => {
     // A late frame slows it for a moment; it never jumps ahead.
     if (reel.last) reel.t += Math.min(34, time - reel.last)
     reel.last = time
     if (reel.t >= LAND) { touchDown(); return }
+    // It comes up softly out of the black.
+    canvas.style.opacity = inOut(clamp((reel.t - START + 16) / FADE)).toFixed(3)
     render()
     reel.raf = requestAnimationFrame(step)
   }
@@ -350,12 +356,14 @@ export function cutFilm() { reel.t = Math.max(reel.t, DROP) }
 
 /** The plate hits the page: a hop, a rock, and the numbers run to today's. */
 function touchDown() {
+  canvas.style.opacity = '1'
   mode = 'live'
   rest()
   S.bore = 1
   play('hop', 230, (e) => { S.hop = Math.sin(PI * e) }, (x) => x)
+  play('dust', 800, (e) => { S.dust = e < 1 ? 0.8 * e : 0 }, (x) => x)
   play('bore', 320, (e) => { S.bore = 1 - e }, inOut)
-  spring.tiltX[1] = -2.6
+  spring.tiltX[1] = -4
   render()
   reel.land?.()
   slosh(2.4)
