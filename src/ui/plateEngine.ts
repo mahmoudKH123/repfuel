@@ -1,5 +1,5 @@
 import type { Macros } from '../db/types'
-import { DROP, LAND, SLAM, film, type Shot } from './introFilm'
+import { DROP, LAND, SLAM, START, film, type Shot } from './introFilm'
 import { introRunning } from './introGate'
 import {
   BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, filmReady, font, gl, inOut, lay, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
@@ -327,13 +327,13 @@ export function threadFilm(name: TexImageSource): boolean {
   render()
   mode = 'film'
   const from = reel.t // a tap may already have cut it
-  for (const t of [DROP, SLAM, 300, 0]) { reel.t = t; render() }
+  for (const t of [DROP, SLAM, 300, START]) { reel.t = t; render() }
   reel.t = from
   return true
 }
-/** Plays it, after `lead` ms more of its first, black frame. */
-export function playFilm(lead: number, room: (dark: number) => void, land: () => void) {
-  Object.assign(reel, { t: Math.max(reel.t, -lead), last: 0, room, land })
+/** Plays it, moving from its very first frame. */
+export function playFilm(room: (dark: number) => void, land: () => void) {
+  Object.assign(reel, { t: Math.max(reel.t, START), last: 0, room, land })
   canvas.style.opacity = '1'
   const step = (time: number) => {
     // A late frame slows it for a moment; it never jumps ahead.

@@ -5,7 +5,10 @@ import { PI, clamp, inOut, mul, out, turnX, turnY, turnZ, type FilmDisc } from '
    rep while the fuel in it rises, and it turns its other end to you: today's plate, which drops onto Home.
    Everything here is a plain function of the time, so any moment can be drawn on its own. Played by ui/plateEngine.ts. */
 
-/** The beats, in ms from the first frame. */
+/* The beats, in ms. */
+/** The first frame shown: the steel is just coming into the picture. Before it there is only the dark inside of the hole,
+ *  which looks like an empty grey screen. */
+export const START = 90
 const NAME = 1080 // the whole name is in the picture
 const SWING = 1480 // time to read it, then the plate swings round
 export const SLAM = 1930 // the last plates hit home
