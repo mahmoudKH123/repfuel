@@ -130,8 +130,9 @@ function place() {
 function render() {
   if (!host || !cur || mode === 'hold') return
   const s = mode === 'film' ? shot(reel.t) : null
-  // With chalk in the air there is much more to draw, and everything moves too fast to see every last point of it.
-  if (!wipe(!!s && (!!s.dust || reel.late > 1))) return
+  // The film fills the whole screen and moves too fast to see every last point of it. Lighter from the very first frame: a phone
+  // that first has to fall behind has already stuttered.
+  if (!wipe(!!s)) return
   const share = goal.kcal ? now.kcal / goal.kcal : 0
   const side: Pick<Disc, 'faces' | 'reach' | 'core' | 'text'> = { faces: sides, reach: [reach(share), reach(cur.data.back.done)], core: share > 1 ? heat(share - 1) : CORE, text: 1 }
   if (s) {
@@ -140,7 +141,7 @@ function render() {
     filmPlate(s.name ? { ...s, ...side, reach: [reach(1), side.reach[1]], core: CORE } : { ...s, ...side })
     if (s.dust) smoke(s.dust, true)
     show()
-    reel.room?.(s.dark, reel.t)
+    reel.room?.(s.dark)
     return
   }
   const plate: Disc = { x: S.x + S.slide * S.R, y: S.y, R: S.R * (1 + 0.05 * S.hop), turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), sheen: S.sheen, ...side }
@@ -327,8 +328,8 @@ function rest() {
 /* ---------- the launch film (ui/introFilm.ts, started by ui/introGate.ts) ---------- */
 
 let shot: (t: number) => Shot
-/** Where it is (ms), how many frames came late, and who to tell how dark the room is and that the plate has landed. */
-const reel: { t: number; last: number; raf: number; late: number; room?: (dark: number, t: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0, late: 0 }
+/** Where it is (ms), and who to tell how dark the room is and that the plate has landed. */
+const reel: { t: number; last: number; raf: number; room?: (dark: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0 }
 
 /** Today is on the page and its plate waits for the film. */
 export const plateReady = (): boolean => mode === 'hold' && !!host && !!cur && home.R > 0
@@ -349,12 +350,11 @@ export function threadFilm(name: TexImageSource): boolean {
 }
 const FADE = 90
 /** Plays it, moving from its very first frame. */
-export function playFilm(room: (dark: number, t: number) => void, land: () => void) {
-  Object.assign(reel, { t: Math.max(reel.t, START), last: 0, late: 0, room, land })
+export function playFilm(room: (dark: number) => void, land: () => void) {
+  Object.assign(reel, { t: Math.max(reel.t, START), last: 0, room, land })
   const step = (time: number) => {
     // A late frame slows it for a moment; it never jumps ahead.
     if (reel.last) reel.t += Math.min(34, time - reel.last)
-    if (reel.last && time - reel.last > 25) reel.late++ // a phone that can't keep up gets lighter frames
     reel.last = time
     if (reel.t >= LAND) { touchDown(); return }
     // It comes up softly out of the black.
