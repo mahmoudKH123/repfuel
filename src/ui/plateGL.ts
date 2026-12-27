@@ -1,6 +1,7 @@
 import { DIAL } from './dialShader'
 import { FILM } from './filmShader'
 import { FOOD_PLATE } from './foodPlateShader'
+import { quickLetters, type Quick } from './letterGL'
 import { FRAGMENT, VERTEX } from './plateShader'
 import { between, GRAIN, GRAIN_VERTEX, GRAINS, LANDS, PICTURES, SMOKE_SHADER } from './smokeShader'
 
@@ -36,6 +37,8 @@ let dial: { program: WebGLProgram; at: Spots } | null = null
 let film: { program: WebGLProgram; at: Spots } | null = null
 /** The film's smoke and grains of chalk (ui/smokeShader.ts); without them the film simply has none. */
 let blast: { program: WebGLProgram; at: Spots } | null = null, grain: { program: WebGLProgram; at: Spots } | null = null
+/** What the film's heavy moments are drawn on, a little smaller than the canvas, and the lettering of numbers that run. */
+let soft: { frame: WebGLFramebuffer; w: number; h: number; tex: WebGLTexture } | null = null, quick: Quick | null = null
 let noDial = false // this phone draws the other plates but not that one
 let dead = false // this phone can't draw it: Today shows the flat Fuel Bar and Train a flat plate instead
 let lost = false // iOS took the GPU away while the app was in the background
@@ -83,7 +86,7 @@ function compile(g: WebGL2RenderingContext, fragment: string, program = begin(g,
 /** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
 function build(g: WebGL2RenderingContext): boolean {
   const made = compile(g, FRAGMENT)
-  dinner = dial = film = blast = grain = puff = drift = null
+  dinner = dial = film = blast = grain = puff = drift = soft = quick = null
   if (!made) return false
   main = made.program
   at = made.at
@@ -169,13 +172,52 @@ export const turnZ = (a: number): Mat => [Math.cos(a), Math.sin(a), 0, -Math.sin
 /** How far from the hub the green reaches for a share: by area, so half looks half full. */
 export const reach = (share: number) => (share <= 0 ? 0.2 : Math.sqrt(0.215 ** 2 + clamp(share) * (0.789 ** 2 - 0.215 ** 2)))
 
-/** Empties the canvas for a new frame. False when there's nothing to draw on. */
-export function wipe(): boolean {
+/** What is being drawn on, px: the canvas, or something smaller that is laid over it by `show`. */
+const area = { w: 0, h: 0, soft: false }
+/** How sharp the film's heavy moments are drawn, for the size of the canvas. */
+const SOFT = 2 / 3
+/** Empties the canvas for a new frame. False when there's nothing to draw on. `lighter`: the frame is drawn a little smaller, which
+ *  takes the graphics card less than half the time; end it with `show`. */
+export function wipe(lighter = false): boolean {
   if (!gl || lost || !W) return false
-  gl.viewport(0, 0, canvas.width, canvas.height)
+  area.soft = lighter && smaller(gl)
+  area.w = area.soft ? soft!.w : canvas.width
+  area.h = area.soft ? soft!.h : canvas.height
+  gl.bindFramebuffer(gl.FRAMEBUFFER, area.soft ? soft!.frame : null)
+  gl.viewport(0, 0, area.w, area.h)
   gl.disable(gl.SCISSOR_TEST)
   gl.clear(gl.COLOR_BUFFER_BIT)
   return true
+}
+
+/** Makes the smaller picture for this canvas. */
+function smaller(g: WebGL2RenderingContext): boolean {
+  const w = Math.round(canvas.width * SOFT), h = Math.round(canvas.height * SOFT)
+  if (soft?.w === w && soft.h === h) return true
+  dropSoft()
+  const tex = g.createTexture(), frame = g.createFramebuffer()
+  g.activeTexture(g.TEXTURE0 + NAME)
+  g.bindTexture(g.TEXTURE_2D, tex)
+  g.texStorage2D(g.TEXTURE_2D, 1, g.RGBA8, w, h)
+  g.bindTexture(g.TEXTURE_2D, named)
+  g.bindFramebuffer(g.FRAMEBUFFER, frame)
+  g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tex, 0)
+  soft = { frame, w, h, tex }
+  return g.checkFramebufferStatus(g.FRAMEBUFFER) === g.FRAMEBUFFER_COMPLETE
+}
+function dropSoft() {
+  if (soft) { gl?.deleteFramebuffer(soft.frame); gl?.deleteTexture(soft.tex) }
+  soft = null
+}
+/** Ends a frame: one that was drawn smaller goes on the canvas. */
+export function show() {
+  if (!gl || !area.soft || !soft) return
+  gl.disable(gl.SCISSOR_TEST)
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, soft.frame)
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+  gl.blitFramebuffer(0, 0, soft.w, soft.h, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  area.soft = false
 }
 
 const NO_SETS = new Array<number>(48).fill(0)
@@ -210,10 +252,10 @@ export function disc(o: Disc) {
 /** What Home's plate and the film's are told alike. */
 function describe(at: Spots, o: Disc) {
   if (!gl) return
-  const d = canvas.width / W, px = o.x * d, py = o.y * d
+  const d = area.w / W, px = o.x * d, py = o.y * d
   gl.uniform1i(at.uA, o.faces[0].unit)
   gl.uniform1i(at.uB, o.faces[1].unit)
-  gl.uniform2f(at.uRes, canvas.width, canvas.height)
+  gl.uniform2f(at.uRes, area.w, area.h)
   gl.uniform2f(at.uP, px, py)
   gl.uniform1f(at.uR, o.R * d)
   gl.uniform1f(at.uT, 0.1)
@@ -298,8 +340,19 @@ export function filmReady(name: TexImageSource): boolean {
   return true
 }
 /** The chalk comes one picture at a time (public/smoke), so that no single one holds up a frame: number `i`, or the small ones ('m'). */
-export function pourSmoke(i: number | 'm', picture: TexImageSource) {
+export function pourSmoke(i: number | 'm', picture: TexImageSource | Uint8Array<ArrayBuffer>) {
   if (!gl || lost || !puff) return
+  if (picture instanceof Uint8Array) {
+    // Unpacked beforehand (ui/chalk.worker.ts), so there is nothing left to do but hand it over.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.activeTexture(gl.TEXTURE0 + (i === 'm' ? DRIFT : PUFF))
+    if (i === 'm') gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2496, 816, gl.RED, gl.UNSIGNED_BYTE, picture)
+    else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 768, 1632, 1, gl.RED, gl.UNSIGNED_BYTE, picture)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    if (i === 'm') drifts = true
+    else poured[i] = true
+    return
+  }
   if (i === 'm') {
     gl.activeTexture(gl.TEXTURE0 + DRIFT)
     gl.bindTexture(gl.TEXTURE_2D, drift)
@@ -326,6 +379,7 @@ export function filmOver() {
   gl?.deleteTexture(drift)
   for (const p of [blast, grain]) if (p) gl?.deleteProgram(p.program)
   named = puff = drift = film = blast = grain = null
+  dropSoft()
 }
 /** One moment of it, on the whole canvas. False when it can't be drawn. */
 export function filmPlate(o: FilmDisc): boolean {
@@ -360,12 +414,12 @@ export function filmPlate(o: FilmDisc): boolean {
 export function smoke(o: Dust, front: boolean, land = false) {
   const m = between(o.age, land)
   if (!gl || !blast || !puff || !drifts || !m) return
-  const d = canvas.width / W, x = o.x * d, y = o.y * d, at = (i: number) => (land ? PICTURES - Math.ceil(LANDS / 2) + (i >> 1) : i)
+  const d = area.w / W, x = o.x * d, y = o.y * d, at = (i: number) => (land ? PICTURES - Math.ceil(LANDS / 2) + (i >> 1) : i)
   gl.disable(gl.SCISSOR_TEST)
   if (poured[at(m.i)] && poured[at(m.i + 1)] && !(land && front)) {
     const u = blast.at
     gl.useProgram(blast.program)
-    gl.uniform2f(u.uRes, canvas.width, canvas.height)
+    gl.uniform2f(u.uRes, area.w, area.h)
     gl.uniform2f(u.uP, x, y)
     gl.uniform1f(u.uR, o.R * d)
     gl.uniform1i(u.uS, PUFF)
@@ -382,7 +436,7 @@ export function smoke(o: Dust, front: boolean, land = false) {
   if (grain && o.age > 0) {
     const u = grain.at
     gl.useProgram(grain.program)
-    gl.uniform2f(u.uRes, canvas.width, canvas.height)
+    gl.uniform2f(u.uRes, area.w, area.h)
     gl.uniform2f(u.uP, x, y)
     gl.uniform1f(u.uR, o.R * d)
     gl.uniform1f(u.uCam, o.camera)
@@ -500,6 +554,23 @@ export function engrave(s: Sheet, key: string, write: (x: Pen) => void) {
   gl.bindTexture(gl.TEXTURE_2D, s.tex)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, x.canvas)
   gl.generateMipmap(gl.TEXTURE_2D)
+}
+
+/** The same for numbers that run: the graphics card lays them out of ready letters, which takes next to no time (ui/letterGL.ts). */
+export function engraveFast(s: Sheet, key: string, write: (x: Pen) => void) {
+  if (!gl || lost || s.key === key) return
+  if (!s.key || !s.tex || !(quick ??= quickLetters(gl))) { engrave(s, key, write); return }
+  s.key = key
+  quick.write(s.tex, s.unit, TEX, write)
+  if (main) gl.useProgram(main)
+}
+/** Gets the letters for that ready. */
+export function learnLetters(s: Sheet, fonts: [font: string, text: string][]) {
+  if (!gl || lost || !(quick ??= quickLetters(gl))) return
+  gl.activeTexture(gl.TEXTURE0 + s.unit)
+  for (const [f, text] of fonts) quick.learn(f, text)
+  gl.bindTexture(gl.TEXTURE_2D, s.tex)
+  gl.useProgram(main)
 }
 
 /** Writes `text` letter by letter where `place` puts them, in the pen's font. `painted` (0 to 1) is how much of the word

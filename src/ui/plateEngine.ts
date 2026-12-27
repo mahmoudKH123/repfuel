@@ -2,8 +2,8 @@ import type { Macros } from '../db/types'
 import { DROP, LAND, SLAM, START, film, type Shot } from './introFilm'
 import { introRunning } from './introGate'
 import {
-  BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, filmReady, font, gl, inOut, lay, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
-  rimText, sheet, smoke, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Rim, type Sheet, type Spring,
+  BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, engraveFast, filmReady, font, gl, inOut, lay, learnLetters, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
+  rimText, sheet, show, smoke, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Pen, type Rim, type Sheet, type Spring,
 } from './plateGL'
 import { slosh } from './waterChannel'
 
@@ -44,13 +44,21 @@ function heat(over: number): RGB {
 
 const sides: [Sheet, Sheet] = [sheet(), sheet()]
 
+/** Capitals .3 of the radius tall, whatever the font's own metrics. The pen's font is BIG at 100 px. */
+const tall = (x: Pen) => (30 * UNIT) / x.measureText('0').actualBoundingBoxAscent
+/** The letters the day's numbers are made of, ready before they first run. */
+function learnNumbers() {
+  const x = document.createElement('canvas').getContext('2d')!
+  x.font = font(100, BIG)
+  learnLetters(sides[0], [[font(tall(x), BIG), '0123456789,'], [font(0.15 * UNIT, SMALL), 'KCALEFTOVR'], [font(0.125 * UNIT, SMALL), '0123456789PROTEINCABSFGV']])
+}
 /** One side: the big word or number bent over the hub, the caption bent under it, and the rim. */
-function drawSide(i: 0 | 1, key: string, big: string, caption: string, rim: Rim[]) {
-  engrave(sides[i], key, (x) => {
-    // Capitals .3 of the radius tall, whatever the font's own metrics; a long word shrinks to stay over the hub.
+function drawSide(i: 0 | 1, key: string, big: string, caption: string, rim: Rim[], running = false) {
+  (running ? engraveFast : engrave)(sides[i], key, (x) => {
+    // A long word shrinks to stay over the hub.
     const over = 0.372 * UNIT, under = 0.55 * UNIT
     x.font = font(100, BIG)
-    let size = (30 * UNIT) / x.measureText('0').actualBoundingBoxAscent
+    let size = tall(x)
     x.font = font(size, BIG)
     size *= Math.min(1, (1.35 * UNIT) / lengthOf(x, big, 0.012 * UNIT))
     x.font = font(size, BIG)
@@ -61,7 +69,7 @@ function drawSide(i: 0 | 1, key: string, big: string, caption: string, rim: Rim[
   })
 }
 
-function drawFront() {
+function drawFront(running = false) {
   const left = goal.kcal - now.kcal
   const macro = (key: 'protein' | 'carbs' | 'fat'): Part[] => {
     const g = Math.round(goal[key] - now[key])
@@ -70,7 +78,7 @@ function drawFront() {
   const rim: Rim[] = [{ parts: macro('protein'), deg: -90, top: true }, { parts: macro('carbs'), deg: 40 }, { parts: macro('fat'), deg: 140 }]
   const big = num(Math.abs(left)), caption = Math.round(left) < 0 ? 'KCAL OVER' : 'KCAL LEFT'
   const key = `${big}${caption}${rim.map((r) => r.parts.map(([t, p]) => t + Math.round(p * 200)))}`
-  drawSide(0, key, big, caption, rim)
+  drawSide(0, key, big, caption, rim, running)
 }
 function drawBack() {
   if (!cur) return
@@ -120,15 +128,18 @@ function place() {
 }
 
 function render() {
-  if (!host || !cur || mode === 'hold' || !wipe()) return
+  if (!host || !cur || mode === 'hold') return
+  const s = mode === 'film' ? shot(reel.t) : null
+  // With chalk in the air there is much more to draw, and everything moves too fast to see every last point of it.
+  if (!wipe(!!s && (!!s.dust || reel.late > 1))) return
   const share = goal.kcal ? now.kcal / goal.kcal : 0
   const side: Pick<Disc, 'faces' | 'reach' | 'core' | 'text'> = { faces: sides, reach: [reach(share), reach(cur.data.back.done)], core: share > 1 ? heat(share - 1) : CORE, text: 1 }
-  if (mode === 'film') {
-    const s = shot(reel.t)
+  if (s) {
     // The name stands on a full green core.
     if (s.dust) smoke(s.dust, false)
     filmPlate(s.name ? { ...s, ...side, reach: [reach(1), side.reach[1]], core: CORE } : { ...s, ...side })
     if (s.dust) smoke(s.dust, true)
+    show()
     reel.room?.(s.dark, reel.t)
     return
   }
@@ -155,7 +166,7 @@ function count(ms = 850) {
       now[k] = a[k] + (cur.data.eaten[k] - a[k]) * e
       goal[k] = g[k] + (cur.data.target[k] - g[k]) * e
     }
-    drawFront()
+    drawFront(true)
   })
 }
 function flat() { S.flip = spring.flip[0] = spring.flip[1] = 0 }
@@ -316,8 +327,8 @@ function rest() {
 /* ---------- the launch film (ui/introFilm.ts, started by ui/introGate.ts) ---------- */
 
 let shot: (t: number) => Shot
-/** Where it is (ms), and who to tell how dark the room is and that the plate has landed. */
-const reel: { t: number; last: number; raf: number; room?: (dark: number, t: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0 }
+/** Where it is (ms), how many frames came late, and who to tell how dark the room is and that the plate has landed. */
+const reel: { t: number; last: number; raf: number; late: number; room?: (dark: number, t: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0, late: 0 }
 
 /** Today is on the page and its plate waits for the film. */
 export const plateReady = (): boolean => mode === 'hold' && !!host && !!cur && home.R > 0
@@ -329,6 +340,7 @@ export function threadFilm(name: TexImageSource): boolean {
   mode = 'live'
   rest()
   render()
+  learnNumbers()
   mode = 'film'
   const from = reel.t // a tap may already have cut it
   for (const t of [DROP, SLAM + 80, 300, START]) { reel.t = t; render() }
@@ -338,10 +350,11 @@ export function threadFilm(name: TexImageSource): boolean {
 const FADE = 90
 /** Plays it, moving from its very first frame. */
 export function playFilm(room: (dark: number, t: number) => void, land: () => void) {
-  Object.assign(reel, { t: Math.max(reel.t, START), last: 0, room, land })
+  Object.assign(reel, { t: Math.max(reel.t, START), last: 0, late: 0, room, land })
   const step = (time: number) => {
     // A late frame slows it for a moment; it never jumps ahead.
     if (reel.last) reel.t += Math.min(34, time - reel.last)
+    if (reel.last && time - reel.last > 25) reel.late++ // a phone that can't keep up gets lighter frames
     reel.last = time
     if (reel.t >= LAND) { touchDown(); return }
     // It comes up softly out of the black.
