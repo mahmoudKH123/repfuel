@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { deleteWeight, logWeight, saveSettings } from '../db/repo'
@@ -25,13 +26,13 @@ import { NUM, WHOLE, WORD } from '../ui/keys'
 import { lessMotion } from '../ui/addParts'
 import { scrollPage, scroller, scrollToTop } from '../ui/scroller'
 import { onTapUp } from '../ui/tap'
-import { click, holdKnob, knob, letGo, pull, rowAt, SPAN, thump, unpull } from '../ui/dialEngine'
+import { catchKnob, click, holdKnob, knob, pull, rowAt, SPAN, spinKnob, thump, unpull } from '../ui/dialEngine'
 import { SetPlate, seatStyle, useDial, usePlate, type Grab } from '../ui/SetPlate'
 import { Choice, Go, Sides, Step, whole } from '../ui/setParts'
 import { TrainingPages } from './SettingsTraining'
 import { LIFE, LifePages, type LifeStep } from './DaySetup'
 
-/* Settings: one black plate. On the list it stands half off the page, a knob that points at a row (turn it, or tap a row).
+/* Settings: one black plate. On the list it stands half off the page, a knob that points at a row (spinning it only plays; a tap opens).
    Open a row and it rolls in and is that page's tool. Drawn by ui/dialEngine.ts. */
 
 type PageId = 'life' | 'targets' | 'training' | 'weight' | 'ai' | 'backup' | 'me'
@@ -48,7 +49,7 @@ const ICONS: Record<string, ReactNode> = {
   ai: <><path d="M3.5 13.5h17a8.5 6.5 0 0 1-17 0z" /><path d="M9.5 21h5" /><path d="M11 2.8c.35 1.9 1 2.55 2.9 2.9-1.9.35-2.55 1-2.9 2.9-.35-1.9-1-2.55-2.9-2.9 1.9-.35 2.55-1 2.9-2.9z" fill="currentColor" strokeWidth={1.2} /></>,
   backup: <path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5M12 12v8M9 17l3 3 3-3" />,
 }
-/** The row the knob points at: the one you opened last. */
+/** The row the knob points at: the one you opened, or left it on, last. */
 let lastRow = 0
 /** The height the list can fill, from the masthead (113 px) to the note above the tab bar's fade (82 px). Measured once per screen height. */
 let room = { screen: 0, list: 0 }
@@ -71,7 +72,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   const plan = useLiveQuery(() => db.plan.orderBy('order').toArray(), []) ?? []
   const [nav, setNav] = useState<Nav | null>(null)
   const [aim, setAim] = useState(lastRow)
-  const [turning, setTurning] = useState(false)
+  const caught = useRef(false)
   const face = useRef<HTMLButtonElement>(null), from = useRef<DOMRect | null>(null)
   const section = useRef<HTMLElement>(null)
   const name = settings.name || 'Mahmoud'
@@ -104,19 +105,19 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   }
   usePlate(nav ? null : { key: 'list', list: { at: aim, of: rows.length, row, lead } }, {
     grab: (g: Grab) => {
-      if (g.phase === 'tap') {
+      // At once: the light moves in the same frame as the mark.
+      const spin = () => spinKnob((i) => { haptic(); flushSync(() => setAim(i)) }, (i) => { lastRow = i })
+      if (g.phase === 'down') caught.current = catchKnob()
+      // A touch that only stops it opens nothing.
+      else if (g.phase === 'tap' && caught.current) spin()
+      else if (g.phase === 'tap') {
         const i = Math.round((spot.y - lead - Math.cos(g.a * 2 * Math.PI) * g.r * spot.R) / row - 0.5)
         if (rows[i]) { haptic(); openRow(i) }
       } else if (g.phase === 'move') {
         holdKnob(g.da * 2 * Math.PI)
-        setTurning(true)
         const i = rowAt(rows.length)
         if (i !== aim) { haptic(); setAim(i) }
-      } else if (g.phase === 'up' && turning) {
-        letGo()
-        setTurning(false)
-        openRow(aim)
-      }
+      } else if (g.phase === 'up') spin()
     },
   })
 
@@ -199,7 +200,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
 
       <div className="sx-stage" style={{ '--rows': `${rows.length * row + lead * 2}px`, '--knob': `${spot.R}px` } as CSSProperties}>
         <SetPlate open={!!nav} />
-        <ul className={`sx-rows${turning ? ' turning' : ''}`} inert={!!nav} style={{ '--row': `${row}px`, top: lead } as CSSProperties}>
+        <ul className="sx-rows" inert={!!nav} style={{ '--row': `${row}px`, top: lead } as CSSProperties}>
           {rows.map((r, i) => (
             <li key={r.id} className={i === aim ? 'aim' : ''} style={{ '--w': `${reach(i + 0.5)}px`, '--l': `${reach(i)}px`, '--i': i } as CSSProperties}>
               <button type="button" {...onTapUp(() => openRow(i))} aria-label={`${r.title}: ${r.value}`}>
