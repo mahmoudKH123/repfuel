@@ -2,6 +2,7 @@ import { DIAL } from './dialShader'
 import { FILM } from './filmShader'
 import { FOOD_PLATE } from './foodPlateShader'
 import { FRAGMENT, VERTEX } from './plateShader'
+import { between, GRAIN, GRAIN_VERTEX, GRAINS, LANDS, PICTURES, SMOKE_SHADER } from './smokeShader'
 
 /* What every plate in the app is drawn with: one WebGL canvas with one shader (ui/plateShader.ts), the lettering, and the
    springs that move it. Home's plate is ui/plateEngine.ts, Train's is ui/liftEngine.ts. Only one is on screen at a time;
@@ -33,6 +34,8 @@ let dinner: { program: WebGLProgram; at: Spots } | null = null
 let dial: { program: WebGLProgram; at: Spots } | null = null
 /** The launch film's; only there while it plays. */
 let film: { program: WebGLProgram; at: Spots } | null = null
+/** The film's smoke and grains of chalk (ui/smokeShader.ts); without them the film simply has none. */
+let blast: { program: WebGLProgram; at: Spots } | null = null, grain: { program: WebGLProgram; at: Spots } | null = null
 let noDial = false // this phone draws the other plates but not that one
 let dead = false // this phone can't draw it: Today shows the flat Fuel Bar and Train a flat plate instead
 let lost = false // iOS took the GPU away while the app was in the background
@@ -55,9 +58,9 @@ const redrawAll = () => painters.forEach((p) => p.redraw())
 export const renderAll = () => painters.forEach((p) => p.render())
 
 /** Gives the graphics card a shader to compile, without waiting for it. */
-function begin(g: WebGL2RenderingContext, fragment: string): WebGLProgram | null {
+function begin(g: WebGL2RenderingContext, fragment: string, vertex = VERTEX): WebGLProgram | null {
   const program = g.createProgram()
-  for (const [type, source] of [[g.VERTEX_SHADER, VERTEX], [g.FRAGMENT_SHADER, fragment]] as const) {
+  for (const [type, source] of [[g.VERTEX_SHADER, vertex], [g.FRAGMENT_SHADER, fragment]] as const) {
     const s = g.createShader(type)
     if (!s) return null
     g.shaderSource(s, source)
@@ -80,7 +83,7 @@ function compile(g: WebGL2RenderingContext, fragment: string, program = begin(g,
 /** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
 function build(g: WebGL2RenderingContext): boolean {
   const made = compile(g, FRAGMENT)
-  dinner = dial = film = null
+  dinner = dial = film = blast = grain = puff = drift = null
   if (!made) return false
   main = made.program
   at = made.at
@@ -245,37 +248,81 @@ export interface FilmDisc extends Disc {
   /** How high it is above the page (0 to 1): its shadow spreads. */
   lift?: number
   shade?: number
+  hit?: number
+  /** Chalk on the plates: laid on before the hit, and the marks it leaves (0 to 1). */
+  chalk?: [number, number]
+  /** Seconds since the slam, for the shadow the chalk in the air throws on it. */
+  dust?: { age: number }
   /** Where the light comes from. */
   key?: Vec
   /** How far away it is seen from, in plate radii. */
   camera?: number
 }
 const KEY: Vec = [-0.46, 0.62, 0.64] // as in ui/plateShader.ts
-const NAME = 15 // the name's texture unit: every phone with WebGL 2 has 16
-let named: WebGLTexture | null = null
-let filming: WebGLProgram | null = null
+const NAME = 15, PUFF = 14, DRIFT = 13 // the name's and the chalk's texture units: every phone with WebGL 2 has 16
+let named: WebGLTexture | null = null, puff: WebGLTexture | null = null, drift: WebGLTexture | null = null
+/** Which pictures of the chalk have arrived; the small ones first. */
+let poured: boolean[] = [], drifts = false
+let filming: WebGLProgram | null = null, blasting: WebGLProgram | null = null, graining: WebGLProgram | null = null
 
 /** The film is coming: its shader compiles while the app's data loads. */
-export function filmSoon() { if (gl && !lost) filming = begin(gl, FILM) }
-/** Gets the film ready: its shader, and the picture of the name (public/name.webp). False when this phone can't. */
+export function filmSoon() {
+  if (!gl || lost) return
+  filming = begin(gl, FILM)
+  blasting = begin(gl, SMOKE_SHADER)
+  graining = begin(gl, GRAIN, GRAIN_VERTEX)
+}
+/** Gets the film ready: its shader, and the picture of the name (public/name.webp). The chalk's pictures are still empty; pourSmoke fills them. False when this phone can't. */
 export function filmReady(name: TexImageSource): boolean {
   if (!plateWorks() || !gl || lost) return false
   film ??= compile(gl, FILM, filming && gl.isProgram(filming) ? filming : undefined)
-  filming = null
+  blast ??= blasting && gl.isProgram(blasting) ? compile(gl, SMOKE_SHADER, blasting) : null
+  grain ??= graining && gl.isProgram(graining) ? compile(gl, GRAIN, graining) : null
+  filming = blasting = graining = null
   gl.useProgram(main)
   if (!film) return false
   named ??= gl.createTexture()
-  gl.activeTexture(gl.TEXTURE0 + NAME)
-  gl.bindTexture(gl.TEXTURE_2D, named)
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+  hold(gl, NAME, named)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, name)
+  if (blast && !puff) {
+    hold(gl, PUFF, puff = gl.createTexture(), gl.TEXTURE_2D_ARRAY)
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, 768, 1632, PICTURES)
+    hold(gl, DRIFT, drift = gl.createTexture())
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, 2496, 816)
+    poured = []
+    drifts = false
+  }
   return true
 }
-/** It has been shown: its shader and picture leave the graphics card. */
+/** The chalk comes one picture at a time (public/smoke), so that no single one holds up a frame: number `i`, or the small ones ('m'). */
+export function pourSmoke(i: number | 'm', picture: TexImageSource) {
+  if (!gl || lost || !puff) return
+  if (i === 'm') {
+    gl.activeTexture(gl.TEXTURE0 + DRIFT)
+    gl.bindTexture(gl.TEXTURE_2D, drift)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RED, gl.UNSIGNED_BYTE, picture)
+    drifts = true
+    return
+  }
+  gl.activeTexture(gl.TEXTURE0 + PUFF)
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, puff)
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 768, 1632, 1, gl.RED, gl.UNSIGNED_BYTE, picture)
+  poured[i] = true
+}
+/** Makes this the picture of that texture unit. */
+function hold(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture | null, kind: number = gl.TEXTURE_2D) {
+  gl.activeTexture(gl.TEXTURE0 + unit)
+  gl.bindTexture(kind, tex)
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(kind, k, v)
+}
+/** It has been shown: its shaders and pictures leave the graphics card. */
 export function filmOver() {
   gl?.deleteTexture(named)
   if (film) gl?.deleteProgram(film.program)
-  named = film = null
+  gl?.deleteTexture(puff)
+  gl?.deleteTexture(drift)
+  for (const p of [blast, grain]) if (p) gl?.deleteProgram(p.program)
+  named = puff = drift = film = blast = grain = null
 }
 /** One moment of it, on the whole canvas. False when it can't be drawn. */
 export function filmPlate(o: FilmDisc): boolean {
@@ -289,6 +336,12 @@ export function filmPlate(o: FilmDisc): boolean {
   gl.uniform3fv(u.uKey, o.key ?? KEY)
   gl.uniform1f(u.uLift, o.lift ?? 0)
   gl.uniform1f(u.uBore, o.bore ?? 0)
+  gl.uniform1f(u.uHit, o.hit ?? 0)
+  gl.uniform2fv(u.uChalk, o.chalk ?? [0, 0])
+  const air = o.dust && drifts ? between(o.dust.age, false) : null
+  gl.uniform1i(u.uV, DRIFT)
+  gl.uniform4f(u.uAir, air?.i ?? 0, air?.f ?? 0, air ? air.first * (1 - air.gone ** 3) : 0, 0)
+  if (air) gl.uniform4fv(u.uBox, [...air.a.slice(1), ...air.b.slice(1)])
   gl.uniform1f(u.uNm, o.name ? 1 : 0)
   gl.uniform1i(u.uW, NAME)
   gl.uniform1f(u.uDb, bar ? 1 : 0)
@@ -299,6 +352,50 @@ export function filmPlate(o: FilmDisc): boolean {
   gl.useProgram(main)
   return true
 }
+/** The chalk `age` seconds after a hit, round the dumbbell or plate where it is now. `front`: what is in front of it and the
+ *  loose grains, otherwise what is behind; `land`: round the plate that landed on Home instead. `room`: how light the room is. */
+export function smoke(o: Dust, front: boolean, land = false) {
+  const m = between(o.age, land)
+  if (!gl || !blast || !puff || !drifts || !m) return
+  const d = canvas.width / W, x = o.x * d, y = o.y * d, at = (i: number) => (land ? PICTURES - Math.ceil(LANDS / 2) + (i >> 1) : i)
+  gl.disable(gl.SCISSOR_TEST)
+  if (poured[at(m.i)] && poured[at(m.i + 1)] && !(land && front)) {
+    const u = blast.at
+    gl.useProgram(blast.program)
+    gl.uniform2f(u.uRes, canvas.width, canvas.height)
+    gl.uniform2f(u.uP, x, y)
+    gl.uniform1f(u.uR, o.R * d)
+    gl.uniform1i(u.uS, PUFF)
+    gl.uniform1i(u.uV, DRIFT)
+    gl.uniform1f(u.uLay, front ? 0 : 1)
+    gl.uniform1f(u.uLand, land ? 1 : 0)
+    gl.uniform1f(u.uAge, o.age)
+    gl.uniform1f(u.uRoom, o.room)
+    gl.uniform1f(u.uFade, m.first * (1 - m.gone ** 4))
+    gl.uniform4f(u.uWhen, m.i, m.f, m.back, m.on)
+    gl.uniform4fv(u.uBox, [...m.a.slice(1), ...m.b.slice(1)])
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+  if (grain && o.age > 0) {
+    const u = grain.at
+    gl.useProgram(grain.program)
+    gl.uniform2f(u.uRes, canvas.width, canvas.height)
+    gl.uniform2f(u.uP, x, y)
+    gl.uniform1f(u.uR, o.R * d)
+    gl.uniform1f(u.uCam, o.camera)
+    gl.uniform1f(u.uAge, o.age)
+    gl.uniform1f(u.uLand, land ? 1 : 0)
+    gl.uniform1f(u.uD, d)
+    gl.uniform1f(u.uSide, front ? 1 : -1)
+    gl.uniform1f(u.uSunk, o.sunk ?? 0)
+    gl.uniformMatrix3fv(u.uM, false, o.turn)
+    gl.drawArrays(gl.TRIANGLES, 0, 6 * (land ? 110 : GRAINS))
+  }
+  gl.useProgram(main)
+}
+export interface Dust { age: number; x: number; y: number; R: number; turn: Mat; camera: number; room: number
+  /** How far the dumbbell has gone down since the hit, in plate radii. */
+  sunk?: number }
 /** Says when the graphics card has finished everything it has been given so far. */
 export function drawn(): () => boolean {
   const g = gl, mark = g?.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0)

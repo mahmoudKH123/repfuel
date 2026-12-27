@@ -1,6 +1,7 @@
-import { LAND } from './introFilm'
+import { LAND, TOP } from './introFilm'
 import { cutFilm, plateReady, playFilm, settlePlate, threadFilm } from './plateEngine'
-import { drawn, filmOver, filmSoon, plateWorks } from './plateGL'
+import { drawn, filmOver, filmSoon, plateWorks, pourSmoke } from './plateGL'
+import { PICTURES } from './smokeShader'
 
 /* The launch film on the page. What it looks like is ui/introFilm.ts; Home's plate engine plays it on Home's own canvas,
    over Home's own light, which a black sheet (.intro) keeps dark. The rest of the page waits, already drawn (index.css),
@@ -73,6 +74,24 @@ export function mountIntro() {
   let ready = false
   name.src = `${import.meta.env.BASE_URL}name.webp`
   name.decode().then(() => { ready = true }, finish)
+  /** The chalk of the hits, one picture a frame while the name is on screen: the film never waits for it, and goes on without it. */
+  const smoke = async () => {
+    const get = async (i: number | 'm') => {
+      const picture = new Image()
+      picture.src = `${import.meta.env.BASE_URL}smoke/${i}.webp`
+      await picture.decode()
+      return picture
+    }
+    const all = (['m', ...Array(PICTURES).keys()] as const).map((i, n) => ({ i, n, picture: null as Promise<HTMLImageElement> | null }))
+    for (const one of all) {
+      // Three ahead: the next is always ready, and the phone is never busy with all of them at once.
+      for (const next of all.slice(one.n, one.n + 3)) { next.picture ??= get(next.i); next.picture.catch(() => {}) }
+      const picture = await one.picture!
+      await new Promise((go) => requestAnimationFrame(go))
+      if (over) return
+      pourSmoke(one.i, picture)
+    }
+  }
 
   // It starts when Today is on the page, the graphics card has drawn everything once and the phone is calm (three frames
   // in a row on time), so nothing gets in its way. Until then the screen is black, which is also how the film begins.
@@ -90,12 +109,13 @@ export function mountIntro() {
       cancelAnimationFrame(frame)
       window.clearTimeout(timeout)
       window.setTimeout(() => { if (root.dataset.intro !== 'reveal') finish() }, LAND * 2)
+      window.setTimeout(() => { smoke().catch(() => {}) }, 350)
       let lit = false
       // At once, also from the Home Screen: by now iOS has taken its own launch screen away.
-      playFilm((dark) => {
+      playFilm((dark, t) => {
         veil.style.opacity = Math.min(0.99, dark).toFixed(3)
         // The strip under the clock comes up with the room (today.css).
-        if (!lit && dark < 0.279) { lit = true; root.dataset.intro = 'light' }
+        if (!lit && t > TOP) { lit = true; root.dataset.intro = 'light' }
       }, land)
     }
   }
@@ -113,12 +133,12 @@ function arrive() {
   const enter = (selector: string, from: number, delay: number) => {
     document.querySelectorAll(selector).forEach((el) => el.animate([
       { opacity: 0, translate: `0 ${from}px` }, { opacity: 1, translate: '0 0' },
-    ], { duration: 540, delay, easing: 'cubic-bezier(0.22, 1.25, 0.36, 1)', fill: 'backwards' }))
+    ], { duration: 540, delay, easing: 'cubic-bezier(0.2, 1.42, 0.36, 1)', fill: 'backwards' }))
   }
-  enter('.hm-kick, .hm-day, .hm-word svg', 16, 0)
-  enter('.hm .td-report', 16, 50)
-  enter('.hm-water', -18, 0)
-  enter('.hm .dayview', -18, 50)
-  enter('.hm .hm-week', -18, 100)
-  enter('.app > .tabs', 26, 90)
+  enter('.hm-kick, .hm-day, .hm-word svg', 26, 0)
+  enter('.hm .td-report', 26, 50)
+  enter('.hm-water', -34, 0)
+  enter('.hm .dayview', -38, 50)
+  enter('.hm .hm-week', -42, 100)
+  enter('.app > .tabs', 40, 90)
 }

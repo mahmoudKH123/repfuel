@@ -1,4 +1,5 @@
 import { FRAGMENT } from './plateShader'
+import { SMALL } from './smokeShader'
 
 /* The launch film's shader (ui/introFilm.ts): Home's plate with the rest of a dumbbell behind it, so the plate the film
    lands on is Home's own. The dumbbell is nine round parts on one axis; every pixel goes through them from the nearest to
@@ -6,10 +7,12 @@ import { FRAGMENT } from './plateShader'
    of the first plate (public/name.webp: how far each point is from the letters, so they stay sharp at any size).
    uDb 1 = the whole dumbbell, 0 = only the plate; uO where its front plate stands; uX how far the black, green and outer
    plates are pulled apart, and from the dumbbell's middle to its ends; uFuel the level and tilt of the fuel; uNm the name
-   instead of the lettering; uBore how solid the dark in the hole is; uLift how high it is above the page. */
+   instead of the lettering; uBore how solid the dark in the hole is; uLift how high it is above the page; uHit the flash as the plates
+   slam; uChalk the chalk laid on the plates before the hit, and the marks of it after; uAir, uBox and uV the shadow of the
+   chalk in the air (ui/smokeShader.ts). */
 
 const CHANGES: [string, string][] = [
-  ['uniform sampler2D uA,uB;', 'uniform sampler2D uA,uB,uW;\nuniform float uDb,uNm,uBore,uLift;\nuniform vec3 uO,uKey;\nuniform vec4 uX;\nuniform vec2 uFuel;'],
+  ['uniform sampler2D uA,uB;', 'uniform sampler2D uA,uB,uW,uV;\nuniform vec4 uAir,uBox[2];\nuniform vec2 uChalk;\nuniform float uDb,uNm,uBore,uLift,uHit;\nuniform vec3 uO,uKey;\nuniform vec4 uX;\nuniform vec2 uFuel;'],
   ['const vec3 KEY=vec3(-.46,.62,.64);', ''],
   ['normalize(KEY)', 'normalize(uKey)'],
   // The name: how far a point is inside its letters, in plate radii (less than 0 outside).
@@ -22,7 +25,26 @@ const CHANGES: [string, string][] = [
   }
   float eb=(`],
   ['  ao*=1.-.5*hs*', '  if(nm)hs=smoothstep(-.012,.01,word(p+l.xy*.02));\n  ao*=1.-.5*hs*'],
-  ['void main() {', `// Where part i stands on the axis (from the middle), half its width, its radius, and what it is made of: 0 black rubber,
+  ['void main() {', `${SMALL}
+// How much of the lamp gets through the chalk in the air at a point of the picture.
+float clear(vec2 p) {
+  if(uAir.z<=0.)return 1.;
+  float a=small(uV,uAir.x,vec2(3,0),inside(p,uBox[0])),b=small(uV,uAir.x+1.,vec2(3,0),inside(p,uBox[1]));
+  return mix(1.,mix(a,b,uAir.y),uAir.z);
+}
+// The light the chalk throws around itself.
+float bounce(vec2 p) {
+  if(uAir.z<=0.)return 0.;
+  float a=small(uV,uAir.x,vec2(3,1),inside(p,uBox[0])),b=small(uV,uAir.x+1.,vec2(3,1),inside(p,uBox[1])),c=mix(a,b,uAir.y);
+  return c*c*uAir.z;
+}
+// Chalk on rubber: rubbed on in patches, k = how much.
+vec3 chalky(vec3 b,vec2 p,float k) {
+  if(k<=0.)return b;
+  float n=no(p*1.9)*.5+no(p*5.3+4.)*.3+no(p*21.)*.2;
+  return mix(b,vec3(.52,.53,.51),k*smoothstep(.22,.92,n)*(.55+.45*no(p*90.))*(.7+.3*no(p*210.)));
+}
+// Where part i stands on the axis (from the middle), half its width, its radius, and what it is made of: 0 black rubber,
 // 1 green, 2 steel, 3 the fuel in its glass.
 vec4 part(int i) {
   int k=i<4?i:8-i;
@@ -95,7 +117,7 @@ vec4 dumbbell(vec3 a,vec3 d,vec3 l,vec3 v) {
           }
         } else {
           vec3 n=normalize(vec3(f/max(rr,1e-4)*pow(clamp((rr-r+.07)/.07,0.,1.),2.2)*.9,sg));
-          c=mt==2?steel(n,vec3(f,q.x),l,v):rubber(n,mt==1?uCore[1]:uBody,l,v,up);
+          c=mt==2?steel(n,vec3(f,q.x),l,v):rubber(n,chalky(mt==1?uCore[1]:uBody,f+q.x*3.,uChalk.x*.32+uChalk.y*.24),l,v,up);
           c*=1.-.62*exp(-max(rr-lr,0.)/.06)*exp(-max(gap,0.)/.12);
         }
         C+=(1.-K)*k*c;
@@ -109,14 +131,14 @@ vec4 dumbbell(vec3 a,vec3 d,vec3 l,vec3 v) {
         if(k>0.) {
           o=clamp(o,-1.,1.);
           vec3 hp=vec3(a.xy+d.xy*t,z),c;
-          if(mt==3)c=fuel(hp,d,r,l,v,up);
+          if(mt==3){c=fuel(hp,d,r,l,v,up);if(uChalk.y>0.)c=mix(c,vec3(.50,.51,.48),uChalk.y*(.03+.20*smoothstep(.3,1.,dot(hp.xy/r,up.xy)))*(.4+.6*no(vec2(hp.z*60.,atan(hp.y,hp.x)*20.))));}
           else {
             vec3 n=normalize(vec3(hp.xy/r,pow(abs(o),6.)*sign(o)*.8));
             if(mt==2)c=steel(n,hp,l,v);
             else {
               float y=atan(hp.y,hp.x)*150.;
               n.xy+=(vec2(no(vec2(z*190.,y)),no(vec2(z*190.+9.,y)))-.5)*.12;
-              c=rubber(normalize(n),mt==1?uCore[1]:uBody,l,v,up);
+              c=rubber(normalize(n),chalky(mt==1?uCore[1]:uBody,vec2(y*.022,z*2.+q.x),uChalk.y*(.10+.24*smoothstep(.6,1.,abs(o))+.40*smoothstep(.2,1.,dot(normalize(n),up)))),l,v,up);
               if(mt==0)c*=1.-.35*smoothstep(.2,.0,abs(o));
             }
           }
@@ -137,6 +159,9 @@ void main() {`],
     vec4 k=dumbbell(la,ld,l,v);
     float s3=.5*(1.-smoothstep(.7-.3*uLift,1.36+.5*uLift,length(w-vec2(.085,-.115)*(1.+2.4*uLift)))),
       s4=.5*(1.-uLift)*(1.-smoothstep(.94-.2*uLift,1.07+.2*uLift,length(w-vec2(.0255,-.0345)*(1.+2.4*uLift))));
+    float bo=bounce(w);
+    // In its shadow, in its light, and seen through the bright air in front of the lens.
+    k.rgb=(k.rgb*(1.+.9*uHit)*mix(.34,1.,clear(w))*(1.+1.5*bo)+vec3(.95,.97,1.)*.045*bo*k.a)*(1.+(ha(floor(gl_FragCoord.xy*.5)+fract(uAir.y*7.)*31.)-.5)*.16*uAir.z);
     o=vec4(pow(clamp(k.rgb/max(k.a,1e-4),0.,1.),vec3(1./2.2))*k.a,k.a+(1.-(1.-s3)*(1.-s4))*uShade*(1.-k.a));
     return;
   }
