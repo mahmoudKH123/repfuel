@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { Exercise, LoggedSet, PlanDay, TrainSession, WeekPlan, WeightUnit } from '../db/types'
-import { addExerciseToDay, ensureWeek, keepWeight, removeExerciseFromDay, saveExercise, setSetsDone, setSuperset } from '../db/repo'
+import { addExerciseToDay, ensureWeek, keepWeight, pickWeight, removeExerciseFromDay, saveExercise, setSetsDone, setSuperset } from '../db/repo'
 import { undoable } from '../db/undo'
 import { addDays, formatDay } from '../logic/dates'
 import { dayList, groupsOf, nextStep, type DayExercise } from '../logic/plan'
 import { DEFAULT_WEEK, FULL_DAY, dayIndex, trainedDays, weekOf } from '../logic/schedule'
-import { aimFor, breakAt, describeChange, fmtClock, fmtReps, fmtWeight, lastReps, lastTime, platesFor, readyToMove, restFor, restartAt, setsToBreak, withWeight } from '../logic/train'
+import { aimFor, breakAt, breaks, climbed, describeChange, fmtClock, fmtReps, fmtWeight, justBroke, lastReps, lastTime, pickedWeight, platesFor, readyToMove, restFor, restartAt, setsToBreak, startAt, withWeight, type LastTime } from '../logic/train'
 import { LiftPlate } from '../ui/LiftPlate'
-import { choose, knock, offer, pinch, type Lift, type Side } from '../ui/liftEngine'
+import { choose, knock, offer, pinch, takeOff, type Lift, type Side } from '../ui/liftEngine'
 import { plateWorks } from '../ui/plateGL'
 import { haptic } from '../ui/haptic'
 import { useSettings } from '../ui/hooks'
@@ -25,7 +25,7 @@ import { useWeekPlan } from '../ui/weekPlan'
 type Group = DayExercise[]
 
 /** Beats between things, ms: the full rim stays a moment before the small plates come or the next lift rolls in. */
-const BEAT = { ask: 900, next: 1100, ticked: 500, stay: 450, said: 1900 }
+const BEAT = { early: 650, ask: 900, next: 1100, ticked: 500, stay: 450, said: 1900 }
 
 /** Saves an edited lift. The undo pill gets the name, and what changed on its own line ("45 → 40 kg"). */
 function saveEdit(from: Exercise, to: Exercise) {
@@ -92,7 +92,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   const lastBy = useMemo(() => {
     const m = new Map<string, { date: string; dayId: string; log: LoggedSet[]; stay: boolean }>()
     for (const s of before) for (const [id, log] of Object.entries(s.log ?? {})) {
-      if (!m.has(id)) m.set(id, { date: s.date, dayId: s.dayId, log, stay: !!s.stay?.includes(id) })
+      if (!m.has(id)) m.set(id, { date: s.date, dayId: s.dayId, log, stay: !!s.stay?.includes(id) || !!s.up?.[id] })
     }
     return m
   }, [before])
@@ -101,13 +101,22 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   const ready = (e: Exercise, log = logOf(e)) => readyToMove(e, log) && !session?.stay?.includes(e.id)
   /** Ready since last time (the app was closed before you picked): asked before the first set of this one. */
   const owed = (e: Exercise) => { const b = lastBy.get(e.id); return !!b && b.dayId === dayId && !b.stay && readyToMove(e, b.log) }
-  const asksOf = (g: Group) => (groupDone(g) ? g.filter((e) => ready(e)) : g.every((e) => !count(e)) ? g.filter(owed) : [])
+  /** Picked already, in the middle of the lift: it goes on once the last set is in. */
+  const upTo = (e: Exercise, log = logOf(e)) => pickedWeight(e, log, session?.up?.[e.id])
+  // Lifts you said Later to, with the set it was after.
+  const [putOff, setPutOff] = useState<string[]>([])
+  /** The set that just went in was the one that breaks the weight: the plates come during the rest. Only for that set; after
+   *  that it waits for the last one. */
+  const early = (e: Exercise) => justBroke(e, logOf(e)) && ready(e) && !upTo(e) && !putOff.includes(`${e.id}:${count(e)}`)
+  /** Both lifts of a superset have done this round. */
+  const level = (g: Group) => { const top = Math.max(...g.map(count)); return g.every((y) => count(y) >= Math.min(top, y.sets)) }
+  const asksOf = (g: Group) => (groupDone(g) ? g.filter((e) => ready(e) && !upTo(e)) : g.every((e) => !count(e)) ? g.filter(owed) : level(g) ? g.filter(early) : [])
 
   // The lift on the plate. `hold`: it just finished and stays a moment. `moved`: it says its new weight.
   const [picked, setPicked] = useState<string | null>(null)
   const [dir, setDir] = useState<1 | -1>(1)
   const [hold, setHold] = useState<'ask' | 'next' | null>(null)
-  const [moved, setMoved] = useState<{ id: string; to: number } | null>(null)
+  const [moved, setMoved] = useState<{ id: string; to: number; early?: boolean } | null>(null)
   const [flying, setFlying] = useState(false)
   const held = hold !== null || moved !== null
   const mine = picked ? groupOf(picked) : undefined
@@ -118,6 +127,8 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   const asks = g && !held && !editing ? asksOf(g) : []
   const ask = asks[0] as DayExercise | undefined
   const adding = !!ask || !!moved
+  /** Picking while the rest runs: the clock and the button stay, so you can also just carry on. */
+  const soon = !!g && !groupDone(g) && g.some((x) => count(x) > 0) && (!!ask || !!moved?.early)
   const turn = g ? nextStep(g, count) : null
 
   // Changing the weight on the plate, and the reps for the set in hand (the aim until − or + says otherwise).
@@ -142,8 +153,9 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
 
   const e = g?.[Math.min(face, g.length - 1)]
   const edit = e && draft?.id === e.id ? draft : null
-  const setKey = e ? `${e.id}:${count(e)}` : ''
-  const reps = e ? (turned?.key === setKey ? turned.reps : aimFor(e, count(e), last(e))) : 0
+  const hand = soon && turn ? turn.e : e
+  const setKey = hand ? `${hand.id}:${count(hand)}` : ''
+  const reps = hand ? (turned?.key === setKey ? turned.reps : startAt(hand, count(hand), logOf(hand), last(hand))) : 0
 
   const [rest, setRestState] = useState<Rest | null>(loadRest)
   // Rest-over notification on: every change to the rest (start, +15, skip, undo) is sent to the server's timer.
@@ -183,7 +195,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   const after = (ms: number, run: () => void) => { window.clearTimeout(later.current); later.current = window.setTimeout(run, ms) }
   useEffect(() => () => window.clearTimeout(later.current), [])
   /** Nothing pending: the plate is free to show what you asked for. */
-  const clear = () => { window.clearTimeout(later.current); setHold(null); setMoved(null); setDraft(null) }
+  const clear = () => { window.clearTimeout(later.current); takeOff(); setHold(null); setMoved(null); setDraft(null) }
 
   /** The next lift still to do that way round. */
   const nextOpen = (start: Group | undefined, d: 1 | -1, isFull = groupDone): Group | undefined => {
@@ -211,7 +223,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     const left = (y: Exercise) => (y.id === x.id ? log.length : count(y))
     const isFull = (z: Group) => z.every((y) => left(y) >= y.sets)
     const finished = isFull(mates)
-    const asking = finished && mates.some((y) => (y.id === x.id ? ready(y, log) : ready(y)))
+    const asking = finished && mates.some((y) => (y.id === x.id ? ready(y, log) && !upTo(y, log) : ready(y) && !upTo(y)))
     if (finished && (mates === g || asking)) {
       if (mates !== g) { setDir(1); setDraft(null) }
       setPicked(x.id)
@@ -228,18 +240,21 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
         setRest({ endsAt: Date.now() + total * 1000, total, next: then })
       }
     }
-    void undoable(x.name, () => setSetsDone(today, dayId, x.id, log.length, x.sets, ids, log), { detail, onUndo: backTo(x.id, rest) })
+    const to = log.length >= x.sets ? upTo(x, log) : undefined
+    void undoable(x.name, () => setSetsDone(today, dayId, x.id, log.length, x.sets, ids, log), { detail: to ? `Next workout ${fmtWeight(to)} ${x.unit}` : detail, onUndo: backTo(x.id, rest) })
   }
   const sets = (x: DayExercise, n: number, r: (k: number) => number): LoggedSet[] =>
     Array.from({ length: n }, (_, k) => logOf(x)[k] ?? { w: x.noWeight ? 0 : x.weight, r: r(k) })
   const logSet = () => {
     // Nothing to log, or the plate is still turning to the other lift of the superset: this tap was for that one.
-    if (!e || adding || held || turn?.e.id !== e.id) return
+    if (!hand || flying || (adding && !soon) || (held && !moved?.early) || turn?.e.id !== hand.id) return
+    if (moved) { window.clearTimeout(later.current); setMoved(null) }
     haptic()
     setGo(false)
-    knock(e.reps && reps >= breakAt(e.reps) ? 5 : 3.4, true)
-    const n = tracking ? count(e) + 1 : e.sets, r = e.reps ? ` · ${fmtReps(reps)}` : ''
-    save(e, sets(e, n, () => reps), tracking ? `Set ${n} of ${e.sets}${r}` : `Done${r}`, BEAT.next, true)
+    const x = hand
+    knock(x.reps && reps >= breakAt(x.reps) ? 5 : 3.4, true)
+    const n = tracking ? count(x) + 1 : x.sets, r = x.reps ? ` · ${fmtReps(reps)}` : ''
+    save(x, sets(x, n, () => reps), tracking ? `Set ${n} of ${x.sets}${r}` : `Done${r}`, BEAT.next, true)
   }
   /** The circle in the list: the whole lift at once (sets you haven't logged count as their aim), or none of it. */
   const tick = (x: DayExercise) => {
@@ -256,22 +271,29 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   useLayoutEffect(() => {
     const spots = adds.current?.querySelectorAll('button')
     if (!askId || !askUnit || !spots) return
-    offer([...spots], platesFor(askUnit).map((p) => `+${fmtWeight(p)}`), askUnit.toUpperCase())
+    const come = () => offer([...spots], platesFor(askUnit).map((p) => `+${fmtWeight(p)}`), askUnit.toUpperCase())
+    const t = soon ? window.setTimeout(come, BEAT.early) : (come(), 0)
     // The top of the page, or on a small screen just far enough down for both plates and their weights to clear the tabs.
-    const tabs = document.querySelector('.tabs')?.getBoundingClientRect().top ?? window.innerHeight
+    const tabs = document.querySelector(soon ? '.lf-dock' : '.tabs')?.getBoundingClientRect().top ?? window.innerHeight
     scrollPage(Math.max(0, (scroller()?.scrollTop ?? 0) + spots[0].getBoundingClientRect().bottom + 44 - tabs), true)
-  }, [askId, askUnit])
+    return () => window.clearTimeout(t)
+  }, [askId, askUnit, soon])
   /** You tapped one of the two: it lands on the big plate, then the next lift rolls in. */
   const take = (i: number) => {
     if (!ask || !g || flying) return
-    const x = ask, home = g, more = asks.length > 1, finished = groupDone(g), to = x.weight + platesFor(x.unit)[i], n = nextOpen(g, 1)
+    const x = ask, home = g, more = asks.length > 1, finished = groupDone(g), to = x.weight + platesFor(x.unit)[i], n = nextOpen(g, 1), mid = soon
     setFlying(true)
     haptic()
     choose(i, () => {
       setFlying(false)
       haptic(200)
       scrollToTop(true)
-      setMoved({ id: x.id, to })
+      setMoved({ id: x.id, to, early: mid })
+      if (mid) {
+        void undoable(x.name, () => pickWeight(today, x.id, to), { detail: `Next workout ${fmtWeight(to)} ${x.unit}`, onUndo: () => { clear(); setPicked(x.id) } })
+        after(BEAT.said, () => setMoved(null))
+        return
+      }
       void undoable(x.name, () => saveExercise(withWeight(x, to)), { detail: `${fmtWeight(x.weight)} → ${fmtWeight(to)} ${x.unit}`, onUndo: () => { clear(); setPicked(x.id) } })
       after(BEAT.said, () => {
         setMoved(null)
@@ -284,6 +306,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     if (!ask || !g || flying) return
     const finished = groupDone(g), x = ask
     haptic()
+    if (soon) { setPutOff([...putOff, `${x.id}:${count(x)}`]); scrollToTop(true); return }
     scrollToTop(true)
     void undoable(x.name, () => keepWeight(finished ? today : lastBy.get(x.id)!.date, x.id), { detail: `Stays at ${fmtWeight(x.weight)} ${x.unit}`, onUndo: () => { clear(); setPicked(x.id) } })
     setPicked(x.id)
@@ -319,13 +342,16 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
       const r = k < n ? log[k]?.r : 0
       return r ? (d.sets > 5 ? String(r) : fmtReps(r).toUpperCase()) : d.sets > 6 ? String(k + 1) : `SET ${k + 1}`
     })
-    const base = { labels, done: n }, u = d.unit.toUpperCase()
+    // Each piece climbs from the restart to the break; the set in hand shows the reps on the button.
+    const climb = (r: number) => (d.reps ? Math.max(0.08, climbed(d, r)) : 1)
+    const fill = labels.map((_, k) => (k < n ? (log[k]?.r ? climb(log[k].r) : 1) : k === n && x === hand && !d.noWeight && d.reps && !edit && !held ? climb(reps) : 0))
+    const base = { labels, done: n, fill }, u = d.unit.toUpperCase()
     const weight = d.noWeight ? { big: 'ADD' } : { big: fmtWeight(d.weight), unit: u }
-    if (moved?.id === x.id) return { labels: labels.map((_, k) => `SET ${k + 1}`), done: 0, big: fmtWeight(moved.to), unit: u, caption: fmtReps(restartAt(x.reps)).toUpperCase(), quiet: true }
+    if (moved?.id === x.id) return { ...(moved.early ? { labels, done: n, fill: fill.map((v, k) => (k < n ? v : 0)) } : { labels: labels.map((_, k) => `SET ${k + 1}`), done: 0 }), big: fmtWeight(moved.to), unit: u, caption: fmtReps(restartAt(x.reps)).toUpperCase(), quiet: true }
     if (left !== null) return { ...base, big: fmtClock(left), caption: turn && !turn.e.noWeight ? `THEN ${fmtWeight(turn.e.weight)} ${turn.e.unit.toUpperCase()}` : 'REST', marks: ['−15', '+15'] }
     if (edit && x === e) return { ...base, ...weight, caption: `${d.sets} × ${d.reps || 'FAIL'}` }
     if (d.noWeight) return { ...base, ...weight, caption: 'WEIGHT' }
-    const r = x === e && n < x.sets ? reps : log[n - 1]?.r || aimFor(x, Math.min(n, x.sets - 1), last(x))
+    const r = x === hand && n < x.sets ? reps : log[n - 1]?.r || aimFor(x, Math.min(n, x.sets - 1), last(x))
     return { ...base, ...weight, caption: d.reps ? fmtReps(r).toUpperCase() : 'TO FAIL', quiet: adding }
   }
   const plain = { labels: [], done: 0, quiet: true }
@@ -362,10 +388,14 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     void undoable('Superset', () => setSuperset(day.id, target, dragged), { detail: `${a.name} + ${b.name}` })
   }
   const docked = !!e && !editing
+  /** The lift the button logs. */
+  const d = (hand ?? e)!
+  /** While the plate asks about one lift of a superset, the button says which one its set is for. */
+  const pairOf = soon && g && g.length > 1 ? `${'AB'[g.findIndex((x) => x.id === d.id)]}, ` : ''
   const trainings = wp.days.filter((d) => d !== 'rest').length
 
   return (
-    <section className={`td hm lf${docked ? ' docked' : ''}${ask || hold === 'ask' ? ' asking' : ''}${adding ? ' picking' : ''}`}>
+    <section className={`td hm lf${docked ? ' docked' : ''}${ask || hold === 'ask' ? ' asking' : ''}${adding ? ' picking' : ''}${soon ? ' soon' : ''}`}>
       <header className="hm-head">
         <h1 className="visually-hidden">{day ? `${day.name}: ${liftsDone} of ${list.length} lifts done` : 'Rest day'}</h1>
         <small className="hm-kick">
@@ -384,7 +414,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
       {editing && day ? <EditList day={day} list={list} /> : (
         <>
           <LiftPlate
-            make={make} rest={tracking ? rest : null} clock={!edit && !adding && hold !== 'ask'} onRest={changeRest} onRestEnd={endRest}
+            make={make} rest={tracking ? rest : null} clock={!edit && (!adding || (soon && !moved && !flying)) && hold !== 'ask'} onRest={changeRest} onRestEnd={endRest}
             onNudge={edit ? (d) => setDraft((s) => s && { ...s, weight: Math.max(0, Math.round((s.weight + d) * 100) / 100) }) : undefined} step={by} unit={unit}
             dir={dir} canStep={!!g && !edit && !adding && !held && !!nextOpen(g, 1)} onTap={tapPlate} label={label}
             onStep={(d) => { const to = nextOpen(g, d); if (to) { haptic(); goTo(to, d) } }}
@@ -410,12 +440,12 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
                   </span>
                 </div>
               ) : moved ? (
-                <p key="to" className="lf-say" role="status"><span>{groupDone(g) ? 'Next time' : 'Now'} <b>{fmtWeight(moved.to)} {e.unit} × {restartAt(e.reps)}</b></span></p>
+                <p key="to" className="lf-say" role="status"><span>{groupDone(g) || moved.early ? 'Next workout' : 'Now'} <b>{fmtWeight(moved.to)} {e.unit} × {restartAt(e.reps)}</b></span></p>
               ) : ask ? (
                 <>
                   <p key={ask.id} className="lf-say">
-                    <span>{groupDone(g) ? 'You hit ' : ''}{breakAt(ask.reps)}{setsToBreak(ask.sets) > 1 ? ' twice' : ''}{groupDone(g) ? '' : ' last time'}. Add a plate.</span>
-                    <button className="lf-txt" {...onTapUp(notNow)}>Not now</button>
+                    <span>{groupDone(g) || soon ? 'You hit ' : ''}{breakAt(ask.reps)}{setsToBreak(ask.sets) > 1 ? ' twice' : ''}{groupDone(g) || soon ? '' : ' last time'}. Add a plate.</span>
+                    <button className="lf-txt" {...onTapUp(notNow)}>{soon ? 'Later' : 'Not now'}</button>
                   </p>
                   <div ref={adds} key={`${ask.id}+`} className={`lf-adds${plateWorks() ? '' : ' flat'}`}>
                     {platesFor(ask.unit).map((p, i) => (
@@ -434,7 +464,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
                 <>
                   {g.length > 1 && <p className="lf-ss">{face === 0 ? <>Superset, then <b>{g[1].name}</b> with no rest</> : <>Superset with <b>{g[0].name}</b>, then rest</>}</p>}
                   {e.dropWeight ? <p className="lf-ss">Then drop to <b>{fmtWeight(e.dropWeight)} {e.unit}</b></p> : null}
-                  {!e.noWeight && e.reps > 0 && <Climb e={e} log={logOf(e)} last={last(e).reps} />}
+                  {!e.noWeight && e.reps > 0 && <Goal e={e} hit={breaks(e, logOf(e))} heavier={last(e).heavier && !count(e)} up={upTo(e)} />}
                 </>
               )}
             </div>
@@ -454,7 +484,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
                 {list.length > 0 && <div className="hm-eaten"><h2>{rows.some((x) => !groupDone(x)) ? 'Up next' : g ? 'Done' : 'Workout'}</h2><p>{liftsDone} <small>of {list.length} done</small></p></div>}
                 {rows.length > 0 && <LiftList groups={rows} onPair={pair} render={(x, ss) => (
                   <LiftRow
-                    key={x.id} e={x} ss={ss} done={isDone(x)} count={count(x)} log={logOf(x)}
+                    key={x.id} e={x} ss={ss} done={isDone(x)} count={count(x)} log={logOf(x)} last={last(x)} owed={!count(x) && owed(x)}
                     onTick={() => tick(x)} onPick={() => { const to = groupOf(x.id)!; if (groupDone(to)) return; haptic(); goTo(to, 1); scrollToTop(true) }}
                   />
                 )} />}
@@ -472,7 +502,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
           </div>
 
           {docked && createPortal(
-            <div className={`lf-dock${go ? ' go' : ''}${adding ? ' off' : ''}`}>
+            <div className={`lf-dock${go ? ' go' : ''}${adding && !soon ? ' off' : ''}`}>
               {edit ? (
                 <>
                   <button className="lf-log" {...onTapUp(saveDraft)}><b>Save {fmtWeight(edit.weight)} {e.unit}</b><small>{edit.sets} × {edit.reps || 'fail'}</small></button>
@@ -482,15 +512,15 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
                 </>
               ) : (
                 <>
-                  {e.reps > 0 && <button className="lf-side" aria-label="One rep less" {...holdReps(-1)}><GlyphMinus size={21} /></button>}
+                  {d.reps > 0 && <button className="lf-side" aria-label="One rep less" {...holdReps(-1)}><GlyphMinus size={21} /></button>}
                   <button className="lf-log" {...onTapUp(logSet)}>
-                    <b><Check size={19} /><span key={reps}>{e.reps ? fmtReps(reps) : tracking ? 'Set done' : 'Done'}</span></b>
+                    <b><Check size={19} /><span key={reps}>{d.reps ? fmtReps(reps) : tracking ? 'Set done' : 'Done'}</span></b>
                     <small>
-                      {go ? 'Go, ' : ''}{tracking ? `${go ? 's' : 'S'}et ${setNo}${e.reps ? '' : ` of ${e.sets}`}` : `All ${e.sets} sets`}
-                      {e.reps > 0 && ` · ${lastReps(count(e), last(e)) !== undefined ? `last time ${lastReps(count(e), last(e))}` : last(e).heavier ? 'new weight' : 'first time'}`}
+                      {go ? 'Go, ' : ''}{tracking ? `${pairOf}${go || pairOf ? 's' : 'S'}et ${Math.min(count(d) + 1, d.sets)}${d.reps ? '' : ` of ${d.sets}`}` : `All ${d.sets} sets`}
+                      {d.reps > 0 && reps >= breakAt(d.reps) && !upTo(d) && breaks(d, logOf(d)) < setsToBreak(d.sets) ? ` · ${breaks(d, logOf(d)) + 1 >= setsToBreak(d.sets) ? 'moves you up' : `counts as ${breaks(d, logOf(d)) + 1} of ${setsToBreak(d.sets)}`}` : d.reps > 0 && ` · ${lastReps(count(d), last(d)) !== undefined ? `last time ${lastReps(count(d), last(d))}` : last(d).heavier ? 'new weight' : 'first time'}`}
                     </small>
                   </button>
-                  {e.reps > 0 && <button className="lf-side" aria-label="One rep more" {...holdReps(1)}><GlyphPlus size={21} /></button>}
+                  {d.reps > 0 && <button className="lf-side" aria-label="One rep more" {...holdReps(1)}><GlyphPlus size={21} /></button>}
                 </>
               )}
             </div>,
@@ -513,36 +543,30 @@ const Word = ({ word, rest }: { word: string; rest: boolean }) => (
   </span>
 )
 
-/** The climb to the next weight: a bar for each of the sets it takes. Pale = your best sets last time, green = today. */
-function Climb({ e, log, last }: { e: Exercise; log: LoggedSet[]; last?: number[] }) {
-  const top = breakAt(e.reps), low = restartAt(e.reps), bars = setsToBreak(e.sets)
-  const best = (a: number[] = []) => [...a].sort((x, y) => y - x)
-  const now = best(log.filter((s) => s.w === e.weight).map((s) => s.r)), was = best(last)
-  const n = Math.min(bars, now.filter((r) => r >= top).length)
+/** What it takes to move up, and how far you are. The plate's rim shows the climb itself. */
+function Goal({ e, hit, heavier, up }: { e: Exercise; hit: number; heavier: boolean; up?: number }) {
+  const top = breakAt(e.reps), n = setsToBreak(e.sets)
+  if (up) return <p key="up" className="lf-goal up"><span>Next workout <b>{fmtWeight(up)} {e.unit} × {restartAt(e.reps)}</b></span></p>
   return (
-    <div className="lf-climb" role="img" aria-label={`Move up at ${top} reps: ${n} of ${bars} ${bars > 1 ? 'sets' : 'set'}`}>
-      <span>{n >= bars ? 'Moving up' : `Move up at ${top}`}</span>
-      {Array.from({ length: bars }, (_, k) => (
-        <div key={k} className="lf-ticks">
-          {Array.from({ length: top - low + 1 }, (_, i) => <i key={i} className={(now[k] ?? 0) >= low + i ? 'on' : (was[k] ?? 0) >= low + i ? 'was' : ''} style={{ transitionDelay: `${i * 40}ms` }} />)}
-        </div>
-      ))}
-      <span>{n} of {bars} {bars > 1 ? 'sets' : 'set'}</span>
-    </div>
+    <p className="lf-goal">
+      <span>{hit >= n ? 'Pick your plate after the last set' : heavier ? <>New weight. Climb from <b>{restartAt(e.reps)}</b> to <b>{top}</b></> : <>{n > 1 ? 'Two sets' : 'One set'} of <b>{top}</b> moves you up</>}</span>
+      <span key={hit}>{Math.min(hit, n)} of {n}</span>
+    </p>
   )
 }
 
 /** One line per other lift: tick it, or tap it to put it on the plate. */
-function LiftRow({ e, ss, done, count, log, onTick, onPick }: {
+function LiftRow({ e, ss, done, count, log, last, owed, onTick, onPick }: {
   e: Exercise
   /** In a superset: 0 (done first) or 1. */
   ss?: 0 | 1
-  done: boolean; count: number; log: LoggedSet[]
+  done: boolean; count: number; log: LoggedSet[]; last: LastTime; owed: boolean
   onTick: () => void; onPick: () => void
 }) {
   const got = log.map((s) => s.r).filter(Boolean)
   const was = log[log.length - 1]?.w ?? 0, up = done && was > 0 && e.weight > was ? ` · up ${fmtWeight(e.weight - was)} ${e.unit}` : ''
-  const plan = `${e.sets} × ${e.reps || 'fail'}`
+  const plan = `${e.sets} × ${e.reps || 'fail'}${done || !e.reps ? '' : owed ? ' · ready to move up' : last.heavier ? ` · start at ${restartAt(e.reps)}` : ''}`
+  const best = [...(log.length ? log.filter((s) => s.w === e.weight).map((s) => s.r) : last.reps ?? [])].sort((x, y) => y - x)
   return (
     <li className={`hm-row lf-row${done ? ' done' : ''}${ss !== undefined ? ` ss${ss}` : ''}`} data-id={e.id}>
       <button className="lf-check" aria-pressed={done} aria-label={`${e.name} ${done ? 'done' : 'not done'}`} {...onTapUp(onTick)}><Check /></button>
@@ -550,7 +574,9 @@ function LiftRow({ e, ss, done, count, log, onTick, onPick }: {
         <strong>{e.name}</strong>
         <span>{done ? `${got.length ? `${got.join(', ')} reps` : plan}${up}` : `${ss !== undefined ? `Superset ${'AB'[ss]} · ` : ''}${count > 0 ? `${count} of ${e.sets} sets` : plan}`}</span>
       </button>
-      <span className="lf-kg">{e.noWeight ? '–' : <>{fmtWeight(e.weight)}<small>{e.unit}</small></>}</span>
+      <span className="lf-kg climb">{e.noWeight ? '–' : <span>{fmtWeight(e.weight)}<small>{e.unit}</small></span>}
+        {!e.noWeight && e.reps > 0 && !done && <span className="lf-near" role="img" aria-label={`Best sets ${best.slice(0, 2).join(' and ') || 'none yet'}, moves up at ${breakAt(e.reps)}`}>{Array.from({ length: setsToBreak(e.sets) }, (_, k) => <i key={k} style={{ '--v': climbed(e, best[k] ?? 0) } as CSSProperties} />)}</span>}
+      </span>
     </li>
   )
 }

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { getSettings, logFoodAt } from './db/repo'
+import { getSettings, landPicked, logFoodAt } from './db/repo'
 import { todayKey } from './logic/dates'
 import { Today } from './screens/Today'
 import { Day } from './screens/Day'
@@ -42,6 +42,8 @@ function useToday(): string {
 
 export default function App() {
   const today = useToday()
+  // Heavier weights picked in a workout that ended early.
+  useEffect(() => { void landPicked(today) }, [today])
   const [tab, setTab] = useState<Tab>('today')
   const [date, setDate] = useState(today)
   const [adding, setAdding] = useState(false)

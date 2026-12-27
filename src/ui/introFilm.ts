@@ -29,7 +29,7 @@ const STILL = 80, CAUGHT = 320
 const HELD = 1.36
 /** The front plate's place at rest on Home. */
 export interface Spot { x: number; y: number; R: number }
-export type Shot = Omit<FilmDisc, 'faces' | 'reach' | 'text' | 'pieces' | 'green' | 'core'> & {
+export type Shot = Omit<FilmDisc, 'faces' | 'reach' | 'text' | 'pieces' | 'sets' | 'core'> & {
   /** How dark the page behind it is: 1 = black, 0 = Home's own light. */
   dark: number
   /** The flash of the hit on the dumbbell, 0 to 1. */

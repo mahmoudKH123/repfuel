@@ -2,11 +2,12 @@ import type { DayChange, Life } from '../logic/day'
 import { db } from './db'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { DayType, Entry, Exercise, Food, LoggedSet, Settings, TrainSession, WeeklyReport, WeekPlan } from './types'
-import { linkPair, unlink, type DayExercise } from '../logic/plan'
+import { dayList, linkPair, unlink, type DayExercise } from '../logic/plan'
 import { defaultDayType } from '../logic/budget'
 import { addDays, weekStart } from '../logic/dates'
 import { DEFAULT_WEEK, dayIndex, weekOf, newWeek, openFrom, missedDays, reshuffle, restWeekdays, trainedDays, type Reshuffle } from '../logic/schedule'
 import { scaleFood } from '../logic/macros'
+import { pickedWeight, withWeight } from '../logic/train'
 
 /** All reads and writes the screens need. Screens never touch Dexie tables directly. */
 
@@ -158,7 +159,7 @@ export async function setSuperset(dayId: string, a: string, b: string | null): P
  * the whole workout.
  */
 export async function setSetsDone(date: string, dayId: string, exerciseId: string, count: number, total: number, all: string[], log?: LoggedSet[]): Promise<boolean> {
-  return db.transaction('rw', db.sessions, async () => {
+  return db.transaction('rw', db.sessions, db.exercises, db.plan, async () => {
     const s: TrainSession = (await db.sessions.get(date)) ?? { date, dayId, done: [] }
     const same = s.dayId === dayId
     const set = new Set(same ? s.done : [])
@@ -174,12 +175,15 @@ export async function setSetsDone(date: string, dayId: string, exerciseId: strin
     const stay = ((same && s.stay) || []).filter((id) => n > 0 || id !== exerciseId)
     if (n >= total) set.add(exerciseId)
     else set.delete(exerciseId)
+    const up = { ...(same ? s.up : undefined) }
+    if (n >= total && up[exerciseId]) await moveUp(dayId, exerciseId, up[exerciseId], mine)
+    if (!n || n >= total) delete up[exerciseId]
     const done = all.filter((id) => set.has(id))
     const finished = all.length > 0 && done.length === all.length
     const was = same ? s.finishedAt : undefined
     await db.sessions.put({
       date, dayId, done,
-      ...(Object.keys(sets).length ? { sets } : {}), ...(Object.keys(logs).length ? { log: logs } : {}), ...(stay.length ? { stay } : {}),
+      ...(Object.keys(sets).length ? { sets } : {}), ...(Object.keys(logs).length ? { log: logs } : {}), ...(stay.length ? { stay } : {}), ...(Object.keys(up).length ? { up } : {}),
       finishedAt: finished ? (was ?? Date.now()) : undefined,
     })
     return finished && !was
@@ -190,6 +194,31 @@ export async function setSetsDone(date: string, dayId: string, exerciseId: strin
 export async function keepWeight(date: string, exerciseId: string): Promise<void> {
   const s = await db.sessions.get(date)
   if (s) await db.sessions.update(date, { stay: [...new Set([...(s.stay ?? []), exerciseId])] })
+}
+
+/** The heavier weight you picked goes on the lift, unless you changed the weight yourself since. What counts as a break is
+ *  that day's sets x reps: a lift shared by two days can have other numbers on each. */
+async function moveUp(dayId: string, exerciseId: string, to: number, log: LoggedSet[]): Promise<void> {
+  const e = await db.exercises.get(exerciseId)
+  if (!e) return
+  const onDay = dayList(await db.plan.get(dayId), new Map([[e.id, e]])).find((x) => x.id === e.id) ?? e
+  if (pickedWeight(onDay, log, to)) await db.exercises.put(withWeight(e, to))
+}
+
+/** Picked with sets still to go: remembered with the workout, so the sets left stay at the old weight. */
+export async function pickWeight(date: string, exerciseId: string, to: number): Promise<void> {
+  const s = await db.sessions.get(date)
+  if (s) await db.sessions.update(date, { up: { ...s.up, [exerciseId]: to } })
+}
+
+/** Workouts before today that ended before the last set: what you picked in them goes on now. Runs when the app opens. */
+export async function landPicked(today: string): Promise<void> {
+  await db.transaction('rw', db.sessions, db.exercises, db.plan, async () => {
+    for (const { up, ...s } of await db.sessions.where('date').below(today).filter((x) => !!x.up).toArray()) {
+      for (const [id, to] of Object.entries(up!)) await moveUp(s.dayId, id, to, s.log?.[id] ?? [])
+      await db.sessions.put(s)
+    }
+  })
 }
 
 /** This week's schedule, created from the default week the first time it's opened. */

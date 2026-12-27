@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aimFor, breakAt, breaks, describeChange, fmtClock, lastReps, lastTime, platesFor, readyToMove, restartAt, restFor, restLeft, withWeight } from './train'
+import { aimFor, breakAt, breaks, climbed, describeChange, fmtClock, justBroke, lastReps, lastTime, pickedWeight, platesFor, readyToMove, restartAt, restFor, restLeft, startAt, withWeight } from './train'
 import type { Exercise, LoggedSet } from '../db/types'
 
 const press: Exercise = { id: 'cp', name: 'Chest Press', sets: 3, reps: 10, weight: 40, unit: 'kg', updatedAt: 0 }
@@ -36,6 +36,44 @@ describe('moving up', () => {
   it('offers 2.5 or 5 kg, 5 or 10 lbs', () => {
     expect(platesFor('kg')).toEqual([2.5, 5])
     expect(platesFor('lbs')).toEqual([5, 10])
+  })
+})
+
+describe('asking during the lift', () => {
+  const twelve = { ...press, reps: 12, sets: 4 }
+  it('asks right after the second set at the break number, any two sets', () => {
+    expect(justBroke(press, at(40, 12))).toBe(false)
+    expect(justBroke(press, at(40, 12, 12))).toBe(true)
+    expect(justBroke(press, at(40, 12, 9, 12))).toBe(true)
+    expect(justBroke(twelve, at(40, 14, 15, 14))).toBe(false)
+    expect(justBroke(twelve, at(40, 15, 10, 15))).toBe(true)
+  })
+  it('asks once: not after the sets that follow', () => {
+    expect(justBroke(press, at(40, 12, 12, 9))).toBe(false)
+    expect(justBroke(press, at(40, 12, 12, 12))).toBe(false)
+  })
+  it('never for other weights, lifts to failure or lifts with no weight', () => {
+    expect(justBroke(press, at(37.5, 12, 12))).toBe(false)
+    expect(justBroke(press, [])).toBe(false)
+    expect(justBroke({ ...press, reps: 0 }, at(40, 20, 20))).toBe(false)
+    expect(justBroke({ ...press, noWeight: true, weight: 0 }, at(0, 12, 12))).toBe(false)
+  })
+  it('drops a picked weight once the lift has another one or a set is taken back', () => {
+    expect(pickedWeight(press, at(40, 12, 12), 42.5)).toBe(42.5)
+    expect(pickedWeight({ ...press, weight: 45 }, at(40, 12, 12), 42.5)).toBeUndefined()
+    expect(pickedWeight(press, at(40, 12), 42.5)).toBeUndefined()
+    expect(pickedWeight(press, at(40, 12, 12))).toBeUndefined()
+  })
+  it('the climb goes from the restart to the break', () => {
+    expect([7, 8, 10, 12, 14].map((r) => climbed(press, r))).toEqual([0, 0.2, 0.6, 1, 1])
+    expect([10, 15].map((r) => climbed(twelve, r))).toEqual([1 / 6, 1])
+  })
+  it('a set starts at the reps you just did, the first one at its aim', () => {
+    const was = lastTime(press, at(40, 9, 9, 9))
+    expect(startAt(press, 0, [], was)).toBe(10)
+    expect(startAt(press, 1, at(40, 12), was)).toBe(12)
+    expect(startAt({ ...press, weight: 35 }, 1, at(40, 12), was)).toBe(aimFor({ ...press, weight: 35 }, 1, was))
+    expect(startAt({ ...press, reps: 0 }, 1, at(40, 0), was)).toBe(0)
   })
 })
 

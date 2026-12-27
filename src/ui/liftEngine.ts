@@ -4,7 +4,7 @@ import {
 } from './plateGL'
 
 /* Train's hero: Home's plate (ui/plateGL.ts) holding one lift. The weight is bent over the hub and the reps under it, the
-   rim is cut into one piece per set that turns green as you log it, and the rest drains out of the green centre. A
+   rim is cut into one piece per set that climbs in green to the reps that move you up, and the rest drains out of the green centre. A
    superset uses both sides: A on the front, B on the back. When a lift is ready for more weight two small plates roll in;
    the one you tap lands on the big one. */
 
@@ -16,6 +16,8 @@ export interface Side {
   /** What each piece of the rim says, one per set; empty = a plain rim. */
   labels: string[]
   done: number
+  /** How far each piece has climbed to the break, 0 to 1. The set in hand shows the reps you have dialled. */
+  fill?: number[]
   /** Round a plain rim. */
   top?: string
   bottom?: string
@@ -84,7 +86,7 @@ const drawSmall = (i: 0 | 1, big: string, unit: string) => engrave(small[i], big
 /* ---------- state ---------- */
 
 /** `text` is how far the lettering stands out: it sinks and rises again when the weight changes under a landing plate. */
-const S = { slide: 0, flip: 0, tiltX: 0, tiltY: 0, sheen: -3, core: 0, text: 1, green: [0, 0] }
+const S = { slide: 0, flip: 0, tiltX: 0, tiltY: 0, sheen: -3, core: 0, text: 1, sets: new Array<number>(48).fill(0) }
 const spring: Record<'tiltX' | 'tiltY' | 'flip', Spring> = { tiltX: [0, 0, 190, 17], tiltY: [0, 0, 190, 17], flip: [0, 0, 62, 11.5] }
 /** The small plates: free on the page (`face` null), or stacked on the hub of the side that faced you when it landed. */
 interface Small { i: 0 | 1; x: number; y: number; restX: number; R: number; scale: number; rot: number; tilt: number; face: number | null }
@@ -110,7 +112,7 @@ function render() {
   const x = home.x + S.slide * home.R
   disc({
     x, y: home.y, R: home.R, turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), faces, reach: [reach(S.core), reach(S.core)],
-    pieces: [cur.sides[0].labels.length, cur.sides[1]?.labels.length ?? 0], green: S.green, text: S.text, sheen: S.sheen,
+    pieces: [cur.sides[0].labels.length, cur.sides[1]?.labels.length ?? 0], sets: S.sets, text: S.text, sheen: S.sheen,
   })
   for (const m of smalls) {
     const both = { faces: [small[m.i], small[m.i]] as [Sheet, Sheet], reach: [0.789, 0.789] as [number, number], text: 1 }
@@ -130,7 +132,11 @@ paints({ render, redraw: () => { if (!host) return; draw(); render() } })
 const { play, stop, clear, kick } = motion(S, spring, render)
 const sweep = (ms = 900) => play('sheen', ms, (e) => { S.sheen = -1.7 + 3.4 * e }, inOut, () => { S.sheen = -3 })
 const rise = () => { sunk = false; play('text', 460, (e) => { S.text = e }) }
-const greens = (l: Lift) => [l.sides[0].done, l.sides[1]?.done ?? 0]
+/** The rim as the shader wants it: per piece, 12 a side, how far it has climbed and whether it is done. */
+const rims = (l: Lift) => l.sides.flatMap((s) => Array.from({ length: 12 }, (_, k) => {
+  const done = k < s.done ? 1 : 0
+  return k < s.labels.length ? [s.fill?.[k] ?? done, done] : [0, 0]
+}).flat()).concat(new Array<number>(24).fill(0)).slice(0, 48)
 
 /* ---------- from lift to lift ---------- */
 
@@ -147,7 +153,7 @@ function settle(l: Lift) {
   clear('roll', 'sheen')
   S.flip = spring.flip[0] = l.on * PI
   spring.flip[1] = 0
-  S.green = greens(l)
+  S.sets = rims(l)
   S.core = l.core
   S.text = 1
   sunk = false
@@ -191,8 +197,9 @@ export function showLift(l: Lift, dir: 1 | -1) {
   draw()
   if (sunk) rise()
   if (was.adding && !l.adding) dropSmalls()
-  const a = [...S.green], b = greens(l)
-  if (greens(was).join() !== b.join()) play('green', 520, (e) => { S.green = a.map((v, i) => v + (b[i] - v) * e) }, inOut)
+  const from = [...S.sets], to = rims(l), old = rims(was)
+  // A logged set climbs slower than the reps you dial.
+  if (old.join() !== to.join()) play('sets', old.some((v, i) => i % 2 && v !== to[i]) ? 620 : 260, (e) => { S.sets = from.map((v, i) => v + (to[i] - v) * e) }, inOut)
   if (l.core !== was.core) {
     const c = S.core, run = (e: number) => { S.core = c + (l.core - c) * e }
     // Rest running: a straight, even drain. Anything else (rest starts, workout done) opens up quickly.
@@ -268,6 +275,10 @@ export function choose(i: number, land: () => void) {
 function rollAway(m: Small) {
   const a = m.x, to = m.i ? pageWidth() + m.R * 1.4 : -m.R * 1.4
   play(`small${m.i}`, 420, (e) => { m.x = a + (to - a) * e; m.rot = -(m.x - m.restX) / m.R }, (v) => v * v * 0.6 + v * 0.4, () => { smalls = smalls.filter((o) => o !== m) })
+}
+/** Undone while it is still on the hub: it comes off again. */
+export function takeOff() {
+  for (const m of smalls) if (m.face !== null) play(`off${m.i}`, 260, (e) => { m.scale = 1 - e }, inOut, () => { smalls = smalls.filter((o) => o !== m) })
 }
 /** Picked, or not now: free ones roll away, one on the hub sinks into the plate. */
 function dropSmalls() {

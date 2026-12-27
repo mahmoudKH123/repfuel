@@ -16,7 +16,9 @@ const CHANGES: [string, string][] = [
   ['  vec2 m=s==0?texture', '  g=vec2(ck*g.x+sk*g.y,ck*g.y-sk*g.x);\n  vec2 m=s==0?texture'],
   ['textureLod(uA,u+l.xy*.005,1.6).r:textureLod(uB,u+l.xy*.005,1.6).r', 'textureLod(uA,u+lr*.005,1.6).r:textureLod(uB,u+lr*.005,1.6).r'],
   ['float sg=fract(atan(p.x,p.y)/6.2831853+1.)*uN[s]', 'float sg=an*uN[s],lit=uOn[s*14+int(sg)]'],
-  ['base=mix(base,uCore[s],band*clamp((uG[s]-sg)/.02,0.,1.)*smoothstep(.012,.018,aw));', 'base=mix(base,uCore[s]*max(1.,lit),band*min(1.,lit)*smoothstep(.012,.018,aw));'],
+  [`    vec2 st=uSet[s*12+int(min(sg,11.))];
+    float up=clamp((st.x*1.03-fr)/.03,0.,1.),in1=band*smoothstep(.012,.018,aw);
+    base=mix(mix(base,uCore[s]*.4,in1*max(st.y,up)),uCore[s]*1.45,in1*st.y*up);`, '    base=mix(base,uCore[s]*max(1.,lit),band*min(1.,lit)*smoothstep(.012,.018,aw));'],
   // A day: its hours are painted on the ring in blue, the brighter the greener.
   ['  m*=uTx;', '  m*=uTx;\n  float arc=(s==0?texture(uA,u).b:texture(uB,u).b)*uDay[s]*uTx;'],
   ['  vec3 base=r>.79?uBody:mix(uDish,uCore[s],inside);', '  vec3 base=r>.79?uBody:mix(uDish,uCore[s],inside);\n  base=mix(base,uCore[s]*1.12,arc);'],
