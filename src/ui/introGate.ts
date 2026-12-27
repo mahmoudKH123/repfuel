@@ -91,9 +91,8 @@ export function mountIntro() {
       window.clearTimeout(timeout)
       window.setTimeout(() => { if (root.dataset.intro !== 'reveal') finish() }, LAND * 2)
       let lit = false
-      // Opened from the Home Screen, iOS takes its own launch screen away during the first half second and stalls once as it
-      // goes: the film stays in the black until then.
-      playFilm('standalone' in root.dataset ? 460 : 0, (dark) => {
+      // At once, also from the Home Screen: by now iOS has taken its own launch screen away.
+      playFilm((dark) => {
         veil.style.opacity = Math.min(0.99, dark).toFixed(3)
         // The strip under the clock comes up with the room (today.css).
         if (!lit && dark < 0.279) { lit = true; root.dataset.intro = 'light' }
