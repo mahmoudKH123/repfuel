@@ -37,12 +37,30 @@ const layer = (name: string) => {
   return document.body.appendChild(el)
 }
 
+/** Has the chalk of the hits (public/smoke) unpacked in the background, from the moment the app opens. `pour` hands the graphics
+ *  card the next picture that is ready, one a call. */
+function unpackChalk() {
+  const ready: { i: number | 'm'; grey: Uint8Array<ArrayBuffer> }[] = []
+  let worker: Worker | null = null, failed = false
+  const fail = () => { failed = true; stop() }
+  const stop = () => { worker?.terminate(); worker = null; ready.length = 0 }
+  if (typeof OffscreenCanvas === 'undefined') failed = true
+  else try {
+    worker = new Worker(new URL('./chalk.worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = (e) => { if (e.data) ready.push(e.data); else fail() }
+    worker.onerror = fail
+    worker.postMessage({ base: import.meta.env.BASE_URL, names: ['m', ...Array(PICTURES).keys()] })
+  } catch { failed = true }
+  return { stop, failed: () => failed, pour: () => { const next = ready.shift(); if (next) pourSmoke(next.i, next.grey) } }
+}
+
 /** Cold start only: main.tsx runs once per launch, so this plays after the app was fully closed,
  *  not when it comes back from the background. Off when the phone has Reduce Motion on, or can't draw the plate. */
 export function mountIntro() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !plateWorks()) return
   const root = document.documentElement
   filmSoon()
+  const chalk = unpackChalk()
   queue = []
   root.dataset.intro = 'film'
   const veil = layer('intro'), skip = layer('intro-skip')
@@ -52,6 +70,7 @@ export function mountIntro() {
     if (over) return
     over = true
     cancelAnimationFrame(frame)
+    chalk.stop()
     settlePlate()
     if (queue) flush()
     filmOver()
@@ -74,7 +93,8 @@ export function mountIntro() {
   let ready = false
   name.src = `${import.meta.env.BASE_URL}name.webp`
   name.decode().then(() => { ready = true }, finish)
-  /** The chalk of the hits, one picture a frame while the name is on screen: the film never waits for it, and goes on without it. */
+  /** The chalk of the hits, for a phone that can't unpack it in the background: one picture a frame while the name is on screen.
+   *  The film never waits for it, and goes on without it. */
   const smoke = async () => {
     const get = async (i: number | 'm') => {
       const picture = new Image()
@@ -109,11 +129,12 @@ export function mountIntro() {
       cancelAnimationFrame(frame)
       window.clearTimeout(timeout)
       window.setTimeout(() => { if (root.dataset.intro !== 'reveal') finish() }, LAND * 2)
-      window.setTimeout(() => { smoke().catch(() => {}) }, 350)
+      window.setTimeout(() => { if (chalk.failed()) smoke().catch(() => {}) }, 350)
       let lit = false
       // At once, also from the Home Screen: by now iOS has taken its own launch screen away.
       playFilm((dark, t) => {
         veil.style.opacity = Math.min(0.99, dark).toFixed(3)
+        chalk.pour()
         // The strip under the clock comes up with the room (today.css).
         if (!lit && t > TOP) { lit = true; root.dataset.intro = 'light' }
       }, land)
