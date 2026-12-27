@@ -1,7 +1,7 @@
 /* The home plate, drawn by one shader: a ray is sent through every pixel at a solid disc. uA/uB hold the lettering of the
    two sides: red = raised rubber, green = painted. ui/plateGL.ts sets the uniforms: uM turns it, uF is how far the green
-   reaches on each side, uCore its colour, uN cuts the rim into pieces (Train: one per set) and uG paints that many of them
-   green, uShade the shadow on the page. Settings' plate (ui/dialShader.ts) and the launch film (ui/filmShader.ts) are made
+   reaches on each side, uCore its colour, uN cuts the rim into pieces (Train: one per set), uSet says per piece (12 a
+   side) how far it has climbed to the next weight and whether it is done, uShade the shadow on the page. Settings' plate (ui/dialShader.ts) and the launch film (ui/filmShader.ts) are made
    from this shader by changing some of its lines. */
 
 export const VERTEX = `#version 300 es
@@ -15,7 +15,8 @@ precision highp float;
 precision highp int;
 uniform vec2 uRes,uP;
 uniform float uR,uT,uTx,uSh,uCam,uShade;
-uniform float uF[2],uN[2],uG[2];
+uniform float uF[2],uN[2];
+uniform vec2 uSet[24];
 uniform mat3 uM;
 uniform vec3 uCore[2],uBody,uDish;
 uniform sampler2D uA,uB;
@@ -74,7 +75,9 @@ vec3 face(vec2 p,int s,vec3 l,vec3 v,float cs) {
   if(r>.79&&uN[s]>.5) {
     float sg=fract(atan(p.x,p.y)/6.2831853+1.)*uN[s],fr=fract(sg),aw=uN[s]<1.5?1.:min(fr,1.-fr)/uN[s]*6.2831853*r;
     float band=smoothstep(.814,.82,r)*(1.-smoothstep(.95,.957,r));
-    base=mix(base,uCore[s],band*clamp((uG[s]-sg)/.02,0.,1.)*smoothstep(.012,.018,aw));
+    vec2 st=uSet[s*12+int(min(sg,11.))];
+    float up=clamp((st.x*1.03-fr)/.03,0.,1.),in1=band*smoothstep(.012,.018,aw);
+    base=mix(mix(base,uCore[s]*.4,in1*max(st.y,up)),uCore[s]*1.45,in1*st.y*up);
     float gr=exp(-pow(aw/.0075,2.))*smoothstep(.8,.815,r)*(1.-smoothstep(.97,.985,r));
     n.xy+=vec2(d.y,-d.x)*(fr<.5?-1.:1.)*gr*.9;
     base*=1.-.55*gr;

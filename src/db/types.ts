@@ -151,6 +151,8 @@ export interface TrainSession {
   log?: Record<string, LoggedSet[]>
   /** Lifts that were ready for more weight, but you said not now. */
   stay?: string[]
+  /** Picked in the middle of the lift: the weight it gets once its last set is in (or the next day, if that set never came). */
+  up?: Record<string, number>
   finishedAt?: number
 }
 

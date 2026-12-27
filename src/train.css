@@ -33,7 +33,13 @@
 .lf-ss b { font-weight: 600; color: var(--hm-ink); }
 .lf-txt { padding: 10px 0; border: 0; background: none; color: var(--hm-ink); font-size: 16px; font-weight: 400; white-space: nowrap; }
 
-/* The climb to the next weight, a line like the water on Home. */
+/* What moves you up, and how far you are; the rim of the plate shows the climb. */
+.lf-goal { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding-top: 5px; font-size: 16px; line-height: 22px; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
+.lf-goal b { font-weight: 700; color: var(--hm-ink); }
+.lf-goal span:last-child:not(:first-child) { color: var(--hm-ink); white-space: nowrap; animation: pop 0.3s var(--ease) both; }
+.lf-goal.up { animation: hmDay 0.42s var(--ease) both; --hm-from: 14px; }
+
+/* The workouts of the week, a line like the water on Home. */
 .lf-climb { display: flex; align-items: center; gap: 10px; height: 44px; margin-bottom: 8px; font-size: 16px; }
 .lf-climb > span { color: var(--hm-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lf-climb > span:first-child { margin-right: 4px; }
@@ -42,7 +48,6 @@
 .lf-ticks i { flex: 1; height: 6px; border-radius: 3px; background: var(--hm-hair); transition: background-color 0.2s; }
 .lf { --lf-green: #58bd82; }
 .lf-ticks i.on { background: var(--lf-green); }
-.lf-ticks i.was { background: color-mix(in srgb, var(--lf-green) 38%, transparent); }
 .lf-week { margin: 2px 0 8px; }
 
 /* Sets and reps while you change the weight. */
@@ -63,6 +68,9 @@
 .lf-adds button:active { transform: none; opacity: 1; }
 .lf-adds span { position: absolute; left: 0; right: 0; top: calc(100% + 10px); font: 700 19px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; animation: rise 0.4s 0.6s var(--ease) both; }
 .lf-adds i { display: none; }
+/* During the rest there is a button under them: a little smaller, a little higher. */
+.soon .lf-adds { top: 62px; gap: 40px; }
+.soon .lf-adds button { width: 104px; height: 104px; }
 .lf-adds.flat button { background: #1b1e1d; box-shadow: inset 0 0 0 7px #1b8246; color: #f3f1e8; }
 .lf-adds.flat i { display: block; font: 800 30px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; }
 .lf-adds.flat span { color: var(--hm-ink); }
@@ -88,6 +96,11 @@
 .lf-row.done .lf-main strong, .lf-row.done .lf-kg { color: var(--hm-dim); }
 .lf-kg { flex: none; font: 700 20px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
 .lf-kg small { margin-left: 3px; font-size: 14px; font-weight: 600; color: var(--hm-dim); }
+/* Two small bars: your best two sets on their way to the next weight. */
+.lf-kg.climb { display: grid; justify-items: end; gap: 9px; white-space: nowrap; }
+.lf-near { display: flex; gap: 3px; }
+.lf-near i { position: relative; width: 24px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--hm-hair); }
+.lf-near i::after { content: ''; position: absolute; inset: 0; border-radius: 2px; background: var(--lf-green); transform-origin: left; transform: scaleX(var(--v)); transition: transform 0.5s var(--ease); }
 /* A superset: one line joins the two circles. */
 .lf-row.ss1 { border-top-color: transparent; }
 .lf-row.ss1::after { content: ''; position: absolute; left: 13.25px; top: -20px; width: 1.5px; height: 40px; background: var(--hm-dim); opacity: 0.7; }
@@ -150,4 +163,4 @@
 body:has(.lf-dock) .ud-pill { bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 80px + var(--lift)); }
 body:has(.lf.asking) .ud-pill, body:has(.lf-sheet) .ud-pill { top: calc(var(--top) + 20px); bottom: auto; }
 
-@media (prefers-reduced-motion: reduce) { .lf-dock.go .lf-log, .lf-name, .lf-say { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lf-dock.go .lf-log, .lf-name, .lf-say, .lf-goal.up, .lf-goal span:last-child:not(:first-child) { animation: none; } .lf-near i::after { transition: none; } }

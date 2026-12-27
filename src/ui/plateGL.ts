@@ -178,6 +178,8 @@ export function wipe(): boolean {
   return true
 }
 
+const NO_SETS = new Array<number>(48).fill(0)
+
 /** One plate. Everything is in plate radii and radians except where it is and how big (page px). Per side: front, back. */
 export interface Disc {
   x: number
@@ -186,9 +188,10 @@ export interface Disc {
   turn: Mat
   faces: [Sheet, Sheet]
   reach: [number, number]
-  /** The rim in pieces, one per set, and how many of them are green. */
+  /** The rim in pieces, one per set. `sets`: per piece, 12 a side, how far it has climbed to the next weight and whether it
+   *  is done (0 to 1 each). */
   pieces?: [number, number]
-  green?: number[]
+  sets?: number[]
   core?: RGB
   sheen: number
   text: number
@@ -218,7 +221,7 @@ function describe(at: Spots, o: Disc) {
   gl.uniform1f(at.uSh, o.sheen)
   gl.uniform1fv(at.uF, o.reach)
   gl.uniform1fv(at.uN, o.pieces ?? [0, 0])
-  gl.uniform1fv(at.uG, o.green ?? [0, 0])
+  gl.uniform2fv(at.uSet, o.sets ?? NO_SETS)
   gl.uniform3fv(at.uCore, [...(o.core ?? CORE), ...CORE])
   gl.uniform3fv(at.uBody, RUBBER.body)
   gl.uniform3fv(at.uDish, RUBBER.dish)
