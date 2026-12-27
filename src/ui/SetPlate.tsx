@@ -97,7 +97,7 @@ export function SetPlate({ open }: { open: boolean }) {
   return (
     <div ref={box} className={`sx-seat${open ? ' open' : ''}`}>
       {!dialWorks() && l && <FlatPlate l={l} />}
-      {dialWorks() && <i className="sx-mark" aria-hidden="true" />}
+      {dialWorks() && <><i className="sx-mark" aria-hidden="true" /><i className="sx-mark" aria-hidden="true" /></>}
       <div className={open ? 'sx-hit' : 'sx-hit knob'} aria-hidden="true" {...on} />
       {open && l?.dial && !l.pieces && <svg key={l.key} className="sx-point" width="22" height="17" viewBox="0 0 22 17" aria-hidden="true"><path d="M3 1.5h16a1.6 1.6 0 0 1 1.3 2.5l-8 11.3a1.6 1.6 0 0 1-2.6 0L1.7 4A1.6 1.6 0 0 1 3 1.5z" /></svg>}
       {open && l?.marks && <>

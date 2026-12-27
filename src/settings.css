@@ -47,8 +47,9 @@
 .sx-rows span { display: grid; gap: 3px; min-width: 0; }
 .sx-rows b { font-size: 19px; line-height: 22px; font-weight: 600; letter-spacing: -0.015em; }
 .sx-rows small { overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 17px; color: var(--hm-dim); font-variant-numeric: tabular-nums; }
-.sx-rows.turning li { opacity: 0.38; transition: opacity 0.12s ease; }
-.sx-rows.turning li.aim { opacity: 1; }
+/* Only the row the plate's mark points at is lit (and one under a finger). */
+.sx-rows li button { transition: none; }
+.sx-rows li:not(.aim) button:not(:active) { opacity: 0.38; }
 .sx.in .sx-rows { visibility: hidden; opacity: 0; transition: opacity 0.18s ease, visibility 0s 0.3s; }
 .sx.in .sx-rows li { transform: translateX(-34px); transition-delay: 0s; }
 .sx-foot { margin: 20px 0 0; font-size: 14px; color: var(--hm-dim); animation: fadeIn 0.4s 0.3s ease both; }

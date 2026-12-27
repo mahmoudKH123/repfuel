@@ -3,7 +3,7 @@ import {
   rimText, sheet, turnX, turnY, turnZ, wipe, type Pen, type Sheet, type Spring,
 } from './plateGL'
 
-/* Settings' plate. On the list it stands half off the right edge, a big knob whose mark points at a row. Open a row and it
+/* Settings' plate. On the list it stands half off the right edge, a big knob whose mark points at a row: it spins round and round and rests on one. Open a row and it
    rolls to its place on the page and is that page's tool: a scale, a clock, a week, portions, a lock. Moving between two
    sides of a page (or a page inside a page) turns it over. Its ring turns by itself (ui/dialShader.ts). */
 
@@ -66,7 +66,7 @@ let vis: 0 | 1 = 0
 let cur: Look | null = null
 let host: HTMLElement | null = null
 let pool: HTMLElement | null = null
-let mark: HTMLElement | null = null
+let marks: HTMLElement[] = []
 let home = { x: 0, y: 0, R: 0 }
 let waiting = false // the plate is rolling and hasn't changed its lettering yet
 let passing: number | null = null // the question whose plate is rolling in
@@ -92,8 +92,11 @@ const spot = () => {
 let lastList: Look['list']
 /** How far the knob has turned (clockwise) to point at a row. */
 export const pointAt = ({ at, of }: { at: number; of: number }) => Math.asin((1 - (2 * at) / (of - 1)) * TOP)
-/** The row its mark is level with. */
-export const rowAt = (of: number) => clamp(Math.round(((1 - Math.sin(S.turn) / TOP) * (of - 1)) / 2), 0, of - 1)
+/** The knob has two marks, opposite each other: as one leaves the list at the bottom the other comes in at the top, so it turns
+ *  round and round and the first row follows the last. Every half turn points at the same row; this is the closest to where it is. */
+const near = (turn: number, to = S.turn) => turn + PI * Math.round((to - turn) / PI)
+/** The row a mark is level with. */
+export const rowAt = (of: number) => clamp(Math.round(((1 - Math.sin(S.turn - PI * Math.round(S.turn / PI)) / TOP) * (of - 1)) / 2), 0, of - 1)
 
 /* ---------- lettering ---------- */
 
@@ -224,7 +227,7 @@ function place() {
   const at = lay(host, Math.min(980, innerHeight + 60))
   if (!at) return
   home = at
-  if (cur?.list) S.turn = spring.turn[0] = pointAt(cur.list)
+  if (cur?.list && !held) S.turn = spring.turn[0] = near(pointAt(cur.list))
   render()
 }
 function render() {
@@ -348,9 +351,9 @@ export function show(l: Look) {
   }
   if (passing !== null) { if ((l.page ?? 0) === passing) put(vis, l, false); return }
   if (was.page !== undefined && l.page !== undefined && was.page !== l.page) { pass(l, l.page > was.page ? 1 : -1); return }
-  if (!!was.list !== !!l.list) { roll(l.list ? 0 : 1, l); return }
+  if (!!was.list !== !!l.list) { catchKnob(); held = false; roll(l.list ? 0 : 1, l); return }
   if (waiting) return // it shows the newest look when the lettering changes
-  if (l.list) { if (!held) spring.turn[0] = pointAt(l.list); sides[vis] = l; kick(); return }
+  if (l.list) { if (!held) spring.turn[0] = near(pointAt(l.list)); sides[vis] = l; kick(); return }
   if (was.key !== l.key) {
     held = false
     stop('ring')
@@ -389,25 +392,64 @@ export function hold(value: number) {
   spring[k][1] = 0
   kick()
 }
-/** The knob follows the finger, as far as the first and the last row. */
+/** Where the knob was a moment ago, for how fast it is let go; and whether it is spinning on by itself. */
+let trail: [time: number, turn: number][] = [], coasting = false
+/** The fastest it spins (radians a second): almost four times round. */
+const FASTEST = 22
+/** The knob follows the finger, round and round. */
 export function holdKnob(by: number) {
-  const l = cur?.list
-  if (!l) return
+  if (!cur?.list) return
   held = true
-  S.turn = spring.turn[0] = clamp(S.turn + by, pointAt({ ...l, at: l.of - 1 }), pointAt({ ...l, at: 0 }))
+  const now = performance.now()
+  S.turn = spring.turn[0] = S.turn + by
   spring.turn[1] = 0
+  trail = [...trail.filter(([t]) => now - t < 90), [now, S.turn]]
   kick()
 }
-/** The white line that rides the knob's rim. It turns with the knob but never tilts, so it always points straight at a row. */
+/** A finger lands on the knob: it stops there. True when it was still spinning. */
+export function catchKnob(): boolean {
+  const was = coasting
+  stop('coast')
+  coasting = false
+  trail = []
+  return was
+}
+/** Let go of the knob: it spins on, the harder it was flicked the longer, and comes to rest level with a row.
+ *  `pass` hears every row it goes by, `rest` the one it stays on. */
+export function spinKnob(pass: (row: number) => void, rest: (row: number) => void) {
+  const l = cur?.list
+  if (!l) return
+  const now = performance.now(), a = S.turn, [t0, a0] = trail[0] ?? [now, a], last = trail.at(-1)?.[0] ?? 0
+  // A finger that stood still before it let go doesn't throw it.
+  const v = reduced() || now - last > 60 || now - t0 < 12 ? 0 : clamp(((a - a0) / (now - t0)) * 1000, -FASTEST, FASTEST)
+  const time = 0.7 + Math.abs(v) * 0.12, aim = a + (v * time) / 3
+  const rows = Array.from({ length: l.of }, (_, at) => near(pointAt({ at, of: l.of }), aim))
+  const to = rows.reduce((best, r, i) => (Math.abs(r - aim) < Math.abs(rows[best] - aim) ? i : best), 0), way = rows[to] - a
+  trail = []
+  let row = rowAt(l.of)
+  const by = (i: number) => { if (i !== row) { row = i; pass(i) } }
+  const stay = () => { coasting = held = false; spring.turn[0] = rows[to]; by(to); rest(to); kick() }
+  if (Math.abs(v) < 0.8 || way * v <= 0) { stay(); return }
+  coasting = true
+  // It leaves the finger exactly as fast as the finger went.
+  play('coast', Math.min(time * 1.5, (3 * way) / v) * 1000, (e) => {
+    S.turn = spring.turn[0] = a + way * e
+    spring.turn[1] = 0
+    by(rowAt(l.of))
+  }, (x) => 1 - (1 - x) ** 3, stay)
+}
+/** The white lines that ride the knob's rim. They turn with the knob but never tilt, so they always point straight at a row. */
 function level(x: number, y: number, R: number) {
-  if (!mark) return
-  mark.style.opacity = sides[vis]?.list ? S.text.toFixed(3) : '0'
-  mark.style.transform = `translate(${(x - Math.cos(S.turn) * R * MARK - home.x).toFixed(2)}px, ${(y - Math.sin(S.turn) * R * MARK - (home.y - home.R - 5)).toFixed(2)}px)`
+  marks.forEach((m, i) => {
+    const a = S.turn + i * PI
+    m.style.opacity = sides[vis]?.list ? S.text.toFixed(3) : '0'
+    m.style.transform = `translate(${(x - Math.cos(a) * R * MARK - home.x).toFixed(2)}px, ${(y - Math.sin(a) * R * MARK - (home.y - home.R - 5)).toFixed(2)}px)`
+  })
 }
 export function letGo() {
   held = false
   if (cur?.dial) spring[`spin${vis}`][0] = ringAt(cur.dial)
-  if (cur?.list) spring.turn[0] = pointAt(cur.list)
+  if (cur?.list) spring.turn[0] = near(pointAt(cur.list))
   kick()
 }
 export function press(x: number, y: number) { spring.tiltY[0] = x * 0.14; spring.tiltX[0] = y * 0.14; kick() }
@@ -448,7 +490,7 @@ export function attach(el: HTMLElement) {
   host = el
   if (!gl) return
   pool = document.querySelector<HTMLElement>('.stage-pool')
-  mark = el.querySelector<HTMLElement>('.sx-mark')
+  marks = [...el.querySelectorAll<HTMLElement>('.sx-mark')]
   el.prepend(canvas)
   watch.observe(el.closest('.sx') ?? el)
   place()
@@ -456,7 +498,8 @@ export function attach(el: HTMLElement) {
 export function detach() {
   watch.disconnect()
   clear()
-  held = waiting = false
+  held = waiting = coasting = false
+  trail = []
   passing = ghost = null
   cur = null
   sides = [null, null]
@@ -465,5 +508,6 @@ export function detach() {
   for (const k of ['flip', 'tiltX', 'tiltY'] as const) spring[k][0] = spring[k][1] = 0
   if (gl) canvas.remove()
   if (pool) pool.style.opacity = ''
-  host = pool = mark = null
+  host = pool = null
+  marks = []
 }
