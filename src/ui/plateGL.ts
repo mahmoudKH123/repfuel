@@ -340,19 +340,8 @@ export function filmReady(name: TexImageSource): boolean {
   return true
 }
 /** The chalk comes one picture at a time (public/smoke), so that no single one holds up a frame: number `i`, or the small ones ('m'). */
-export function pourSmoke(i: number | 'm', picture: TexImageSource | Uint8Array<ArrayBuffer>) {
+export function pourSmoke(i: number | 'm', picture: TexImageSource) {
   if (!gl || lost || !puff) return
-  if (picture instanceof Uint8Array) {
-    // Unpacked beforehand (ui/chalk.worker.ts), so there is nothing left to do but hand it over.
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    gl.activeTexture(gl.TEXTURE0 + (i === 'm' ? DRIFT : PUFF))
-    if (i === 'm') gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2496, 816, gl.RED, gl.UNSIGNED_BYTE, picture)
-    else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 768, 1632, 1, gl.RED, gl.UNSIGNED_BYTE, picture)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
-    if (i === 'm') drifts = true
-    else poured[i] = true
-    return
-  }
   if (i === 'm') {
     gl.activeTexture(gl.TEXTURE0 + DRIFT)
     gl.bindTexture(gl.TEXTURE_2D, drift)
@@ -364,6 +353,20 @@ export function pourSmoke(i: number | 'm', picture: TexImageSource | Uint8Array<
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, puff)
   gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 768, 1632, 1, gl.RED, gl.UNSIGNED_BYTE, picture)
   poured[i] = true
+}
+/** The same for a picture that was unpacked beforehand (ui/chalk.worker.ts): third `n` of it (0 to 2), so that even handing it over
+ *  is spread out. It counts as arrived with the last. */
+export function pourThird(i: number | 'm', grey: Uint8Array<ArrayBuffer>, n: number) {
+  if (!gl || lost || !puff) return
+  const [w, h] = i === 'm' ? [2496, 272] : [768, 544], part = grey.subarray(n * w * h, (n + 1) * w * h)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+  gl.activeTexture(gl.TEXTURE0 + (i === 'm' ? DRIFT : PUFF))
+  if (i === 'm') gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n * h, w, h, gl.RED, gl.UNSIGNED_BYTE, part)
+  else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, n * h, i, w, h, 1, gl.RED, gl.UNSIGNED_BYTE, part)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+  if (n < 2) return
+  if (i === 'm') drifts = true
+  else poured[i] = true
 }
 /** Makes this the picture of that texture unit. */
 function hold(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture | null, kind: number = gl.TEXTURE_2D) {

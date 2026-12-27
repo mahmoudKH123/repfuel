@@ -1,6 +1,6 @@
-import { LAND, TOP } from './introFilm'
+import { LAND } from './introFilm'
 import { cutFilm, plateReady, playFilm, settlePlate, threadFilm } from './plateEngine'
-import { drawn, filmOver, filmSoon, plateWorks, pourSmoke } from './plateGL'
+import { drawn, filmOver, filmSoon, plateWorks, pourSmoke, pourThird } from './plateGL'
 import { PICTURES } from './smokeShader'
 
 /* The launch film on the page. What it looks like is ui/introFilm.ts; Home's plate engine plays it on Home's own canvas,
@@ -38,10 +38,10 @@ const layer = (name: string) => {
 }
 
 /** Has the chalk of the hits (public/smoke) unpacked in the background, from the moment the app opens. `pour` hands the graphics
- *  card the next picture that is ready, one a call. */
+ *  card a third of the next picture that is ready, one a call. */
 function unpackChalk() {
   const ready: { i: number | 'm'; grey: Uint8Array<ArrayBuffer> }[] = []
-  let worker: Worker | null = null, failed = false
+  let worker: Worker | null = null, failed = false, third = 0
   const fail = () => { failed = true; stop() }
   const stop = () => { worker?.terminate(); worker = null; ready.length = 0 }
   if (typeof OffscreenCanvas === 'undefined') failed = true
@@ -51,7 +51,13 @@ function unpackChalk() {
     worker.onerror = fail
     worker.postMessage({ base: import.meta.env.BASE_URL, names: ['m', ...Array(PICTURES).keys()] })
   } catch { failed = true }
-  return { stop, failed: () => failed, pour: () => { const next = ready.shift(); if (next) pourSmoke(next.i, next.grey) } }
+  return { stop, failed: () => failed, pour: () => {
+    const next = ready[0]
+    if (!next) return
+    pourThird(next.i, next.grey, third)
+    third = (third + 1) % 3
+    if (!third) ready.shift()
+  } }
 }
 
 /** Cold start only: main.tsx runs once per launch, so this plays after the app was fully closed,
@@ -130,13 +136,10 @@ export function mountIntro() {
       window.clearTimeout(timeout)
       window.setTimeout(() => { if (root.dataset.intro !== 'reveal') finish() }, LAND * 2)
       window.setTimeout(() => { if (chalk.failed()) smoke().catch(() => {}) }, 350)
-      let lit = false
       // At once, also from the Home Screen: by now iOS has taken its own launch screen away.
-      playFilm((dark, t) => {
+      playFilm((dark) => {
         veil.style.opacity = Math.min(0.99, dark).toFixed(3)
         chalk.pour()
-        // The strip under the clock comes up with the room (today.css).
-        if (!lit && t > TOP) { lit = true; root.dataset.intro = 'light' }
       }, land)
     }
   }

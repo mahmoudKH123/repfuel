@@ -17,10 +17,15 @@ const CHANGES: [string, string][] = [
   ['normalize(KEY)', 'normalize(uKey)'],
   // The name: how far a point is inside its letters, in plate radii (less than 0 outside).
   ['vec3 face(vec2 p', 'float word(vec2 p) {\n  return (textureLod(uW,.5+p*.5/1.02,0.).r-.5)*.1;\n}\nvec3 face(vec2 p'],
-  ['  float eb=(', `  bool nm=uNm>.5&&s==0;
-  if(nm) {
+  // The name covers the lettering, so that isn't even looked up there: close up it is the whole screen.
+  ['  vec2 g=vec2(H(', '  bool nm=uNm>.5&&s==0;\n  vec2 g=vec2(0),m=vec2(0);\n  if(!nm) {\n  g=vec2(H('],
+  ['  vec2 m=s==0?', '  m=s==0?'],
+  ['  m*=uTx;', '  m*=uTx;\n  }'],
+  ['smoothstep(.0,.25,H(u,s)*uTx)', 'smoothstep(.0,.25,nm&&abs(r-f)>.02?0.:H(u,s)*uTx)'],
+  ['  float hs=s==0?', '  float hs=nm?0.:s==0?'],
+  ['  float eb=(', `  if(nm) {
     float y=.004,z=word(p),j=clamp((z+.003)/.017,0.,1.);
-    g=vec2(word(p+vec2(y,0))-word(p-vec2(y,0)),word(p+vec2(0,y))-word(p-vec2(0,y)))/(2.*y)*4.6*j*(1.-j);
+    if(j>0.&&j<1.)g=vec2(word(p+vec2(y,0))-word(p-vec2(y,0)),word(p+vec2(0,y))-word(p-vec2(0,y)))/(2.*y)*4.6*j*(1.-j);
     m=vec2(smoothstep(-.8,.8,z*uR*max(cs,.3)));
   }
   float eb=(`],
