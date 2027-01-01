@@ -7,7 +7,7 @@ import { addExerciseToDay, ensureWeek, keepWeight, pickWeight, removeExerciseFro
 import { undoable } from '../db/undo'
 import { addDays, formatDay } from '../logic/dates'
 import { dayList, groupsOf, nextStep, type DayExercise } from '../logic/plan'
-import { DEFAULT_WEEK, FULL_DAY, dayIndex, trainedDays, weekOf } from '../logic/schedule'
+import { DEFAULT_WEEK, FULL_DAY, dayIndex, partsOf, trainedDays, turnTo, weekCount, weekOf } from '../logic/schedule'
 import { aimFor, breakAt, breaks, climbed, describeChange, fmtClock, fmtReps, fmtWeight, justBroke, lastReps, lastTime, pickedWeight, platesFor, readyToMove, restFor, restartAt, setsToBreak, startAt, withWeight, type LastTime } from '../logic/train'
 import { LiftPlate } from '../ui/LiftPlate'
 import { choose, knock, offer, pinch, takeOff, type Lift, type Side } from '../ui/liftEngine'
@@ -77,7 +77,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
 
   /* ---------- the workout ---------- */
 
-  const session = todaySession?.dayId === dayId ? todaySession : undefined
+  const session = todaySession && turnTo(todaySession, today, dayId)
   const list = dayList(day, byId)
   const ids = list.map((e) => e.id)
   // In workout order: single lifts and superset pairs [A, B].
@@ -91,8 +91,8 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   /** What each lift got the last time it was done. */
   const lastBy = useMemo(() => {
     const m = new Map<string, { date: string; dayId: string; log: LoggedSet[]; stay: boolean }>()
-    for (const s of before) for (const [id, log] of Object.entries(s.log ?? {})) {
-      if (!m.has(id)) m.set(id, { date: s.date, dayId: s.dayId, log, stay: !!s.stay?.includes(id) || !!s.up?.[id] })
+    for (const day of before) for (const s of partsOf(day)) for (const [id, log] of Object.entries(s.log ?? {})) {
+      if (!m.has(id)) m.set(id, { date: day.date, dayId: s.dayId, log, stay: !!s.stay?.includes(id) || !!s.up?.[id] })
     }
     return m
   }, [before])
@@ -290,7 +290,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
       scrollToTop(true)
       setMoved({ id: x.id, to, early: mid })
       if (mid) {
-        void undoable(x.name, () => pickWeight(today, x.id, to), { detail: `Next workout ${fmtWeight(to)} ${x.unit}`, onUndo: () => { clear(); setPicked(x.id) } })
+        void undoable(x.name, () => pickWeight(today, x.id, to, dayId), { detail: `Next workout ${fmtWeight(to)} ${x.unit}`, onUndo: () => { clear(); setPicked(x.id) } })
         after(BEAT.said, () => setMoved(null))
         return
       }
@@ -308,7 +308,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     haptic()
     if (soon) { setPutOff([...putOff, `${x.id}:${count(x)}`]); scrollToTop(true); return }
     scrollToTop(true)
-    void undoable(x.name, () => keepWeight(finished ? today : lastBy.get(x.id)!.date, x.id), { detail: `Stays at ${fmtWeight(x.weight)} ${x.unit}`, onUndo: () => { clear(); setPicked(x.id) } })
+    void undoable(x.name, () => keepWeight(finished ? today : lastBy.get(x.id)!.date, x.id, dayId), { detail: `Stays at ${fmtWeight(x.weight)} ${x.unit}`, onUndo: () => { clear(); setPicked(x.id) } })
     setPicked(x.id)
     if (finished && asks.length === 1) leave(g, false, BEAT.stay, groupDone)
   }
@@ -392,7 +392,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   const d = (hand ?? e)!
   /** While the plate asks about one lift of a superset, the button says which one its set is for. */
   const pairOf = soon && g && g.length > 1 ? `${'AB'[g.findIndex((x) => x.id === d.id)]}, ` : ''
-  const trainings = wp.days.filter((d) => d !== 'rest').length
+  const inWeek = weekCount(wp, sessions)
 
   return (
     <section className={`td hm lf${docked ? ' docked' : ''}${ask || hold === 'ask' ? ' asking' : ''}${adding ? ' picking' : ''}${soon ? ' soon' : ''}`}>
@@ -471,10 +471,10 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
           )}
 
           {allDone && (
-            <div className="lf-climb lf-week" role="img" aria-label={`${trained.size} of ${Math.max(trainings, trained.size)} workouts this week`}>
+            <div className="lf-climb lf-week" role="img" aria-label={`${inWeek.done} of ${inWeek.total} workouts this week`}>
               <span>This week</span>
-              <div className="lf-ticks">{Array.from({ length: Math.max(trainings, trained.size, 1) }, (_, i) => <i key={i} className={i < trained.size ? 'on' : ''} />)}</div>
-              <span>{trained.size}/{Math.max(trainings, trained.size)}</span>
+              <div className="lf-ticks">{Array.from({ length: Math.max(inWeek.total, 1) }, (_, i) => <i key={i} className={i < inWeek.done ? 'on' : ''} />)}</div>
+              <span>{inWeek.done}/{inWeek.total}</span>
             </div>
           )}
 

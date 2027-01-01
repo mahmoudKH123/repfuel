@@ -68,8 +68,8 @@ describe('macro fit', () => {
     expect(fitFoods(foods, { protein: null, carbs: null, fat: null })).toEqual([])
   })
 
-  it('starts from what is left, in whole grams, never below 0', () => {
-    expect(leftTarget({ kcal: 300, protein: 10.7, carbs: 49.2, fat: -3 })).toEqual({ protein: 10, carbs: 49, fat: 0 })
+  it('starts from what is left, in whole grams as on Home, never below 0', () => {
+    expect(leftTarget({ kcal: 300, protein: 10.7, carbs: 49.2, fat: -3 })).toEqual({ protein: 11, carbs: 49, fat: 0 })
   })
 
   it('tries sensible portions for each unit', () => {

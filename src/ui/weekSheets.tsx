@@ -17,7 +17,7 @@ export function WeekSheet({ week, today, plan, onDay, onRest, onReset, onClose }
   const [open, setOpen] = useState<number | null>(null)
   const state = useLiveQuery(() => weekState(week, today), [week, today])
   if (!state) return null
-  const { plan: wp, trained } = state
+  const { plan: wp, trained, sessions } = state
   const ti = dayIndex(week, today)
   const from = openFrom(ti, trained)
   const nameOf = (id: string) => plan.find((d) => d.id === id)?.name ?? id
@@ -31,12 +31,14 @@ export function WeekSheet({ week, today, plan, onDay, onRest, onReset, onClose }
           {wp.days.map((planned, i) => {
             const id = trained.get(i) ?? planned, rest = id === 'rest'
             const missed = i < ti && !trained.has(i) && wp.missed.includes(i) && !rest
+            // Ticked once the whole workout is in, as in Settings; until then how far it got.
+            const s = trained.has(i) ? sessions.find((x) => x.date === addDays(week, i)) : undefined
             return (
               <li key={i} className={`hm-row${i < ti ? ' past' : ''}`}>
                 <button className="lf-wdb" disabled={i < from} aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
                   <span>{FULL_DAY[i]}</span>
                   <strong className={rest ? 'rest' : missed ? 'missed' : ''}>{rest ? (wp.blocked.includes(i) ? 'Off' : 'Rest') : nameOf(id)}</strong>
-                  <em>{trained.has(i) ? <><Check size={16} /><span className="visually-hidden">Done</span></> : missed ? 'Missed' : i === ti ? 'Today' : ''}</em>
+                  <em>{s?.finishedAt ? <><Check size={16} /><span className="visually-hidden">Done</span></> : s ? `${s.done.length} of ${plan.find((d) => d.id === id)?.exerciseIds.length ?? s.done.length}` : missed ? 'Missed' : i === ti ? 'Today' : ''}</em>
                 </button>
                 {open === i && (
                   <div className="lf-pick">
@@ -49,7 +51,7 @@ export function WeekSheet({ week, today, plan, onDay, onRest, onReset, onClose }
           })}
         </ul>
         {wp.dropped.length > 0 && <p className="td-note">Skipped this week: {wp.dropped.map(nameOf).join(', ')}</p>}
-        <p className="td-note">Tap a day to change it. If the workout is on another day, the two swap. Rest moves what you miss to the days left.</p>
+        {from < 7 && <p className="td-note">Tap a day to change it. If the workout is on another day, the two swap. Rest moves what you miss to the days left.</p>}
       </div>
     </div>,
     document.body,

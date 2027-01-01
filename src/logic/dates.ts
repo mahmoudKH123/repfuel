@@ -25,6 +25,13 @@ export function todayKey(now: Date = new Date()): string {
   return isNight(now) ? addDays(toKey(now), -1) : toKey(now)
 }
 
+/** The same clock time on the day `date`. After midnight still belongs to the day before, as everywhere. */
+export function onDay(ms: number, date: string): number {
+  const t = new Date(ms), d = fromKey(isNight(t) ? addDays(date, 1) : date)
+  d.setHours(t.getHours(), t.getMinutes(), t.getSeconds(), t.getMilliseconds())
+  return d.getTime()
+}
+
 export function addDays(key: string, n: number): string {
   const d = fromKey(key)
   d.setDate(d.getDate() + n)

@@ -104,9 +104,9 @@ export function fitFoods(foods: Food[], t: FitTarget, min = 0.3, limit = 30): Fo
   return out.sort((a, b) => b.score - a.score || a.over.length - b.over.length || a.macros.kcal - b.macros.kcal).slice(0, limit)
 }
 
-/** What's left today as whole grams (never below 0), to start the finder from. */
+/** What's left today as whole grams (never below 0, rounded as on Home), to start the finder from. */
 export function leftTarget(left: Macros): FitTarget {
-  const g = (n: number) => Math.max(0, Math.floor(n))
+  const g = (n: number) => Math.max(0, Math.round(n))
   return { protein: g(left.protein), carbs: g(left.carbs), fat: g(left.fat) }
 }
 

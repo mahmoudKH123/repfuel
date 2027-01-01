@@ -72,6 +72,8 @@ mountIntro()
   }
   // Scroll the focused field into the middle of the visible part of its scroll area (below the clock, above the
   // keyboard and the Add button). A field taller than that space (a long note) shows its end, where the caret is.
+  // Where the page was before it moved for the keyboard: it goes back there when the keyboard closes, unless it moved since.
+  let lifted: { sc: HTMLElement; was: number; at: number } | null = null
   const reveal = () => {
     const el = document.activeElement
     if (!vv || !up() || !typing(el)) return
@@ -84,7 +86,9 @@ mountIntro()
     if (dock && !sc.closest('.wd-backdrop')) bottom = Math.min(bottom, dock.getBoundingClientRect().top - 8)
     const r = el.getBoundingClientRect()
     if (r.top >= top && r.bottom <= bottom) return
+    const was = lifted?.sc === sc ? lifted.was : sc.scrollTop
     sc.scrollTop += r.height > bottom - top ? r.bottom - bottom : (r.top + r.bottom) / 2 - (top + bottom) / 2
+    lifted = { sc, was, at: sc.scrollTop }
   }
   let frame = 0
   const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(reveal) }
@@ -92,7 +96,10 @@ mountIntro()
   const sync = () => {
     if (touch.matches && typing(document.activeElement)) root.dataset.kb = ''
     else if (up()) {
+      const back = lifted && Math.abs(lifted.sc.scrollTop - lifted.at) < 2 ? lifted : null
+      lifted = null
       delete root.dataset.kb
+      if (back) back.sc.scrollTop = back.was
       // Keyboard gone: iOS can leave the screen panned up by the keyboard's height (a black band at the bottom until the
       // next scroll, which then makes everything jump). The page itself never scrolls, so put it straight back.
       window.scrollTo(0, 0)

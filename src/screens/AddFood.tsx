@@ -210,7 +210,9 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
     else to({ kind: 'home' })
   }
 
-  const left = day ? leftTarget(day.left) : null
+  // Your picks count here too, as in the calories left.
+  const macroLeft = (key: 'protein' | 'carbs' | 'fat') => full.target[key] - full.eaten[key] - total[key]
+  const left = day ? leftTarget({ ...none, protein: macroLeft('protein'), carbs: macroLeft('carbs'), fat: macroLeft('fat') }) : null
   const openFit = () => {
     if (!left) return
     setFit((prev) => fitStart(left, prev ?? undefined))

@@ -8,11 +8,11 @@ import { backupFolder, hasBackupFolder } from '../ui/backupFolder'
 import { shareBackup, useBackupStamp } from '../ui/backupStamp'
 import { BACKUP_EVERY, backupAgo, daysBetween } from '../logic/backupDue'
 import type { DayType, Macros, Settings as SettingsT } from '../db/types'
-import { addDays, formatDay } from '../logic/dates'
+import { addDays, formatDay, toKey } from '../logic/dates'
 import { weeklyWeights } from '../logic/weight'
 import { kcalFromMacros } from '../logic/macros'
 import { say } from '../logic/day'
-import { DEFAULT_WEEK, WEEKDAYS, dayIndex, weekOf } from '../logic/schedule'
+import { DEFAULT_WEEK, WEEKDAYS, weekCount, weekOf } from '../logic/schedule'
 import { fmtWeight } from '../logic/train'
 import { recordUndo, undoable } from '../db/undo'
 import { getPass, setPass } from '../logic/ai'
@@ -78,12 +78,11 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   const section = useRef<HTMLElement>(null)
   const name = settings.name || 'Mahmoud'
 
-  const trainDays = (wp?.days ?? DEFAULT_WEEK).filter((d) => d !== 'rest').length
-  const done = new Set(sessions.filter((s) => s.finishedAt).map((s) => dayIndex(week, s.date))).size
+  const workouts = weekCount(wp, sessions, settings.trainingWeek)
   const rows: { id: PageId | 'foods'; title: string; value: string }[] = [
     { id: 'life', title: 'My day', value: settings.life ? `Wake up ${say(settings.life.wake)}` : 'Not set up yet' },
     { id: 'targets', title: 'Targets', value: `${k(settings.targets.training.kcal)} kcal` },
-    { id: 'training', title: 'Training', value: `${done} of ${trainDays} done` },
+    { id: 'training', title: 'Training', value: `${workouts.done} of ${workouts.total} done` },
     { id: 'weight', title: 'Weight', value: latest ? `${fmtWeight(latest.kg)} kg` : 'Not logged' },
     { id: 'foods', title: 'My foods', value: `${foodCount} saved` },
     { id: 'ai', title: 'AI', value: getPass() ? 'Connected' : 'Set passcode' },
@@ -434,7 +433,7 @@ function AiPage() {
         <input {...WORD} className="sx-text" autoCapitalize="none" type={show ? 'text' : 'password'} placeholder="AI passcode" value={value} onChange={(e) => { click((e.target.value.length - value.length) / 24, 160); setValue(e.target.value) }} aria-label="AI passcode" />
         <button type="button" className="sx-txt" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide passcode' : 'Show passcode'}>{show ? 'Hide' : 'Show'}</button>
       </div>
-      <p className="sx-note line">{has ? 'Ask AI and Scan label are ready.' : 'Add the passcode to use Ask AI and Scan label.'} Kept on this phone only. Typed once.</p>
+      <p className="sx-note line">{has ? 'Describe a meal and AI ideas are ready.' : 'Add the passcode to use Describe a meal and AI ideas.'} Kept on this phone only. Typed once.</p>
       <Go show={value.trim() !== saved} onGo={save}>Save passcode</Go>
     </form>
   )
@@ -510,12 +509,12 @@ function BackupPage({ today }: { today: string }) {
     try {
       const backup = parseBackup(await file.text())
       const training = hasTraining(backup)
-      const day = backup.exportedAt.slice(0, 10)
+      const day = formatDay(toKey(new Date(backup.exportedAt)), { day: 'numeric', month: 'long', year: 'numeric' })
       if (!window.confirm(training
         ? `Replace everything in RepFuel with the backup from ${day}? You can undo it right after.`
         : `Replace your food, weight and settings with the backup from ${day}? This file has no training data, so your training stays as it is now. You can undo it right after.`)) return
-      await undoable('Backup restored', () => restoreBackup(backup))
-      setMsg(`Backup imported: ${backup.entries.length} logged items, ${backup.foods.length} foods, ${training ? `${backup.sessions!.length} workouts` : 'training left as it was'}`)
+      await undoable('Backup restored', () => restoreBackup(backup), { onUndo: () => setMsg('') })
+      setMsg(`Backup imported: ${backup.entries.length} logged items, ${backup.foods.filter((f) => f.archived !== 1).length} foods, ${training ? `${backup.sessions!.length} workouts` : 'training left as it was'}`)
       await carry(true, n)
       setBusy(null)
     } catch (err) {

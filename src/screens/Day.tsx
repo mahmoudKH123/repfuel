@@ -119,6 +119,7 @@ const useDay = (date: string) => useLiveQuery(async () => {
   return {
     date, i, lift, rest, target, targets: settings.targets, change, full, moveTo: to < 0 ? undefined : FULL_DAY[to],
     movedTo: gone < 0 ? undefined : `${find(change?.moved)?.name} is now on ${FULL_DAY[gone]}.`,
+    sent: !!report?.exportedAt,
     slept: !!report?.sleep.includes(date),
     ate: entries.map((e) => ({ at: at(e.createdAt), kcal: e.kcal, protein: e.protein })),
     trained: trained.has(i) ? (session?.finishedAt ? at(session.finishedAt) : (true as const)) : undefined,
@@ -172,7 +173,7 @@ function MyDay({ life, onTrain, onAdd, onReport }: Props & { life: Life }) {
       <div className="sx-stage"><SetPlate open /></div>
       {view === 'day' && <>
         <Today {...ctx} onSlept={slept} onTrain={onTrain} onAdd={(b) => onAdd(b.missed ? fromKey(date).getTime() + b.start * 60_000 : undefined)} />
-        <button type="button" className="fa-line dy-report" {...onListTap(onReport)}><span>Weekly report<small>Due Thursday</small></span><Chev /></button>
+        <button type="button" className="fa-line dy-report" {...onListTap(onReport)}><span>Weekly report<small>{data.sent ? 'Sent this week' : 'Due Thursday'}</small></span><Chev /></button>
         <Go show={!night && changes(ctx).length > 0} onGo={() => { haptic(); setView('ask') }}>My day changed</Go>
       </>}
       {view === 'ask' && <Ask {...ctx} pick={setView} />}
@@ -222,7 +223,7 @@ function Today({ life, plan, kind, now, liftShort, movedTo, slept, trained, onSl
       {i === 1 && <h3 className="sx-h dy-h">Earlier today</h3>}
       <ul className="dy-list">
         {part.map((x) => {
-          const quiet = x.id === 'work' || x.id === 'leave', done = !quiet && (x.id === 'wake' ? slept : over(x) && !x.missed)
+          const quiet = x.id === 'work' || x.id === 'leave', done = !quiet && (x.id === 'wake' ? slept : x.id === 'gym' ? !!x.done : over(x) && !x.missed)
           const open = x.id === 'gym' ? onTrain : isMeal(x) ? () => onAdd(x) : x.id === 'wake' ? onSlept : undefined
           return (
             <li key={x.id} className={`lf-row dy-row${done ? ' done' : ''}${quiet ? ' quiet' : ''}${x === on || x === doing ? ' now' : ''}`}>

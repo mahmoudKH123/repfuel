@@ -37,10 +37,15 @@ describe('set tracking sessions', () => {
     const s = await db.sessions.get(day)
     expect([s?.done, s?.sets, s?.log]).toEqual([[], undefined, undefined])
   })
-  it('starts clean when the day changes to another workout', async () => {
+  it('another workout on the same day starts clean and keeps the first one, back as it was when you switch back', async () => {
     await setSetsDone('2026-11-18', 'push', 'a', 1, 3, all, at(40, 10))
     await setSetsDone('2026-11-18', 'legs', 'c', 1, 3, ['c'], at(80, 10))
     expect((await db.sessions.get('2026-11-18'))?.log).toEqual({ c: at(80, 10) })
+    await keepWeight('2026-11-18', 'a', 'push')
+    await setSetsDone('2026-11-18', 'push', 'a', 2, 3, all, at(40, 10, 9))
+    const s = (await db.sessions.get('2026-11-18'))!
+    expect([s.dayId, s.log, s.stay]).toEqual(['push', { a: at(40, 10, 9) }, ['a']])
+    expect(s.other).toEqual([{ dayId: 'legs', done: [], sets: { c: 1 }, log: { c: at(80, 10) }, finishedAt: undefined }])
   })
   it('remembers "not now" until the lift is cleared', async () => {
     const day = '2026-11-19'

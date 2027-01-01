@@ -35,7 +35,9 @@ export interface WeekSummary {
   left: Macros
   /** Days from today to Friday, including today. 0 when the week is over. */
   daysLeft: number
-  /** What's available per day for the rest of the week, counting today as not yet eaten. */
+  /** Under (or, below 0, over) target on the days before today that have food logged. Null when none has. */
+  banked: number | null
+  /** What's available per day for the rest of the week, counting today as not yet eaten. Past days with no food logged count as on target. */
   perDayLeft: Macros | null
   fatOver: number
 }
@@ -47,11 +49,14 @@ export function summarizeWeek(anyDate: string, entries: Entry[], overrides: DayO
   const eaten = sum(days.map((d) => d.eaten))
   const left = sub(pool, eaten)
 
+  const logged = days.filter((d) => d.date < today && d.eaten.kcal > 0)
+  const banked = logged.length ? logged.reduce((t, d) => t + d.target.kcal - d.eaten.kcal, 0) : null
+
   const remaining = days.filter((d) => d.date >= today)
   const daysLeft = remaining.length
   let perDayLeft: Macros | null = null
   if (daysLeft > 0) {
-    const eatenBeforeToday = sum(days.filter((d) => d.date < today).map((d) => d.eaten))
+    const eatenBeforeToday = sum(days.filter((d) => d.date < today).map((d) => (d.eaten.kcal > 0 ? d.eaten : d.target)))
     const avail = sub(pool, eatenBeforeToday)
     perDayLeft = {
       kcal: Math.round(avail.kcal / daysLeft),
@@ -60,5 +65,5 @@ export function summarizeWeek(anyDate: string, entries: Entry[], overrides: DayO
       fat: Math.round((avail.fat / daysLeft) * 10) / 10,
     }
   }
-  return { days, pool, eaten, left, daysLeft, perDayLeft, fatOver: Math.max(0, -left.fat) }
+  return { days, pool, eaten, left, daysLeft, banked, perDayLeft, fatOver: Math.max(0, -left.fat) }
 }

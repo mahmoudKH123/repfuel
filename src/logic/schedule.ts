@@ -117,6 +117,28 @@ export function reshuffle(plan: WeekPlan, from: number, trained: Map<number, str
   return { days, drop, moved }
 }
 
+/** Every workout started in a session: the one it's on, then any you switched away from. */
+export const partsOf = (s: TrainSession): Omit<TrainSession, 'date' | 'other'>[] => [s, ...(s.other ?? [])]
+
+/** A day's session turned to one workout. Sets already in for another workout that day move to `other`, never away. */
+export function turnTo(s: TrainSession | undefined, date: string, dayId: string): TrainSession {
+  if (!s) return { date, dayId, done: [] }
+  if (s.dayId === dayId) return s
+  const { date: _date, other = [], ...now } = s
+  const started = now.done.length > 0 || Object.keys(now.sets ?? {}).length > 0
+  const kept = [...other.filter((o) => o.dayId !== dayId), ...(started ? [now] : [])]
+  return { date, ...(other.find((o) => o.dayId === dayId) ?? { dayId, done: [] }), ...(kept.length ? { other: kept } : {}) }
+}
+
+/** The week's finished workouts, out of how many it was planned to have. One that was missed and moved counts once, a skipped one still counts. */
+export function weekCount(plan: WeekPlan | undefined, sessions: TrainSession[], base: string[] = DEFAULT_WEEK): { done: number; total: number } {
+  const done = sessions.flatMap(partsOf).filter((s) => s.finishedAt).length
+  if (!plan) return { done, total: Math.max(done, base.filter(isWorkout).length) }
+  const start = Math.max(0, dayIndex(plan.week, plan.startedOn))
+  const now = plan.days.filter((d, i) => isWorkout(d) && i >= start && !plan.missed.includes(i)).length
+  return { done, total: Math.max(done, plan.owed.length, now) }
+}
+
 /** Days of a week where something was ticked, and what was trained there. */
 export function trainedDays(sessions: TrainSession[], week: string, today: string): Map<number, string> {
   const m = new Map<number, string>()

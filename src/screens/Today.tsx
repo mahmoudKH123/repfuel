@@ -71,6 +71,13 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
   const entryCount = useLiveQuery(() => db.entries.count(), []) ?? 0
   const backupRemind = date === today && backupDue(today, backup.last, backup.snoozed, entryCount > 0)
   const [notice, setNotice] = useState('')
+  // Said where the backup card was, which is gone by then.
+  const [backedUp, setBackedUp] = useState('')
+  useEffect(() => {
+    if (!backedUp) return
+    const t = window.setTimeout(() => setBackedUp(''), 3600)
+    return () => window.clearTimeout(t)
+  }, [backedUp])
   const [showHint, setShowHint] = useState(() => { try { return !localStorage.getItem(HINT_KEY) } catch { return true } })
   const hideHint = () => {
     if (!showHint) return
@@ -167,15 +174,16 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
         </div>
       )}
 
+      {backedUp && <p className="td-note flash" role="status">{backedUp}</p>}
       {backupRemind && (
         <div className="td-report">
-          <button className="wk-report" onClick={() => { shareBackup().catch((err: Error) => window.alert(err.message)) }} aria-label="Back up your data now">
+          <button className="wk-report" onClick={() => { shareBackup().then((said) => setBackedUp(said ?? '')).catch((err: Error) => window.alert(err.message)) }} aria-label="Back up your data now">
             <span className="td-report-ic" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5M12 12v8M9 17l3 3 3-3" /></svg>
             </span>
             <span className="wk-report-mid">
               <strong>Back up your data</strong>
-              <small>{backup.last ? `Last backup ${backupAgo(today, backup.last).toLowerCase()}` : 'No backup yet'} · save it to Files</small>
+              <small>{backup.last ? `Last backup ${backupAgo(today, backup.last).toLowerCase()}` : 'No backup yet'} · tap to save one</small>
             </span>
           </button>
           <button className="td-report-x" onClick={snoozeBackupReminder} aria-label="Hide backup reminder for 7 days">
@@ -227,25 +235,24 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
         {notice && <p key={notice} className="td-note flash" role="status">{notice}</p>}
       </div>
 
-      <WeekLine week={week} today={today} />
+      <WeekLine week={week} />
       {schedule.sheets}
     </section>
   )
 }
 
-/** One sentence about the week. Any day opens from the Week tab, or by rolling the plate. */
-function WeekLine({ week, today }: { week: WeekSummary; today: string }) {
-  const done = week.days.filter((d) => d.date < today)
-  const banked = done.reduce((t, d) => t + d.target.kcal - d.eaten.kcal, 0)
-  const weekOver = week.daysLeft === 0 ? week.left.kcal < 0 : banked < 0
-  const amount = week.daysLeft === 0 ? Math.abs(week.left.kcal) : Math.abs(banked)
+/** One sentence about the week. Any day opens by rolling the plate. */
+function WeekLine({ week }: { week: WeekSummary }) {
+  // Only days with food logged say anything: an empty day is one you didn't log, not one you didn't eat.
+  const banked = week.banked ?? 0, weekOver = banked < 0, amount = Math.abs(banked)
   const per = week.perDayLeft
+  if (week.daysLeft === 0 && week.banked === null) return null
 
   return (
     <p className="td-weektext hm-week">
       {week.daysLeft === 0 ? (
         <><b className={weekOver ? 'over' : ''}>{k(amount)} kcal {weekOver ? 'over' : 'under'}</b> for the week</>
-      ) : done.length === 0 ? (
+      ) : week.banked === null ? (
         <><b>{k(per?.kcal ?? 0)} kcal a day</b> keeps the week on budget</>
       ) : weekOver ? (
         <><b className="over">{k(amount)} kcal over</b> so far{per && per.kcal > 0 ? ` · aim for ${k(per.kcal)} a day` : ''}</>

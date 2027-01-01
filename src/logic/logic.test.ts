@@ -94,7 +94,15 @@ describe('budget', () => {
     const entries = [e('2026-11-07', 2000, 150, 250, 60), e('2026-11-12', 500, 30, 50, 20)]
     const w = summarizeWeek('2026-11-12', entries, [], DEFAULT_SETTINGS, '2026-11-12')
     expect(w.daysLeft).toBe(2) // Thu + Fri
-    expect(w.perDayLeft!.kcal).toBe(Math.round((16100 - 2000) / 2))
+    // Sunday to Wednesday have nothing logged: they count as on target, only Saturday's 2,000 moves the days left.
+    const target = (i: number) => w.days[i].target.kcal
+    expect(w.banked).toBe(target(0) - 2000)
+    expect(w.perDayLeft!.kcal).toBe(Math.round((target(5) + target(6) + target(0) - 2000) / 2))
+  })
+
+  it('a week with nothing logged keeps its normal days, with nothing banked', () => {
+    const w = summarizeWeek('2026-11-13', [], [], DEFAULT_SETTINGS, '2026-11-13')
+    expect([w.banked, w.perDayLeft!.kcal]).toEqual([null, w.days[6].target.kcal])
   })
 
   it('flags fat over target', () => {

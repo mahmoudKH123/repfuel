@@ -154,6 +154,8 @@ export interface TrainSession {
   /** Picked in the middle of the lift: the weight it gets once its last set is in (or the next day, if that set never came). */
   up?: Record<string, number>
   finishedAt?: number
+  /** Another workout started the same day, before you switched: kept whole, and back as it was if you switch back. */
+  other?: Omit<TrainSession, 'date' | 'other'>[]
 }
 
 /** One Saturday-to-Friday week of the training schedule (created on first open, reshuffled on skips). */

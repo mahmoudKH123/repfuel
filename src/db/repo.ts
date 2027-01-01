@@ -4,8 +4,8 @@ import { DEFAULT_SETTINGS } from './defaults'
 import type { DayType, Entry, Exercise, Food, LoggedSet, Settings, TrainSession, WeeklyReport, WeekPlan } from './types'
 import { dayList, linkPair, unlink, type DayExercise } from '../logic/plan'
 import { defaultDayType } from '../logic/budget'
-import { addDays, weekStart } from '../logic/dates'
-import { DEFAULT_WEEK, dayIndex, weekOf, newWeek, openFrom, missedDays, reshuffle, restWeekdays, trainedDays, type Reshuffle } from '../logic/schedule'
+import { addDays, onDay, weekStart } from '../logic/dates'
+import { DEFAULT_WEEK, dayIndex, weekOf, newWeek, openFrom, missedDays, partsOf, reshuffle, restWeekdays, trainedDays, turnTo, type Reshuffle } from '../logic/schedule'
 import { scaleFood } from '../logic/macros'
 import { pickedWeight, withWeight } from '../logic/train'
 
@@ -53,6 +53,8 @@ export async function syncRestDays(today: string): Promise<void> {
 let logAt: number | null = null
 /** Food added from an earlier meal on My day is logged at that meal's time. Null = now, as everywhere else. */
 export const logFoodAt = (at: number | null) => { logAt = at }
+/** Food for another day gets the time it is now, on that day. */
+const stamp = (date: string) => logAt ?? onDay(Date.now(), date)
 
 export async function logFood(date: string, food: Food, amount: number): Promise<number> {
   return (await db.entries.add({
@@ -62,13 +64,13 @@ export async function logFood(date: string, food: Food, amount: number): Promise
     amount,
     unit: food.unit,
     estimate: food.estimate,
-    createdAt: logAt ?? Date.now(),
+    createdAt: stamp(date),
     ...scaleFood(food, amount),
   }))!
 }
 
 export async function logQuick(date: string, item: Omit<Entry, 'id' | 'date' | 'createdAt'>): Promise<number> {
-  return (await db.entries.add({ ...item, date, createdAt: logAt ?? Date.now() }))!
+  return (await db.entries.add({ ...item, date, createdAt: stamp(date) }))!
 }
 
 /** Changes the amount of a logged item and rescales its macros from the stored snapshot. */
@@ -89,11 +91,10 @@ export async function updateEntryTime(id: number, createdAt: number): Promise<vo
   await db.entries.update(id, { createdAt })
 }
 
-/** Copies every item logged on `from` into `to`. Returns how many were copied. */
+/** Copies every item logged on `from` into `to`, each at the time it had. Returns how many were copied. */
 export async function copyDay(from: string, to: string): Promise<number> {
   const src = await db.entries.where('date').equals(from).sortBy('createdAt')
-  const now = Date.now()
-  await db.entries.bulkAdd(src.map(({ id: _id, ...e }, i) => ({ ...e, date: to, createdAt: now + i })))
+  await db.entries.bulkAdd(src.map(({ id: _id, ...e }) => ({ ...e, date: to, createdAt: onDay(e.createdAt, to) })))
   return src.length
 }
 
@@ -160,11 +161,10 @@ export async function setSuperset(dayId: string, a: string, b: string | null): P
  */
 export async function setSetsDone(date: string, dayId: string, exerciseId: string, count: number, total: number, all: string[], log?: LoggedSet[]): Promise<boolean> {
   return db.transaction('rw', db.sessions, db.exercises, db.plan, async () => {
-    const s: TrainSession = (await db.sessions.get(date)) ?? { date, dayId, done: [] }
-    const same = s.dayId === dayId
-    const set = new Set(same ? s.done : [])
-    const sets = { ...(same ? s.sets : undefined) }
-    const logs = { ...(same ? s.log : undefined) }
+    const s: TrainSession = turnTo(await db.sessions.get(date), date, dayId)
+    const set = new Set(s.done)
+    const sets = { ...s.sets }
+    const logs = { ...s.log }
     const n = Math.max(0, Math.min(count, total))
     if (n > 0) sets[exerciseId] = n
     else delete sets[exerciseId]
@@ -172,28 +172,32 @@ export async function setSetsDone(date: string, dayId: string, exerciseId: strin
     if (mine.length) logs[exerciseId] = mine
     else delete logs[exerciseId]
     // Cleared and done again: it may ask about more weight again.
-    const stay = ((same && s.stay) || []).filter((id) => n > 0 || id !== exerciseId)
+    const stay = (s.stay ?? []).filter((id) => n > 0 || id !== exerciseId)
     if (n >= total) set.add(exerciseId)
     else set.delete(exerciseId)
-    const up = { ...(same ? s.up : undefined) }
+    const up = { ...s.up }
     if (n >= total && up[exerciseId]) await moveUp(dayId, exerciseId, up[exerciseId], mine)
     if (!n || n >= total) delete up[exerciseId]
     const done = all.filter((id) => set.has(id))
     const finished = all.length > 0 && done.length === all.length
-    const was = same ? s.finishedAt : undefined
+    const was = s.finishedAt
     await db.sessions.put({
       date, dayId, done,
       ...(Object.keys(sets).length ? { sets } : {}), ...(Object.keys(logs).length ? { log: logs } : {}), ...(stay.length ? { stay } : {}), ...(Object.keys(up).length ? { up } : {}),
       finishedAt: finished ? (was ?? Date.now()) : undefined,
+      ...(s.other ? { other: s.other } : {}),
     })
     return finished && !was
   })
 }
 
 /** Not now: the lift stays at its weight, and that workout doesn't ask again. */
-export async function keepWeight(date: string, exerciseId: string): Promise<void> {
+export async function keepWeight(date: string, exerciseId: string, dayId?: string): Promise<void> {
+  const stay = <T extends { stay?: string[] }>(x: T): T => ({ ...x, stay: [...new Set([...(x.stay ?? []), exerciseId])] })
   const s = await db.sessions.get(date)
-  if (s) await db.sessions.update(date, { stay: [...new Set([...(s.stay ?? []), exerciseId])] })
+  if (!s) return
+  if (!dayId || s.dayId === dayId) await db.sessions.put(stay(s))
+  else if (s.other) await db.sessions.put({ ...s, other: s.other.map((o) => (o.dayId === dayId ? stay(o) : o)) })
 }
 
 /** The heavier weight you picked goes on the lift, unless you changed the weight yourself since. What counts as a break is
@@ -206,17 +210,25 @@ async function moveUp(dayId: string, exerciseId: string, to: number, log: Logged
 }
 
 /** Picked with sets still to go: remembered with the workout, so the sets left stay at the old weight. */
-export async function pickWeight(date: string, exerciseId: string, to: number): Promise<void> {
+export async function pickWeight(date: string, exerciseId: string, to: number, dayId?: string): Promise<void> {
+  const up = <T extends { up?: Record<string, number> }>(x: T): T => ({ ...x, up: { ...x.up, [exerciseId]: to } })
   const s = await db.sessions.get(date)
-  if (s) await db.sessions.update(date, { up: { ...s.up, [exerciseId]: to } })
+  if (!s) return
+  if (!dayId || s.dayId === dayId) await db.sessions.put(up(s))
+  else if (s.other) await db.sessions.put({ ...s, other: s.other.map((o) => (o.dayId === dayId ? up(o) : o)) })
 }
 
 /** Workouts before today that ended before the last set: what you picked in them goes on now. Runs when the app opens. */
 export async function landPicked(today: string): Promise<void> {
   await db.transaction('rw', db.sessions, db.exercises, db.plan, async () => {
-    for (const { up, ...s } of await db.sessions.where('date').below(today).filter((x) => !!x.up).toArray()) {
-      for (const [id, to] of Object.entries(up!)) await moveUp(s.dayId, id, to, s.log?.[id] ?? [])
-      await db.sessions.put(s)
+    const land = async <T extends Omit<TrainSession, 'date' | 'other'>>({ up, ...s }: T) => {
+      for (const [id, to] of Object.entries(up ?? {})) await moveUp(s.dayId, id, to, s.log?.[id] ?? [])
+      return s
+    }
+    for (const s of await db.sessions.where('date').below(today).filter((x) => partsOf(x).some((p) => !!p.up)).toArray()) {
+      const other = []
+      for (const o of s.other ?? []) other.push(await land(o))
+      await db.sessions.put({ ...(await land(s)), ...(other.length ? { other } : {}) })
     }
   })
 }
@@ -231,11 +243,11 @@ export async function ensureWeek(week: string, today: string): Promise<WeekPlan>
 }
 
 /** A week as it stands: its plan (your normal week if it was never opened; nothing is saved) and what was trained on which day. */
-export async function weekState(week: string, today: string): Promise<{ plan: WeekPlan; trained: Map<number, string> }> {
+export async function weekState(week: string, today: string): Promise<{ plan: WeekPlan; trained: Map<number, string>; sessions: TrainSession[] }> {
   const [have, settings, sessions] = await Promise.all([
     db.weeks.get(week), getSettings(), db.sessions.where('date').between(week, addDays(week, 6), true, true).toArray(),
   ])
-  return { plan: have ?? newWeek(week, today, settings.trainingWeek), trained: trainedDays(sessions, week, today) }
+  return { plan: have ?? newWeek(week, today, settings.trainingWeek), trained: trainedDays(sessions, week, today), sessions }
 }
 
 /**
