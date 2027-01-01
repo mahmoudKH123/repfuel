@@ -21,6 +21,20 @@ export const TOP = 2720 // top of the rep
 export const LAND = 3440 // the plate hits the page
 export const DROP = LAND - 110 // it is let go
 
+/** How far the film goes on for a new frame. The phone shows its pictures evenly, `beat` ms apart, but asks for them a few ms early
+ *  or late; a movement that followed those moments would tremble. So it moves by whole beats: one, or two when a picture was
+ *  missed, never more, so it slows for a moment instead of jumping ahead. */
+export function metronome(beat: number): (time: number) => number {
+  let due = -1
+  return (time) => {
+    if (due < 0) { due = time; return 0 }
+    const beats = Math.max(1, Math.floor((time - due) / beat + 0.25))
+    due += beats * beat
+    due += (time - due) * (beats > 2 ? 1 : 0.05)
+    return Math.min(2, beats) * beat
+  }
+}
+
 /** From the dumbbell's middle to its end plates, closed (as in the shader). */
 const HALF = 1.25
 /** How long the hit holds everything still, and when the movement has caught up again. */

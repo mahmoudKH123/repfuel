@@ -10,14 +10,17 @@ import { Settings } from './screens/Settings'
 import { AddFood } from './screens/AddFood'
 import { Train } from './screens/Train'
 import { dialReady } from './ui/dialEngine'
+import { foodReady } from './ui/foodEngine'
+import { KeepFoods } from './ui/foodList'
 import { enterPage } from './ui/haptic'
 import { afterIntro } from './ui/introGate'
 import { Missed } from './ui/Missed'
 import { rollAway } from './ui/plateEngine'
+import { foodPlateSoon } from './ui/plateGL'
 import { UndoPill } from './ui/UndoPill'
 import { IconPlus, IconSettings, IconToday, IconTrain, IconDay } from './ui/icons'
-import { useTabBubble } from './ui/tabBubble'
-import { scrollToTop } from './ui/scroller'
+import { afterBubble, useTabBubble } from './ui/tabBubble'
+import { scroller, scrollToTop } from './ui/scroller'
 import { Stage } from './ui/Stage'
 
 type Tab = 'today' | 'week' | 'train' | 'settings'
@@ -96,14 +99,33 @@ export default function App() {
 
   // The numbers on Home have counted up by then, the water is still, and nothing moves. The first questions need it sooner.
   const [soon] = useState(first)
+  // Then Add food's plate and list, one at a time and never while the bubble is moving.
+  const [keep, setKeep] = useState(false)
   useEffect(() => {
-    let timer = 0
-    const cancel = afterIntro(() => { timer = window.setTimeout(dialReady, soon ? 1100 : 2800) })
-    return () => { cancel(); window.clearTimeout(timer) }
+    let timer = 0, still = () => {}
+    const next = (f: () => void, ms: number) => { timer = window.setTimeout(() => { still = afterBubble(f) }, ms) }
+    const cancel = afterIntro(() => {
+      timer = window.setTimeout(() => {
+        dialReady()
+        foodPlateSoon()
+        next(() => { setKeep(true); next(foodReady, 400) }, 400)
+      }, soon ? 1100 : 2800)
+    })
+    return () => { cancel(); still(); window.clearTimeout(timer) }
   }, [soon])
 
   // Like an iOS tab bar: a new screen opens at its top, not where the last one was scrolled to.
   useEffect(() => { scrollToTop() }, [tab, adding, report])
+
+  // Content that has scrolled up fades out under the clock (.scroller.under, index.css).
+  useEffect(() => {
+    const s = scroller()
+    if (!s) return
+    const look = () => s.classList.toggle('under', s.scrollTop > 0)
+    look()
+    s.addEventListener('scroll', look, { passive: true })
+    return () => s.removeEventListener('scroll', look)
+  }, [])
 
   // And its own feel (ui/feels.ts).
   useLayoutEffect(() => { enterPage(adding ? 'add' : tab === 'week' ? (report ? 'report' : 'day') : tab) }, [adding, tab, report])
@@ -168,6 +190,6 @@ export default function App() {
         </>}
       </div>
       {(!adding || addTabs) && tabBar}
-    </div><UndoPill /><Missed today={today} canAsk={!first && !adding && (tab === 'today' || tab === 'train')} /></>
+    </div>{keep && !adding && <KeepFoods date={tab === 'today' ? date : today} today={today} />}<UndoPill /><Missed today={today} canAsk={!first && !adding && (tab === 'today' || tab === 'train')} /></>
   )
 }

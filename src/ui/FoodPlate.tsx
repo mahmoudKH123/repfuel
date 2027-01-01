@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
 import { FoodPic, type Look } from './FoodPic'
+import { ROOM } from './smallPics'
 import { k, macroWords } from './addParts'
 import { finish, leave, onPage, onScreen, press, release, seat, show, thud, unseat, working, type Face } from './foodEngine'
 import { haptic } from './haptic'
@@ -193,7 +194,14 @@ export function AddedPlate({ added: a, out }: { added: Added; out: boolean }) {
 
 /** The picture you tapped flies from its row to its place on the plate at the bottom. */
 export function flyTo(from: Element, count: number) {
-  const a = from.getBoundingClientRect(), ghost = from.cloneNode(true) as HTMLElement
+  const box = from.getBoundingClientRect(), ghost = from.cloneNode(true) as HTMLElement
+  let a = box
+  // A small copy (ui/smallPics.ts) would be blurred as it grows: the full picture flies, without the room for the shadow.
+  if (ghost instanceof HTMLImageElement && ghost.dataset.full) {
+    ghost.src = ghost.dataset.full
+    ghost.className = 'fp fp-dish'
+    a = new DOMRect(box.left + ROOM, box.top + ROOM, box.width - ROOM * 2, box.height - ROOM * 2)
+  }
   // Two frames: the plate may be coming up this very moment.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const n = Math.min(ROW_MAX, count), s = spots(n, 'row')[n - 1], b = onScreen(s.x, s.y)

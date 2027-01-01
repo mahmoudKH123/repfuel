@@ -4,6 +4,7 @@ import type { Macros, Unit } from '../db/types'
 import { GROUPS, PICS, picFor } from '../logic/foodArt'
 import { foodPhoto } from './photo'
 import { GlyphX } from './icons'
+import { smallPic } from './smallPics'
 
 export const picUrl = (key: string) => `${import.meta.env.BASE_URL}food/${key}.webp`
 
@@ -17,12 +18,21 @@ export interface Look extends Macros {
   servingLabel?: string
 }
 
+/** The ready picture on a food's row: the small copy when there is one (ui/smallPics.ts). */
+export function RowPic({ food: f }: { food: Look }) {
+  const url = rowPic(f), small = url && smallPic(url)
+  return small ? <img className="fp fp-small" src={small} data-full={url} alt="" draggable={false} /> : <FoodPic food={f} />
+}
+
 /** What every food without a picture of its own shows: a dish under a silver dome. */
 const COVERED = 'dome'
 
 /** The ready picture a food shows, or null (own photo, plain pack, or no sure match). */
 export const shownPic = (f: Pick<Look, 'name' | 'pic' | 'photo'>): string | null =>
   f.photo || f.pic === 'pack' ? null : f.pic && PICS[f.pic] ? f.pic : picFor(f.name)
+
+/** The file a food's row shows, or null for your own photo and the plain pack. */
+export const rowPic = (f: Look): string | null => (f.photo || f.pic === 'pack' ? null : picUrl(shownPic(f) ?? COVERED))
 
 const PACK = { serving: 'tub', g: 'pouch', ml: 'carton' } as const
 /** The macros as printed stripes on a pack: each one's share of the calories, from the bottom up. */

@@ -126,8 +126,13 @@ body { position: relative; background: var(--bg); color: var(--text); }
 .scroller > main { flex: 1 0 auto; }
 
 /* Top edge. One full screen, like a native iOS app: the background runs up behind the clock and content starts just
-   below the status bar. Content scrolled up slides under the clock, where iOS softens it with its own blur. */
+   below the status bar. Content scrolled up fades out before it reaches the clock, so nothing is painted there but the
+   page's own light (the iPhone app turns iOS's dark shade off, CapacitorView.swift). Only while scrolled (App.tsx). */
 :root { --top: env(safe-area-inset-top); }
+.scroller.under {
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--top) - 12px), #000 calc(var(--top) + 4px));
+  mask-image: linear-gradient(to bottom, transparent calc(var(--top) - 12px), #000 calc(var(--top) + 4px));
+}
 
 /* App bar */
 .appbar { padding: calc(var(--top) + 12px) 16px 4px; }
@@ -173,6 +178,9 @@ main { flex: 1; padding: 4px 16px calc(env(safe-area-inset-bottom) + 110px); max
   mask-image: linear-gradient(to top, #000 var(--edge-solid), transparent calc(var(--edge-solid) + 40px));
 }
 :root[data-intro]:not([data-intro='reveal']) .app > .tabs-edge { opacity: 0; }
+/* The landing's chalk reaches the page's end too: the edge comes back as it clears. */
+:root[data-intro='reveal'] .app > .tabs-edge { animation: edgeBack 0.9s linear both; }
+@keyframes edgeBack { 0%, 35% { opacity: 0; } 100% { opacity: 1; } }
 /* Keyboard open (html[data-kb], set in main.tsx): no tab bar while typing (like iOS apps; iOS also jiggles fixed
    layers while scrolling with the keyboard up), and the glow fades into --bg at the bottom so it meets the black
    round the keyboard's toolbar without a hard edge. */

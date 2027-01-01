@@ -32,6 +32,8 @@
    the picture comes out at its full size. */
 .fp { display: block; width: var(--pw, 100%); height: var(--ph, 100%); user-select: none; -webkit-user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .fp-dish { object-fit: contain; filter: drop-shadow(2px 4px 4px var(--drop)); }
+/* A small copy with its shadow drawn in, and the room for it round the picture (ui/smallPics.ts). */
+.fp-small { width: calc(var(--pw) + 28px); height: calc(var(--ph) + 28px); margin: -14px; }
 .fp-pack { position: relative; width: max-content; margin: 0 auto; display: block; filter: drop-shadow(2px 4px 4px var(--drop)); }
 .fp-pack > img { display: block; height: var(--ph, 100%); width: auto; }
 .fp-shot { position: relative; }

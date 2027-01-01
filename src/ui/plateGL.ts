@@ -86,7 +86,8 @@ function compile(g: WebGL2RenderingContext, fragment: string, program = begin(g,
 /** Compiles the shader and makes the lettering textures. Runs once, and again if the GPU was lost. */
 function build(g: WebGL2RenderingContext): boolean {
   const made = compile(g, FRAGMENT)
-  dinner = dial = film = blast = grain = puff = drift = soft = quick = null
+  dinner = dial = film = blast = grain = drift = soft = quick = null
+  puffs = []
   if (!made) return false
   main = made.program
   at = made.at
@@ -209,7 +210,7 @@ function dropSoft() {
   if (soft) { gl?.deleteFramebuffer(soft.frame); gl?.deleteTexture(soft.tex) }
   soft = null
 }
-/** Ends a frame: one that was drawn smaller goes on the canvas. */
+/** One that was drawn smaller goes on the canvas; whatever is drawn after it is as sharp as the canvas. */
 export function show() {
   if (!gl || !area.soft || !soft) return
   gl.disable(gl.SCISSOR_TEST)
@@ -217,7 +218,8 @@ export function show() {
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
   gl.blitFramebuffer(0, 0, soft.w, soft.h, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR)
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  area.soft = false
+  Object.assign(area, { w: canvas.width, h: canvas.height, soft: false })
+  gl.viewport(0, 0, area.w, area.h)
 }
 
 const NO_SETS = new Array<number>(48).fill(0)
@@ -304,10 +306,11 @@ export interface FilmDisc extends Disc {
   camera?: number
 }
 const KEY: Vec = [-0.46, 0.62, 0.64] // as in ui/plateShader.ts
-const NAME = 15, PUFF = 14, DRIFT = 13 // the name's and the chalk's texture units: every phone with WebGL 2 has 16
-let named: WebGLTexture | null = null, puff: WebGLTexture | null = null, drift: WebGLTexture | null = null
-/** Which pictures of the chalk have arrived; the small ones first. */
-let poured: boolean[] = [], drifts = false
+const NAME = 15, PUFF = 14, DRIFT = 13, PUFF2 = 12 // the name's and the chalk's texture units: every phone with WebGL 2 has 16
+let named: WebGLTexture | null = null, drift: WebGLTexture | null = null
+/** The chalk's pictures, each made as it arrives: room for all of them at once had to be wiped first, which stopped the film for a
+ *  tenth of a second. And which have arrived; the small ones first. */
+let puffs: WebGLTexture[] = [], poured: boolean[] = [], drifts = false
 let filming: WebGLProgram | null = null, blasting: WebGLProgram | null = null, graining: WebGLProgram | null = null
 
 /** The film is coming: its shader compiles while the app's data loads. */
@@ -329,9 +332,7 @@ export function filmReady(name: TexImageSource): boolean {
   named ??= gl.createTexture()
   hold(gl, NAME, named)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, name)
-  if (blast && !puff) {
-    hold(gl, PUFF, puff = gl.createTexture(), gl.TEXTURE_2D_ARRAY)
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, 768, 1632, PICTURES)
+  if (blast && !drift) {
     hold(gl, DRIFT, drift = gl.createTexture())
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, 2496, 816)
     poured = []
@@ -339,9 +340,15 @@ export function filmReady(name: TexImageSource): boolean {
   }
   return true
 }
+/** The texture of chalk picture `i`, ready to be filled. */
+function puff(g: WebGL2RenderingContext, i: number) {
+  if (puffs[i]) { g.activeTexture(g.TEXTURE0 + PUFF); g.bindTexture(g.TEXTURE_2D, puffs[i]); return }
+  hold(g, PUFF, puffs[i] = g.createTexture())
+  g.texStorage2D(g.TEXTURE_2D, 1, g.R8, 768, 1632)
+}
 /** The chalk comes one picture at a time (public/smoke), so that no single one holds up a frame: number `i`, or the small ones ('m'). */
 export function pourSmoke(i: number | 'm', picture: TexImageSource) {
-  if (!gl || lost || !puff) return
+  if (!gl || lost || !drift) return
   if (i === 'm') {
     gl.activeTexture(gl.TEXTURE0 + DRIFT)
     gl.bindTexture(gl.TEXTURE_2D, drift)
@@ -349,20 +356,19 @@ export function pourSmoke(i: number | 'm', picture: TexImageSource) {
     drifts = true
     return
   }
-  gl.activeTexture(gl.TEXTURE0 + PUFF)
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, puff)
-  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, 768, 1632, 1, gl.RED, gl.UNSIGNED_BYTE, picture)
+  puff(gl, i)
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RED, gl.UNSIGNED_BYTE, picture)
   poured[i] = true
 }
 /** The same for a picture that was unpacked beforehand (ui/chalk.worker.ts): third `n` of it (0 to 2), so that even handing it over
  *  is spread out. It counts as arrived with the last. */
 export function pourThird(i: number | 'm', grey: Uint8Array<ArrayBuffer>, n: number) {
-  if (!gl || lost || !puff) return
+  if (!gl || lost || !drift) return
   const [w, h] = i === 'm' ? [2496, 272] : [768, 544], part = grey.subarray(n * w * h, (n + 1) * w * h)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-  gl.activeTexture(gl.TEXTURE0 + (i === 'm' ? DRIFT : PUFF))
-  if (i === 'm') gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n * h, w, h, gl.RED, gl.UNSIGNED_BYTE, part)
-  else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, n * h, i, w, h, 1, gl.RED, gl.UNSIGNED_BYTE, part)
+  if (i === 'm') gl.activeTexture(gl.TEXTURE0 + DRIFT)
+  else puff(gl, i)
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n * h, w, h, gl.RED, gl.UNSIGNED_BYTE, part)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
   if (n < 2) return
   if (i === 'm') drifts = true
@@ -378,10 +384,11 @@ function hold(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture | null
 export function filmOver() {
   gl?.deleteTexture(named)
   if (film) gl?.deleteProgram(film.program)
-  gl?.deleteTexture(puff)
+  for (const t of puffs) if (t) gl?.deleteTexture(t)
+  puffs = []
   gl?.deleteTexture(drift)
   for (const p of [blast, grain]) if (p) gl?.deleteProgram(p.program)
-  named = puff = drift = film = blast = grain = null
+  named = drift = film = blast = grain = null
   dropSoft()
 }
 /** One moment of it, on the whole canvas. False when it can't be drawn. */
@@ -414,18 +421,24 @@ export function filmPlate(o: FilmDisc): boolean {
 }
 /** The chalk `age` seconds after a hit, round the dumbbell or plate where it is now. `front`: what is in front of it and the
  *  loose grains, otherwise what is behind; `land`: round the plate that landed on Home instead. `room`: how light the room is. */
+let trying = false
+/** Chalk drawn before its pictures are there counts as a try-out: it shows nothing, but the phone has made its shaders ready. */
+export const trySmoke = (on: boolean) => { trying = on }
 export function smoke(o: Dust, front: boolean, land = false) {
   const m = between(o.age, land)
-  if (!gl || !blast || !puff || !drifts || !m) return
+  if (!gl || !blast || !(drifts || trying) || !m) return
   const d = area.w / W, x = o.x * d, y = o.y * d, at = (i: number) => (land ? PICTURES - Math.ceil(LANDS / 2) + (i >> 1) : i)
   gl.disable(gl.SCISSOR_TEST)
-  if (poured[at(m.i)] && poured[at(m.i + 1)] && !(land && front)) {
+  if (trying) for (const i of [m.i, m.i + 1]) if (!puffs[at(i)]) puff(gl, at(i))
+  if ((trying || (poured[at(m.i)] && poured[at(m.i + 1)])) && !(land && front)) {
     const u = blast.at
     gl.useProgram(blast.program)
     gl.uniform2f(u.uRes, area.w, area.h)
     gl.uniform2f(u.uP, x, y)
     gl.uniform1f(u.uR, o.R * d)
+    for (const [unit, n] of [[PUFF, m.i], [PUFF2, m.i + 1]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, puffs[at(n)]) }
     gl.uniform1i(u.uS, PUFF)
+    gl.uniform1i(u.uT, PUFF2)
     gl.uniform1i(u.uV, DRIFT)
     gl.uniform1f(u.uLay, front ? 0 : 1)
     gl.uniform1f(u.uLand, land ? 1 : 0)
@@ -464,7 +477,14 @@ export function drawn(): () => boolean {
 }
 
 /** Gets Add food's plate ready before it is first shown, so it doesn't stutter then. */
-export function foodPlateReady() { if (plateWorks() && gl && !lost) dinner ??= compile(gl, FOOD_PLATE) }
+export function foodPlateReady() {
+  if (!plateWorks() || !gl || lost) return
+  dinner ??= compile(gl, FOOD_PLATE, dining && gl.isProgram(dining) ? dining : undefined)
+  dining = null
+}
+let dining: WebGLProgram | null = null
+/** Has the graphics card start on it in the background, so foodPlateReady has little left to wait for. */
+export function foodPlateSoon() { if (plateWorks() && gl && !lost && !dinner) dining ??= begin(gl, FOOD_PLATE) }
 
 /** Add food's black dinner plate. Its letters are glazed in cream, the hot ones in `hot`. */
 export function dinnerPlate(o: { x: number; y: number; R: number; turn: Mat; faces: [Sheet, Sheet]; sheen: number; text: number; hot: RGB }) {

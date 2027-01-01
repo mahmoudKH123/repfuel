@@ -207,6 +207,19 @@ function rest(i: number) {
   cancelAnimationFrame(raf)
   raf = 0
   draw()
+  const go = waiting
+  waiting = []
+  go.forEach((f) => window.setTimeout(f))
+}
+
+let waiting: (() => void)[] = []
+/** Runs `f` once the bubble lies still, so heavy work never holds it up on its way. Returns a cancel function. */
+export function afterBubble(f: () => void): () => void {
+  let on = true
+  const run = () => { if (on) f() }
+  if (raf) waiting.push(run)
+  else window.setTimeout(run)
+  return () => { on = false }
 }
 
 function frame(now: number) {
@@ -262,7 +275,7 @@ function hold(bar: HTMLElement, pick: (slot: number) => void) {
     try { bar.setPointerCapture(s.id) } catch { /* pointer already gone */ }
     s.slot = slotAt(s.x)
     aim(s.x)
-    haptic()
+    haptic('lift')
     if (gl) run()
   }
   const down = (e: PointerEvent) => {
@@ -276,7 +289,7 @@ function hold(bar: HTMLElement, pick: (slot: number) => void) {
     if (!s.lifted) return
     aim(s.x)
     const n = slotAt(s.x)
-    if (n !== s.slot) { s.slot = n; haptic('tick') }
+    if (n !== s.slot) { s.slot = n; haptic('slide') }
   }
   const end = (e: PointerEvent) => {
     if (!s || e.pointerId !== s.id) return

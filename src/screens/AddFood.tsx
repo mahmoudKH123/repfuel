@@ -1,5 +1,4 @@
 import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { logFood, logQuick, setFoodPicture } from '../db/repo'
 import { undoable } from '../db/undo'
@@ -17,13 +16,13 @@ import { FoodForm } from './FoodForm'
 import { FitFinder } from './FitFinder'
 import { Describe, newMeal, type Meal } from './Describe'
 import { NewFood, newFood, type NewFoodState } from './NewFood'
-import { useWeek } from '../ui/hooks'
+import { screenful, useFoodList } from '../ui/foodList'
 import { GlyphMinus, GlyphPlus, GlyphX } from '../ui/icons'
-import { FoodPic, PicSheet, picUrl, shownPic } from '../ui/FoodPic'
+import { PicSheet, RowPic, picUrl, shownPic } from '../ui/FoodPic'
 import { AmountField, Dock, GoButton, IconCamera, PlateIcon, SourceLine, SwitchLine, UnitSwitch, cleanNum, glide, k, leftAfter, lessMotion, macroWords, saveNew, short, type Day } from '../ui/addParts'
 import { AddedPlate, FoodPlate, flyTo, type Added, type Dish } from '../ui/FoodPlate'
-import { hotText, thud } from '../ui/foodEngine'
-import { foodPlateReady } from '../ui/plateGL'
+import { foodReady, hotText, thud } from '../ui/foodEngine'
+import { afterBubble } from '../ui/tabBubble'
 import { haptic } from '../ui/haptic'
 import { onListTap } from '../ui/tap'
 import { Stage } from '../ui/Stage'
@@ -64,9 +63,6 @@ interface Draft extends Macros {
 
 type View = { kind: 'home' } | { kind: 'describe'; auto?: boolean } | { kind: 'new' } | { kind: 'fit' } | { kind: 'edit'; food: Food } | { kind: 'detail'; draft: Draft; from?: 'fit' | 'describe' }
 const TITLE: Record<View['kind'], string> = { home: 'Food', describe: 'Describe', new: 'New food', fit: 'By macros', edit: 'Edit food', detail: 'Food' }
-/** The tab bar's bubble has landed by then (ms), so drawing the rest of the list can't hold it up. */
-const LANDED = 650
-const ROW = 67 // a food's row, px (add.css)
 const RISE = 9 // this many rows at the top rise into place
 const none: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
 
@@ -74,16 +70,8 @@ const r1 = (n: number) => Math.round(n * 10) / 10
 const each = (m: Macros, f: (v: number) => number): Macros => ({ kcal: f(m.kcal), protein: f(m.protein), carbs: f(m.carbs), fat: f(m.fat) })
 
 export function AddFood({ date, today, onClose, onTabs }: Props) {
-  const stored = useLiveQuery(() => db.foods.where('archived').equals(0).sortBy('name'), [])
+  const { stored, logged, week } = useFoodList(date, today)
   const foods = useMemo(() => stored ?? [], [stored])
-  const logged = useLiveQuery(async () => {
-    const counts = new Map<number, number>()
-    for (const e of await db.entries.orderBy('createdAt').reverse().limit(300).toArray()) {
-      if (e.foodId) counts.set(e.foodId, (counts.get(e.foodId) ?? 0) + 1)
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
-  }, [])
-  const week = useWeek(date, today)
   const day = week?.days.find((d) => d.date === date)
   // From the tap on Add until you are back at the list, the numbers stay as they were: only the plate counts down.
   const [held, setHeld] = useState<Day | null>(null)
@@ -106,8 +94,8 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const [meal, setMeal] = useState<Meal>(newMeal)
   const [fresh, setFresh] = useState<NewFoodState>(newFood)
 
-  // Made ready while you look at the list, so the first food you pick doesn't wait for it.
-  useEffect(() => { const t = window.setTimeout(foodPlateReady, 350); return () => window.clearTimeout(t) }, [])
+  // Usually made already (App.tsx). If you were quicker than that: once the bubble has landed.
+  useEffect(() => afterBubble(foodReady), [])
 
   // The meal photo is freed when another one takes its place or the page closes.
   const photoUrl = meal.photo?.url
@@ -133,12 +121,12 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   useEffect(() => {
     if (!ready || whole) return
     const s = scroller()
-    const t = window.setTimeout(() => startTransition(() => setWhole(true)), LANDED)
+    const cancel = afterBubble(() => startTransition(() => setWhole(true)))
     const scrolled = () => { if (s && s.scrollTop > 0) setWhole(true) }
     s?.addEventListener('scroll', scrolled, { passive: true })
-    return () => { window.clearTimeout(t); s?.removeEventListener('scroll', scrolled) }
+    return () => { cancel(); s?.removeEventListener('scroll', scrolled) }
   }, [ready, whole])
-  const drawn = useMemo(() => (whole ? groups : topOf(groups, Math.ceil(window.innerHeight / ROW))), [groups, whole])
+  const drawn = useMemo(() => (whole ? groups : topOf(groups, screenful())), [groups, whole])
   const q = query.trim()
   const found = useMemo(() => (q ? findFoods(foods, q) : []), [foods, q])
   const picked = picks.map((p) => ({ ...p, food: byId.get(p.id) })).filter((p): p is { id: number; amount: number; food: Food } => !!p.food)
@@ -401,7 +389,7 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
   const step = (by: number) => { haptic('tick'); thud(by); onAmount(r2(amount! + by * one.step)) }
   return (
     <li ref={li} className={`fa-row${on ? ' on' : ''}${index < RISE ? (up ? ' rise' : ' wait') : ''}`}>
-      <button type="button" className="fa-pic" onClick={onPicture} aria-label={`Picture of ${f.name}: change it, set an exact amount or edit`}><FoodPic food={f} /></button>
+      <button type="button" className="fa-pic" onClick={onPicture} aria-label={`Picture of ${f.name}: change it, set an exact amount or edit`}><RowPic food={f} /></button>
       <button type="button" className="fa-hit" {...(on ? { onClick: () => { if (performance.now() - at.current > 450) onOpen() } } : onListTap(start))} aria-label={on ? `${f.name}: exact amount` : `Add ${f.name}, ${k(m.kcal)} calories`}>
         <span className="fa-tx">
           <b>{f.name}</b>

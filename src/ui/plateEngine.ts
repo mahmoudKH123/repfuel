@@ -1,10 +1,10 @@
 import type { Macros } from '../db/types'
-import { DROP, LAND, SLAM, START, SWING, film, type Shot } from './introFilm'
+import { DROP, LAND, SLAM, START, SWING, film, metronome, type Shot } from './introFilm'
 import { haptic, seats, type Feel } from './haptic'
 import { introRunning } from './introGate'
 import {
   BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, engraveFast, filmReady, font, gl, inOut, lay, learnLetters, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
-  rimText, sheet, show, smoke, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Pen, type Rim, type Sheet, type Spring,
+  rimText, sheet, show, smoke, trySmoke, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Pen, type Rim, type Sheet, type Spring,
 } from './plateGL'
 import { slosh } from './waterChannel'
 
@@ -133,7 +133,8 @@ function render() {
   const s = mode === 'film' ? shot(reel.t) : null
   // The film fills the whole screen and moves too fast to see every last point of it. Lighter from the very first frame: a phone
   // that first has to fall behind has already stuttered.
-  if (!wipe(!!s)) return
+  // So is the chalk of the landing, which fills the page; the plate on top of it is sharp.
+  if (!wipe(!!s || S.dust > 0)) return
   const share = goal.kcal ? now.kcal / goal.kcal : 0
   const side: Pick<Disc, 'faces' | 'reach' | 'core' | 'text'> = { faces: sides, reach: [reach(share), reach(cur.data.back.done)], core: share > 1 ? heat(share - 1) : CORE, text: 1 }
   if (s) {
@@ -142,11 +143,12 @@ function render() {
     filmPlate(s.name ? { ...s, ...side, reach: [reach(1), side.reach[1]], core: CORE } : { ...s, ...side })
     if (s.dust) smoke(s.dust, true)
     show()
-    reel.room?.(s.dark)
+    reel.room?.(s.dark, reel.t - START)
     return
   }
   const plate: Disc = { x: S.x + S.slide * S.R, y: S.y, R: S.R * (1 + 0.05 * S.hop), turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), sheen: S.sheen, ...side }
   if (S.dust) smoke({ age: S.dust, x: S.x, y: S.y, R: S.R, turn: turnX(0), camera: 7, room: 0.9 }, false, true)
+  show()
   if (!S.bore || !filmPlate({ ...plate, bore: S.bore, lift: 0.3 * S.hop })) disc(plate)
   // The light on the page follows the plate: it dims as it rolls away.
   if (pool) pool.style.opacity = (1 - 0.55 * Math.min(1, Math.abs(S.slide) / 1.6)).toFixed(3)
@@ -331,7 +333,7 @@ function rest() {
 
 let shot: (t: number) => Shot
 /** Where it is (ms), and who to tell how dark the room is and that the plate has landed. */
-const reel: { t: number; last: number; raf: number; room?: (dark: number) => void; land?: () => void } = { t: -Infinity, last: 0, raf: 0 }
+const reel: { t: number; raf: number; room?: (dark: number, t: number) => void; land?: () => void } = { t: -Infinity, raf: 0 }
 
 /** Today is on the page and its plate waits for the film. */
 export const plateReady = (): boolean => mode === 'hold' && !!host && !!cur && home.R > 0
@@ -346,21 +348,22 @@ export function threadFilm(name: TexImageSource): boolean {
   learnNumbers()
   mode = 'film'
   const from = reel.t // a tap may already have cut it
+  trySmoke(true)
   for (const t of [DROP, SLAM + 80, 300, START]) { reel.t = t; render() }
+  trySmoke(false)
   reel.t = from
   return true
 }
 const FADE = 90
 /** What you feel of it, and when: the strain, the plates touching twice, the hit. The landing is in touchDown. */
-const FELT: [number, Feel][] = [[SWING + 20, 'wind'], [SLAM - 130, 'clink'], [SLAM - 66, 'clink'], [SLAM, 'slam']]
-/** Plays it, moving from its very first frame. */
-export function playFilm(room: (dark: number) => void, land: () => void) {
-  Object.assign(reel, { t: Math.max(reel.t, START), last: 0, room, land })
+const FELT: [number, Feel][] = [[SWING + 20, 'wind'], [SLAM - 130, 'touch'], [SLAM - 66, 'clink'], [SLAM, 'slam']]
+/** Plays it, moving from its very first frame. `room` is told how dark the page is and how long the film has run (ms). `beat`: how far apart the phone shows its pictures, ms. */
+export function playFilm(room: (dark: number, t: number) => void, land: () => void, beat: number) {
+  Object.assign(reel, { t: Math.max(reel.t, START), room, land })
+  const go = metronome(beat)
   const step = (time: number) => {
-    // A late frame slows it for a moment; it never jumps ahead.
     const was = reel.t
-    if (reel.last) reel.t += Math.min(34, time - reel.last)
-    reel.last = time
+    reel.t += go(time)
     for (const [at, feel] of FELT) if (was < at && reel.t >= at) haptic(feel)
     if (reel.t >= LAND) { touchDown(); return }
     // It comes up softly out of the black.

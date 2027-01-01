@@ -1,7 +1,7 @@
 import type { Macros } from '../db/types'
 import {
-  BIG, PI, SMALL, UNIT, bigLine, canvas, clamp, dinnerPlate, engrave, font, gl, inOut, layBox, letters, motion, mul, out, pageWidth, paints, plateWorks,
-  reduced, rgb, rimArc, rimText, sheet, turnX, turnY, turnZ, wipe, type Part, type Pen, type RGB, type Rim, type Sheet, type Spring,
+  BIG, PI, SMALL, UNIT, bigLine, canvas, clamp, dinnerPlate, engrave, font, foodPlateReady, gl, inOut, layBox, letters, motion, mul, out, pageWidth, paints, plateWorks,
+  reduced, renderAll, rgb, rimArc, rimText, sheet, turnX, turnY, turnZ, wipe, type Part, type Pen, type RGB, type Rim, type Sheet, type Spring,
 } from './plateGL'
 import { haptic, seats } from './haptic'
 
@@ -155,6 +155,17 @@ function render() {
   }
 }
 paints({ render, redraw: () => { if (!host) return; draw(); render() } })
+
+let made = false
+/** Makes the plate ready while nothing moves, so neither opening Add food nor the first food you pick waits for it. */
+export function foodReady() {
+  if (made || host) return
+  made = true
+  foodPlateReady()
+  // The phone finishes the shader at its first drawing: one speck in the corner, wiped as the page's own plate is drawn again.
+  dinnerPlate({ x: 0, y: 0, R: 1, turn: turnZ(0), faces: sides, hot: HOT[0], text: 0, sheen: -3 })
+  renderAll()
+}
 
 /* ---------- places ---------- */
 

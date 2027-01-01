@@ -35,12 +35,11 @@ vec2 inside(vec2 w,vec4 b) { return (w-b.xy)/b.zw*vec2(.5,-.5)+.5; }`
 
 export const SMOKE_SHADER = `#version 300 es
 precision highp float;
-precision highp sampler2DArray;
 uniform vec2 uRes,uP;
 uniform float uR,uLay,uLand,uFade,uRoom,uAge;
 uniform vec4 uBox[2];
 uniform vec4 uWhen; // the first moment, how far to the next, seconds since the first, seconds to the next
-uniform sampler2DArray uS;
+uniform sampler2D uS,uT; // the pictures of the two moments
 uniform sampler2D uV;
 out vec4 o;
 float ha(vec2 p) {
@@ -59,23 +58,26 @@ vec2 speed(float n,vec2 r) {
   return sign(v)*max(abs(v)-.012,0.)*abs(v)*40.;
 }
 // light and thickness of a moment
-vec2 moment(float n,vec2 r) {
-  float at=uLand>.5?float(${SLAMS})+floor(n/2.):n,row=uLand>.5?mod(n,2.):uLay;
+vec2 moment(sampler2D s1,float n,vec2 r) {
+  float row=uLand>.5?mod(n,2.):uLay;
   vec2 e=.5/vec2(384.,816.),c=clamp(r,e,1.-e),s=vec2(.5);
   vec2 u=(c+vec2(0,row))*s;
-  vec2 k=vec2(textureLod(uS,vec3(u.x,1.-u.y,at),0.).r,textureLod(uS,vec3(u.x+.5,1.-u.y,at),0.).r);
-  vec2 g=smoothstep(vec2(0),vec2(.03),min(r,1.-r));
+  vec2 k=vec2(textureLod(s1,vec2(u.x,1.-u.y),0.).r,textureLod(s1,vec2(u.x+.5,1.-u.y),0.).r);
+  vec2 g=smoothstep(vec2(-.12),vec2(-.02),min(r,1.-r)); // the chalk reaches the page's edges: a hard shake may look a little past the picture
   k.y*=k.y;
   return vec2(pow(k.x,2.2),k.y)*g.x*g.y;
 }
 void main() {
   vec2 w=vec2(gl_FragCoord.x-uP.x,gl_FragCoord.y-(uRes.y-uP.y))/uR;
+  // The plate lies on the landing's chalk: only its hole lets some through.
+  float under=dot(w,w);
+  if(uLand>.5&&under>.05&&under<.8){o=vec4(0);return;}
   float n=uWhen.x,small0=n+uLand*float(${SLAMS});
   vec2 v=mix(speed(small0,inside(w,uBox[0])),speed(small0+1.,inside(w,uBox[1])),uWhen.y);
   // Finer curls than the pictures have, carried along.
   vec2 c=w-v*uAge*.3,z=(vec2(no(c*17.),no(c*17.+40.))-.5)*.022+(vec2(no(c*43.),no(c*43.+9.))-.5)*.010;
   vec2 ra=inside(w-v*uWhen.z+z,uBox[0]),rb=inside(w+v*uWhen.w+z,uBox[1]);
-  vec2 k=mix(moment(n,ra),moment(n+1.,rb),uWhen.y);
+  vec2 k=mix(moment(uS,n,ra),moment(uT,n+1.,rb),uWhen.y);
   if(k.y<.002){o=vec4(0);return;}
   float s=clamp(k.x/k.y,0.,1.),g=mix(small(uV,small0,vec2(2,uLay),ra),small(uV,small0+1.,vec2(2,uLay),rb),uWhen.y);
   // Its own light: white where the lamp is on it, a little of the room in its shadows and of the green near the plates.

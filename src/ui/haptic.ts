@@ -28,11 +28,11 @@ export function hapticReady() {
 }
 
 let page: Page = 'today'
-/** Another page is on screen: you feel it come, and everything on it feels like that page. */
+/** Another page is on screen. Switching feels the same for every page; everything on it feels like that page. */
 export function enterPage(to: Page) {
   if (to === page) return
   page = to
-  haptic('enter')
+  haptic(to === 'report' ? 'paper' : 'page')
 }
 
 /** The closest two notches can come and still be felt as two, ms. Faster than that the wheel whirrs evenly. */
@@ -40,7 +40,7 @@ const APART = 30
 let notched = -1e6, played = -1e6
 
 /** What a browser gives its one short tap for. */
-const TAPS: Feel[] = ['tap', 'tick', 'set', 'notch', 'thud', 'best', 'go', 'win', 'warn', 'on', 'off', 'undo', 'pour']
+const TAPS: Feel[] = ['tap', 'tick', 'set', 'notch', 'thud', 'best', 'go', 'win', 'warn', 'on', 'off', 'undo', 'pour', 'lift', 'slide']
 let label: HTMLLabelElement | null = null
 
 export function haptic(feel: Feel = 'tap'): void {

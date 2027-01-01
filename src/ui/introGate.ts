@@ -39,10 +39,10 @@ const layer = (name: string) => {
 }
 
 /** Has the chalk of the hits (public/smoke) unpacked in the background, from the moment the app opens. `pour` hands the graphics
- *  card a third of the next picture that is ready, one a call. */
+ *  card what is due of them `t` ms into the film: a third of a picture every 60th of a second, however many frames the phone shows. */
 function unpackChalk() {
   const ready: { i: number | 'm'; grey: Uint8Array<ArrayBuffer> }[] = []
-  let worker: Worker | null = null, failed = false, third = 0
+  let worker: Worker | null = null, failed = false, third = 0, given = 0
   const fail = () => { failed = true; stop() }
   const stop = () => { worker?.terminate(); worker = null; ready.length = 0 }
   if (typeof OffscreenCanvas === 'undefined') failed = true
@@ -52,12 +52,15 @@ function unpackChalk() {
     worker.onerror = fail
     worker.postMessage({ base: import.meta.env.BASE_URL, names: ['m', ...Array(PICTURES).keys()] })
   } catch { failed = true }
-  return { stop, failed: () => failed, pour: () => {
-    const next = ready[0]
-    if (!next) return
-    pourThird(next.i, next.grey, third)
-    third = (third + 1) % 3
-    if (!third) ready.shift()
+  return { stop, failed: () => failed, pour: (t: number) => {
+    // Behind (they weren't unpacked yet, or frames were missed): it catches up, never more than three at once.
+    for (let n = 0; n < 3 && ready[0] && given <= (t / 1000) * 60; n++) {
+      const next = ready[0]
+      pourThird(next.i, next.grey, third)
+      given++
+      third = (third + 1) % 3
+      if (!third) ready.shift()
+    }
   } }
 }
 
@@ -123,10 +126,13 @@ export function mountIntro() {
 
   // It starts when Today is on the page, the graphics card has drawn everything once and the phone is calm (three frames
   // in a row on time), so nothing gets in its way. Until then the screen is black, which is also how the film begins.
-  let done: (() => boolean) | null = null, waited = 0, calm = 0, last = 0
+  let before = 0
+  let done: (() => boolean) | null = null, waited = 0, calm = 0, last = 0, beat = 1000 / 60
   const start = (time: number) => {
     frame = requestAnimationFrame(start)
     calm = time - last < 25 ? calm + 1 : 0
+    if (calm > 2) beat = (time - before) / 2 < 12 ? 1000 / 120 : 1000 / 60
+    before = last
     last = time
     if (!done) {
       if (!ready || !plateReady()) return
@@ -139,10 +145,10 @@ export function mountIntro() {
       window.setTimeout(() => { if (root.dataset.intro !== 'reveal') finish() }, LAND * 2)
       window.setTimeout(() => { if (chalk.failed()) smoke().catch(() => {}) }, 350)
       // At once, also from the Home Screen: by now iOS has taken its own launch screen away.
-      playFilm((dark) => {
+      playFilm((dark, t) => {
         veil.style.opacity = Math.min(0.99, dark).toFixed(3)
-        chalk.pour()
-      }, land)
+        chalk.pour(t)
+      }, land, beat)
     }
   }
   frame = requestAnimationFrame(start)
