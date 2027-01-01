@@ -169,7 +169,7 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
 
       {backupRemind && (
         <div className="td-report">
-          <button className="wk-report" onClick={() => void shareBackup()} aria-label="Back up your data now">
+          <button className="wk-report" onClick={() => { shareBackup().catch((err: Error) => window.alert(err.message)) }} aria-label="Back up your data now">
             <span className="td-report-ic" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5M12 12v8M9 17l3 3 3-3" /></svg>
             </span>

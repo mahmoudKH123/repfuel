@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { backupAgo, backupDue, daysBetween, snoozeUntil } from './backupDue'
+import { backupAgo, backupDue, backupName, daysBetween, snoozeUntil } from './backupDue'
+
+describe('backup file name', () => {
+  it('uses the local date and time, also just after midnight', () => {
+    expect(backupName(new Date(2027, 0, 1, 14, 44, 29))).toBe('repfuel-backup-2027-01-01-14-44-29.json')
+    expect(backupName(new Date(2027, 0, 2, 0, 5, 3))).toBe('repfuel-backup-2027-01-02-00-05-03.json')
+  })
+
+  it('is different for two backups on the same day', () => {
+    expect(backupName(new Date(2027, 0, 1, 14, 44, 29))).not.toBe(backupName(new Date(2027, 0, 1, 14, 44, 30)))
+  })
+})
 
 describe('backup reminder', () => {
   it('counts whole days', () => {

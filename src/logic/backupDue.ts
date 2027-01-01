@@ -1,4 +1,4 @@
-import { addDays } from './dates'
+import { addDays, toKey } from './dates'
 
 /** Days between backups before Today shows a reminder. */
 export const BACKUP_EVERY = 7
@@ -21,6 +21,15 @@ export function backupDue(today: string, last: string | null, snoozedUntil: stri
 /** Snooze end date when the reminder is closed today. */
 export function snoozeUntil(today: string): string {
   return addDays(today, BACKUP_EVERY)
+}
+
+/**
+ * File name with the phone's own date and time, so no two backups share one: when names clash, Files on iOS 27.2
+ * replaces the older backup even if you choose Keep Both.
+ */
+export function backupName(now: Date): string {
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, '0')).join('-')
+  return `repfuel-backup-${toKey(now)}-${time}.json`
 }
 
 /** "Today", "Yesterday", "12 days ago", or "Never". */

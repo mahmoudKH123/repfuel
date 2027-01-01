@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { deleteWeight, logWeight, saveSettings } from '../db/repo'
 import { hasTraining, parseBackup, restoreBackup } from '../db/backup'
+import { backupFolder, hasBackupFolder } from '../ui/backupFolder'
 import { shareBackup, useBackupStamp } from '../ui/backupStamp'
 import { BACKUP_EVERY, backupAgo, daysBetween } from '../logic/backupDue'
 import type { DayType, Macros, Settings as SettingsT } from '../db/types'
@@ -455,6 +456,14 @@ function BackupPage({ today }: { today: string }) {
   const [busy, setBusy] = useState<{ lit: number; n: number | null } | null>(null)
   const shown = busy ? busy.n : n, fresh = shown !== null && shown < BACKUP_EVERY
   const list = useRef<HTMLDivElement>(null)
+  // The iPhone app's backup folder: undefined in a browser, null until one is picked.
+  const [folder, setFolder] = useState<string | null | undefined>(undefined)
+  const readFolder = async () => { if (hasBackupFolder()) setFolder((await backupFolder.folder().catch(() => null))?.name ?? null) }
+  useEffect(() => { void readFolder() }, [])
+  const changeFolder = async () => {
+    setMsg('')
+    try { const picked = await backupFolder.choose(); if (picked.name) setFolder(picked.name) } catch (err) { setMsg((err as Error).message) }
+  }
   usePlate({
     key: 'backup', big: shown === null ? 'NEVER' : shown === 0 ? 'TODAY' : String(shown), unit: shown ? (shown === 1 ? 'DAY' : 'DAYS') : undefined, caption: shown ? 'SINCE BACKUP' : 'BACKED UP',
     pieces: PARTS.map((p, i) => ({ label: p.toUpperCase(), on: busy ? (i < busy.lit ? 1 : 0) : fresh ? 1 : 0 })), core: shown === null ? 0 : Math.max(0, 1 - shown / BACKUP_EVERY),
@@ -484,14 +493,16 @@ function BackupPage({ today }: { today: string }) {
   const doExport = async () => {
     setMsg('')
     setBusy({ lit: 0, n })
-    // On iPhone the share sheet lets you save straight to Files or iCloud Drive.
-    if (!(await shareBackup())) { setBusy(null); return }
+    let done: string | null
+    try { done = await shareBackup() } catch (err) { setBusy(null); setMsg((err as Error).message); return }
+    if (!done) { setBusy(null); return }
+    void readFolder()
     await carry(false, n)
     click(1, 700)
     await sleep(lessMotion() ? 0 : 420)
     setBusy(null)
     thump(3, true)
-    setMsg('Backup exported')
+    setMsg(done)
   }
 
   const doImport = async (file: File | undefined) => {
@@ -519,7 +530,9 @@ function BackupPage({ today }: { today: string }) {
       <div ref={list} className="sx-pack">
         {PARTS.map((p, i) => <div key={p} className="fa-line sx-row"><span>{p}</span><b className="lf-kg">{counts ? k(counts[i]) : ''}</b></div>)}
       </div>
-      <p className="sx-note line">Your data lives only on this phone. Export a backup to Files or iCloud Drive now and then.</p>
+      <p className="sx-note line">{folder === undefined ? 'Your data lives only on this phone. Export a backup to Files or iCloud Drive now and then.'
+        : folder ? <>Your data lives only on this phone. Export saves the next numbered backup in {folder}. <button type="button" onClick={() => void changeFolder()}>Change folder</button></>
+        : 'Your data lives only on this phone. Export asks once for your backup folder, then saves there every time.'}</p>
       {persisted === false && <p className="sx-note">Storage isn&apos;t locked yet. Add RepFuel to your Home Screen so iOS keeps your data.</p>}
       <Go onGo={() => { if (!busy) void doExport() }} side={
         <label className="sx-soft">Import<input type="file" accept="application/json,.json" hidden onChange={(e) => { void doImport(e.target.files?.[0]); e.target.value = '' }} /></label>
