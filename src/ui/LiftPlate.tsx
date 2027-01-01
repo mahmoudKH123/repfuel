@@ -43,18 +43,21 @@ export function LiftPlate({ make, rest, clock, onRest, onRestEnd, onNudge, step,
   const left = rest ? restLeft(rest.endsAt) : 0
   useEffect(() => { if (rest && left <= 0) onRestEnd() }, [rest, left, onRestEnd])
   const resting = clock && !!rest && left > 0
+  // The last three seconds are felt, so you can rest without looking.
+  const last3 = resting && left <= 3 ? left : 0
+  useEffect(() => { if (last3) haptic('count') }, [last3])
   const lift = make(resting ? left : null)
   // Every render: showLift itself skips what hasn't changed.
   useLayoutEffect(() => { showLift(lift, dir) })
 
   const holdRest = useHold((by) => {
     if (!rest) return
-    haptic()
+    haptic('tick')
     knock(by > 0 ? 1 : -0.8)
     const endsAt = rest.endsAt + by * 1000, sec = Math.ceil((endsAt - Date.now()) / 1000)
     onRest(sec > 0 ? { ...rest, endsAt, total: Math.max(rest.total, sec) } : null)
   })
-  const holdWeight = useHold((by) => { haptic(); knock(by > 0 ? 1.5 : -1.2); onNudge?.(by) })
+  const holdWeight = useHold((by) => { haptic('tick'); knock(by > 0 ? 1.5 : -1.2); onNudge?.(by) })
 
   const touch = useRef<{ x: number; y: number; at: number; axis?: 'h' | 'v' } | null>(null)
   const touched = useRef(0)

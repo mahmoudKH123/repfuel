@@ -1,3 +1,4 @@
+import { hapticReady } from './haptic'
 import { LAND } from './introFilm'
 import { cutFilm, plateReady, playFilm, settlePlate, threadFilm } from './plateEngine'
 import { drawn, filmOver, filmSoon, plateWorks, pourSmoke, pourThird } from './plateGL'
@@ -66,6 +67,7 @@ export function mountIntro() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !plateWorks()) return
   const root = document.documentElement
   filmSoon()
+  hapticReady()
   const chalk = unpackChalk()
   queue = []
   root.dataset.intro = 'film'

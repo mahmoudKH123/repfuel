@@ -112,7 +112,7 @@ export function FoodPlate({ at = 'page', face, before, dishes, spread, photo, re
     known.current = new Set(keys.split('|'))
     if (!fresh.length) return
     const early = performance.now() - first.at < 100
-    const t = window.setTimeout(() => thud(at === 'tray' ? 1.3 : 2.4), (at === 'tray' ? 390 : 250) + (early ? wait : 0))
+    const t = window.setTimeout(() => { haptic('drop'); thud(at === 'tray' ? 1.3 : 2.4) }, (at === 'tray' ? 390 : 250) + (early ? wait : 0))
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys])
@@ -128,7 +128,7 @@ export function FoodPlate({ at = 'page', face, before, dishes, spread, photo, re
   useEffect(() => { was.current = list.map((d, i) => ({ d, s: place[i] })) })
   const extra = dishes.length - list.length
 
-  const hold = useHold((by) => { haptic(); thud(by > 0 ? 1.5 : -1.2); onStep?.(by) })
+  const hold = useHold((by) => { haptic('tick'); thud(by > 0 ? 1.5 : -1.2); onStep?.(by) })
   const lean = {
     onTouchStart: (e: TouchEvent<HTMLElement>) => { const t = e.touches[0], r = box.current!.getBoundingClientRect(); press(((t.clientX - r.left) / r.width) * 2 - 1, ((t.clientY - r.top) / r.height) * 2 - 1) },
     onTouchMove: release, onTouchEnd: release, onTouchCancel: release,

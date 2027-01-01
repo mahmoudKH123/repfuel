@@ -13,7 +13,7 @@ import { PI, clamp, inOut, mul, out, turnX, turnY, turnZ, type Dust, type FilmDi
  *  which looks like an empty grey screen. */
 export const START = 130
 const NAME = 1080 // the whole name is in the picture
-const SWING = 1480 // time to read it, then the plate swings round
+export const SWING = 1480 // time to read it, then the plate swings round
 export const SLAM = 1930 // the last plates hit home
 const LIFT = 2290 // bottom of the rep
 const TURN = 2490 // halfway round: from here it is the other end that faces you

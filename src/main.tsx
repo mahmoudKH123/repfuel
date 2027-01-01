@@ -10,6 +10,7 @@ import './day.css'
 import './report.css'
 import App from './App'
 import { CrashScreen } from './ui/CrashScreen'
+import { feelButtons } from './ui/haptic'
 import { mountIntro } from './ui/introGate'
 import { ensureSeeded } from './db/db'
 import { ensureWeek, getSettings, syncRestDays } from './db/repo'
@@ -26,6 +27,7 @@ if (standalone) document.documentElement.dataset.standalone = ''
 
 // Cold start only: this file runs once per launch, so the intro plays after the app was fully closed, not when it comes back from the background.
 mountIntro()
+feelButtons()
 
 // Rows and buttons look pressed only for a real tap: once the finger moves (a scroll), the pressed look is dropped, like iOS lists.
 {

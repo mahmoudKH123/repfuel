@@ -2,6 +2,7 @@ import {
   PI, SMALL, UNIT, bigLine, canvas, clamp, disc, engrave, font, gl, inOut, lay, letters, motion, mul, pageWidth, paints, reach, rimText, sheet, turnX, turnY,
   turnZ, wipe, type Sheet, type Spring,
 } from './plateGL'
+import { haptic, seats } from './haptic'
 
 /* Train's hero: Home's plate (ui/plateGL.ts) holding one lift. The weight is bent over the hub and the reps under it, the
    rim is cut into one piece per set that climbs in green to the reps that move you up, and the rest drains out of the green centre. A
@@ -171,8 +172,8 @@ function rollIn() {
   window.clearTimeout(waiting)
   if (next) settle(next)
   next = roll = null
-  const from = rollDir * edge()
-  play('roll', 620, (e) => { S.slide = from * (1 - e) }, (x) => 1 - (1 - x) ** 3.2, () => { sweep(800); landed() })
+  const from = rollDir * edge(), felt = seats()
+  play('roll', 620, (e) => { S.slide = from * (1 - e); felt(e) }, (x) => 1 - (1 - x) ** 3.2, () => { sweep(800); landed() })
 }
 /** At rest in its place: small plates that were waiting for that can come. */
 function landed() {
@@ -206,7 +207,7 @@ export function showLift(l: Lift, dir: 1 | -1) {
     if (l.core < c && c - l.core < 0.2) play('core', 1000, run, (x) => x)
     else play('core', 420, run)
   }
-  if (l.on !== was.on) spring.flip[0] += PI
+  if (l.on !== was.on) { spring.flip[0] += PI; haptic('turn') }
   kick()
 }
 /** The plate takes a hit: a set logged, weight going on or off. */
@@ -230,10 +231,11 @@ export function offer(spots: HTMLElement[], labels: string[], unit: string) {
     for (let el: HTMLElement | null = b; el && el !== page; el = el.offsetParent as HTMLElement | null) { x += el.offsetLeft; y += el.offsetTop }
     const from = i ? pageWidth() + R * 1.4 : -R * 1.4
     const m: Small = { i, x: from, y, restX: x, R, scale: 1, rot: 0, tilt: 0, face: null }
+    const felt = seats()
     drawSmall(i, labels[i], unit)
     smalls.push(m)
     window.setTimeout(() => {
-      if (smalls.includes(m)) play(`small${i}`, 760, (e) => { m.x = from + (x - from) * e; m.rot = -(m.x - x) / R }, (v) => 1 - (1 - v) ** 3.4)
+      if (smalls.includes(m)) play(`small${i}`, 760, (e) => { m.x = from + (x - from) * e; m.rot = -(m.x - x) / R; felt(e) }, (v) => 1 - (1 - v) ** 3.4)
     }, i * 110)
   })
   kick()

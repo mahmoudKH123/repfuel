@@ -5,6 +5,7 @@ import type { Food, FoodCategory, Unit } from '../db/types'
 import { CATEGORIES } from '../ui/format'
 import { FoodPic } from '../ui/FoodPic'
 import { Dock, GoButton, SwitchLine, UnitSwitch } from '../ui/addParts'
+import { haptic } from '../ui/haptic'
 import { NUM, SENTENCE, WORD } from '../ui/keys'
 import { autoKcal, kcalFromMacros, kcalLooksWrong } from '../logic/macros'
 
@@ -62,6 +63,7 @@ export function FoodForm({ food, onDone }: { food: Partial<Food>; onDone: () => 
   const remove = async () => {
     if (food.id && window.confirm(`Delete ${food.name}? Past logs keep their numbers.`)) {
       const id = food.id
+      haptic('warn')
       await undoable(`Deleted ${food.name}`, () => archiveFood(id))
       onDone()
     }

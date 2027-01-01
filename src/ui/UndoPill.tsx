@@ -33,7 +33,7 @@ export function UndoPill() {
   const undo = async () => {
     if (busy.current) return
     busy.current = true
-    haptic()
+    haptic('undo')
     setSpin(true)
     try { await undoLast() } finally {
       busy.current = false

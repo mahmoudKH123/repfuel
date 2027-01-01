@@ -31,7 +31,7 @@ export function Go({ show = true, side, onGo, children }: { show?: boolean; side
 }
 
 export function Step({ label, note, words, value, min, max = Infinity, step = 1, show, onChange }: { label: string; note?: string; words?: boolean; value: number; min: number; max?: number; step?: number; show?: (n: number) => string; onChange: (n: number) => void }) {
-  const hold = useHold((by) => { const n = Math.min(max, Math.max(min, value + by * step)); if (n !== value) { haptic(); onChange(n) } })
+  const hold = useHold((by) => { const n = Math.min(max, Math.max(min, value + by * step)); if (n !== value) { haptic('tick'); onChange(n) } })
   return (
     <div className="fa-line">
       <span>{label}{note && <small>{note}</small>}</span>

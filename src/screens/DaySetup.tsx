@@ -178,7 +178,7 @@ function LifeEdit({ step, life: l, back }: { step: LifeStep; life: Life; back: (
     <div className="sx-page">
       <h2 className="dy-q">{LIFE[step].ask}</h2>
       <StepBody step={step} life={draft} set={setDraft} />
-      <Go show={JSON.stringify(draft) !== JSON.stringify(l)} onGo={() => { thump(2.4, true); void undoable(`${LIFE[step].title} saved`, () => saveLife(draft)); back() }}>Save</Go>
+      <Go show={JSON.stringify(draft) !== JSON.stringify(l)} onGo={() => { haptic('set'); thump(2.4, true); void undoable(`${LIFE[step].title} saved`, () => saveLife(draft)); back() }}>Save</Go>
     </div>
   )
 }

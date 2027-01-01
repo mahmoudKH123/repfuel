@@ -168,6 +168,7 @@ export function Report({ today, onClose }: Props) {
             start={upTo.slice(0, i).map(weightOf).filter((kg) => kg !== undefined).at(-1) ?? extra.beforeKg ?? extra.latestKg ?? settings.referenceWeightKg}
             onKg={(kg) => {
               const label = `Weigh-in ${formatDay(d)}`
+              if (kg === null) haptic('warn')
               if (kg === null) return undoable(`${label} removed`, () => deleteWeight(d))
               return undoable(`${label}: ${kg} kg`, () => logWeight(d, kg))
             }}
@@ -179,14 +180,14 @@ export function Report({ today, onClose }: Props) {
         <div className="rp-photos">
           {PHOTOS.map((p) => <PhotoSlot key={p.id} label={p.label} src={report.photos[p.id]}
             onPick={(src) => patch((r) => ({ photos: { ...r.photos, [p.id]: src } }))}
-            onRemove={() => undoable(`${p.label} photo removed`, () => patch((r) => { const photos = { ...r.photos }; delete photos[p.id]; return { photos } }))} />)}
+            onRemove={() => { haptic('warn'); return undoable(`${p.label} photo removed`, () => patch((r) => { const photos = { ...r.photos }; delete photos[p.id]; return { photos } })) }} />)}
         </div>
       </Fold>
 
       <Fold title="Old diet" note={report.dietHidden ? 'Left out of the report' : report.oldDiet.trim() ? 'Included in the report' : 'Not filled in'}>
         <DietBox key={`diet-${first}`} value={report.oldDiet} onSave={(oldDiet) => patch(() => ({ oldDiet }))} />
         <SwitchLine label="Include in the report" note={report.dietHidden ? 'Left out, so the picture stays short' : 'Shown small, in two columns when it’s long'}
-          on={!report.dietHidden} onChange={(on) => { haptic(); void patch(() => ({ dietHidden: !on })) }} />
+          on={!report.dietHidden} onChange={(on) => { void patch(() => ({ dietHidden: !on })) }} />
       </Fold>
 
       <Fold title="Questions" note={asked ? `${asked} for your coach` : 'None yet'}>
@@ -345,7 +346,7 @@ function WeightRow({ date, kg, start, toilet, onKg, onToilet }: {
   const hold = useHold((by) => {
     const from = due.current?.v ?? (fine(typed) ? typed : kg), v = from === undefined ? start : Math.round((from + by * 0.1) * 10) / 10
     if (!fine(v)) return
-    haptic()
+    haptic('tick')
     window.clearTimeout(due.current?.timer)
     setText(say(v))
     due.current = { v, timer: window.setTimeout(flush, 600) }

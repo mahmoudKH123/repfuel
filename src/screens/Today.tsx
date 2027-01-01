@@ -25,6 +25,7 @@ import { Water } from '../ui/Water'
 import { useWeekPlan } from '../ui/weekPlan'
 import { greetingFor, skyAt } from '../logic/sun'
 import { waterGoalMl } from '../logic/water'
+import { haptic } from '../ui/haptic'
 import { NUM } from '../ui/keys'
 
 interface Props {
@@ -91,7 +92,7 @@ export function Today({ date, today, onDateChange, onOpenReport }: Props) {
     return () => window.clearTimeout(t)
   }, [notice])
   // Deleting can be taken back with the app-wide undo.
-  const remove = (e: Entry) => undoable(`Removed ${e.name}`, () => deleteEntry(e.id!))
+  const remove = (e: Entry) => { haptic('warn'); return undoable(`Removed ${e.name}`, () => deleteEntry(e.id!)) }
   const [shown, setShown] = useState({ date, dir: '' })
   if (shown.date !== date) setShown({ date, dir: date > shown.date ? 'next' : 'prev' })
   const swipe = useSwipe(() => onDateChange(addDays(date, 1)), () => onDateChange(addDays(date, -1)))

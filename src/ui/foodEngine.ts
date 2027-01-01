@@ -3,6 +3,7 @@ import {
   BIG, PI, SMALL, UNIT, bigLine, canvas, clamp, dinnerPlate, engrave, font, gl, inOut, layBox, letters, motion, mul, out, pageWidth, paints, plateWorks,
   reduced, rgb, rimArc, rimText, sheet, turnX, turnY, turnZ, wipe, type Part, type Pen, type RGB, type Rim, type Sheet, type Spring,
 } from './plateGL'
+import { haptic, seats } from './haptic'
 
 /* Add food's plate: a black dinner plate (ui/foodPlateShader.ts) that moves like the plates of Home and Train, with real
    food lying on it. The food's calories are bent over it and its protein, carbs and fat go round the rim. It is one plate
@@ -254,8 +255,9 @@ let beat = 0
 export function working(on: boolean) {
   window.clearInterval(beat)
   if (!on || reduced()) return
-  sweep(1300)
-  beat = window.setInterval(() => sweep(1300), 1700)
+  const breath = () => { sweep(1300); haptic('think') }
+  breath()
+  beat = window.setInterval(breath, 1700)
 }
 
 export function press(x: number, y: number) {
@@ -309,8 +311,8 @@ export function seat(el: HTMLElement, foods: HTMLElement, at: Place, face: Face)
     S.y = to.y + 210
     go(to, 520, (x) => 1 + 2.1 * (x - 1) ** 3 + 1.1 * (x - 1) ** 2)
   } else {
-    const a = edge()
-    play('roll', 560, (e) => { S.slide = a * (1 - e) }, (x) => 1 - (1 - x) ** 3.2, () => sweep(800))
+    const a = edge(), felt = seats()
+    play('roll', 560, (e) => { S.slide = a * (1 - e); felt(e) }, (x) => 1 - (1 - x) ** 3.2, () => sweep(800))
   }
   render()
   return 'roll'

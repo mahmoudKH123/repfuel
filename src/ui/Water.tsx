@@ -41,7 +41,7 @@ export function Water({ date, ml, goal }: { date: string; ml: number; goal: numb
     else if (before && before.date !== date) slosh(1)
   }, [date, ml, goal])
 
-  const add = (n: number) => { haptic(); void undoable(`+ ${L(n)} water`, () => addWater(date, n)) }
+  const add = (n: number) => { haptic('pour'); void undoable(`+ ${L(n)} water`, () => addWater(date, n)) }
   const choose = (n: number) => {
     setSize(n)
     setPicking(false)

@@ -44,7 +44,7 @@ export function useDial(d: Pick<Dial, 'value' | 'per' | 'step' | 'min'> & { max:
       c.moved = true
       hold(c.raw)
       const v = Math.min(d.max, Math.max(d.min, snap(c.raw)))
-      if (v !== c.v) { c.v = v; haptic(4); set(v) }
+      if (v !== c.v) { c.v = v; haptic('tick'); set(v) }
       return
     }
     at.current = null
@@ -93,7 +93,7 @@ export function SetPlate({ open }: { open: boolean }) {
     el.addEventListener('touchmove', stop, { passive: false })
     return () => el.removeEventListener('touchmove', stop)
   }, [])
-  const held = useHold((by) => { haptic(); thump(by > 0 ? 1.2 : -1); hands.step?.(by) })
+  const held = useHold((by) => { haptic('tick'); thump(by > 0 ? 1.2 : -1); hands.step?.(by) })
   return (
     <div ref={box} className={`sx-seat${open ? ' open' : ''}`}>
       {!dialWorks() && l && <FlatPlate l={l} />}

@@ -21,10 +21,10 @@ import { useSettings } from '../ui/hooks'
 import { AVATARS, Avatar, isPhoto } from '../ui/Avatar'
 import { PhotoCrop } from '../ui/PhotoCrop'
 import { prepPhoto, type Crop } from '../ui/photo'
-import { haptic } from '../ui/haptic'
+import { haptic, hapticsOn, hasHaptics, setHaptics } from '../ui/haptic'
 import { DayGlyph } from '../ui/icons'
 import { NUM, WHOLE, WORD } from '../ui/keys'
-import { lessMotion } from '../ui/addParts'
+import { SwitchLine, lessMotion } from '../ui/addParts'
 import { scrollPage, scroller, scrollToTop } from '../ui/scroller'
 import { onTapUp } from '../ui/tap'
 import { catchKnob, click, holdKnob, knob, pull, rowAt, SPAN, spinKnob, thump, unpull } from '../ui/dialEngine'
@@ -106,7 +106,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   usePlate(nav ? null : { key: 'list', list: { at: aim, of: rows.length, row, lead } }, {
     grab: (g: Grab) => {
       // At once: the light moves in the same frame as the mark.
-      const spin = () => spinKnob((i) => { haptic(); flushSync(() => setAim(i)) }, (i) => { lastRow = i })
+      const spin = () => spinKnob((i) => { haptic('notch'); flushSync(() => setAim(i)) }, (i) => { lastRow = i }, () => haptic('settle'))
       if (g.phase === 'down') caught.current = catchKnob()
       // A touch that only stops it opens nothing.
       else if (g.phase === 'tap' && caught.current) spin()
@@ -116,7 +116,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
       } else if (g.phase === 'move') {
         holdKnob(g.da * 2 * Math.PI)
         const i = rowAt(rows.length)
-        if (i !== aim) { haptic(); setAim(i) }
+        if (i !== aim) { haptic('notch'); setAim(i) }
       } else if (g.phase === 'up') spin()
     },
   })
@@ -313,7 +313,7 @@ function TargetsPage({ settings, onSide }: { settings: SettingsT; onSide: (rest:
       c.turned += g.da
       const m = MACROS.find((o) => o.key === c.key), step = m ? 5 : 50, most = m ? Math.min(m.max, Math.floor((c.room - (sum - t[m.key] * m.kcal)) / m.kcal / 5) * 5) : c.room
       const v = Math.max(0, Math.min(most, Math.round((c.from + (c.turned * c.room) / (m?.kcal ?? 1)) / step) * step))
-      if (v !== t[c.key]) { haptic(4); set(c.key, v) }
+      if (v !== t[c.key]) { haptic('tick'); set(c.key, v) }
     },
   })
 
@@ -343,7 +343,7 @@ function TargetsPage({ settings, onSide }: { settings: SettingsT; onSide: (rest:
             ? <>Suggested from {fmtWeight(kg)} kg, {ACTIVITY.find((a) => a.id === settings.activity)?.label.toLowerCase()}. Updates with your weight.</>
             : <>Suggested {suggested / 1000} L. <button type="button" onClick={() => { setDraft({ ...draft, waterAuto: true, waterGoalMl: suggested }); setWaterText(String(suggested / 1000)) }}>Use suggested</button></>}
       </p>
-      <Go show={dirty} onGo={() => { thump(2.4, true); void undoable('Targets changed', () => saveSettings(draft)) }}>Save targets</Go>
+      <Go show={dirty} onGo={() => { haptic('set'); thump(2.4, true); void undoable('Targets changed', () => saveSettings(draft)) }}>Save targets</Go>
     </div>
   )
 }
@@ -368,7 +368,7 @@ function WeightPage({ today, settings }: { today: string; settings: SettingsT })
   const log = async () => {
     if (!(value > 20 && value < 300)) return
     // The scale takes your weight.
-    thump(4.6, true)
+    haptic('thud'); thump(4.6, true)
     await undoable(`Weigh-in ${value} kg · ${formatDay(date)}`, () => logWeight(date, value))
     setKg(null)
   }
@@ -385,7 +385,7 @@ function WeightPage({ today, settings }: { today: string; settings: SettingsT })
       {logs.length > 0 && <>
         <button type="button" className="sx-link" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Hide' : 'Show'} all weigh-ins ({logs.length})</button>
         {all && [...logs].reverse().map((l) => (
-          <div key={l.date} className="fa-line sx-row"><button type="button" className="lf-minus" aria-label={`Delete ${l.date}`} onClick={() => undoable(`Removed weigh-in ${l.kg} kg · ${formatDay(l.date)}`, () => deleteWeight(l.date))}><svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /></svg></button><span>{formatDay(l.date)}</span><b className="lf-kg">{l.kg}<small>kg</small></b></div>
+          <div key={l.date} className="fa-line sx-row"><button type="button" className="lf-minus" aria-label={`Delete ${l.date}`} onClick={() => { haptic('warn'); void undoable(`Removed weigh-in ${l.kg} kg · ${formatDay(l.date)}`, () => deleteWeight(l.date)) }}><svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /></svg></button><span>{formatDay(l.date)}</span><b className="lf-kg">{l.kg}<small>kg</small></b></div>
         ))}
       </>}
       <Go onGo={() => void log()}>Log {value.toFixed(1)} kg</Go>
@@ -423,7 +423,7 @@ function AiPage() {
     setSaved(next)
     scrollToTop(true) // the lock turns up there
     click(1, 760)
-    thump(2, true)
+    haptic(); thump(2, true)
     setValue(next)
     recordUndo(next ? 'AI passcode saved' : 'AI passcode removed', () => { setPass(prev); setSaved(prev); setValue(prev) })
   }
@@ -482,7 +482,7 @@ function BackupPage({ today }: { today: string }) {
       const move = ghost.animate(out ? [inside, { ...half, offset: 0.38 }, { transform: 'none', opacity: 1 }] : [{ transform: 'none', opacity: 1 }, half, inside], { duration: 380, easing: 'cubic-bezier(0.45, 0.05, 0.5, 1)' })
       move.onfinish = move.oncancel = () => ghost.remove()
       await sleep(out ? 60 : 300)
-      thump(out ? -1.2 : 1.7)
+      haptic('seat'); thump(out ? -1.2 : 1.7)
       setBusy({ lit: out ? rows.length - 1 - i : i + 1, n: was })
       if (out) await sleep(110)
     }
@@ -500,7 +500,7 @@ function BackupPage({ today }: { today: string }) {
     click(1, 700)
     await sleep(lessMotion() ? 0 : 420)
     setBusy(null)
-    thump(3, true)
+    haptic('set'); thump(3, true)
     setMsg(done)
   }
 
@@ -546,7 +546,7 @@ function BackupPage({ today }: { today: string }) {
 function ProfilePage({ settings, name, from }: { settings: SettingsT; name: string; from: DOMRect | null }) {
   const { avatar: value, avatarPhoto: photo, gender, activity } = settings
   const input = useRef<HTMLInputElement>(null), pic = useRef<HTMLButtonElement>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState(false), [feels, setFeels] = useState(hapticsOn)
   const [text, setText] = useState(name)
   const [framing, setFraming] = useState<{ src: string; start?: Crop } | null>(null)
   useEffect(() => { setText(name) }, [name])
@@ -558,7 +558,7 @@ function ProfilePage({ settings, name, from }: { settings: SettingsT; name: stri
     const b = el.getBoundingClientRect()
     el.animate([{ transform: `translate(${from.left + from.width / 2 - b.left - b.width / 2}px, ${from.top + from.height / 2 - b.top - b.height / 2}px) scale(${from.width / b.width})` }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(0.3, 0.9, 0.3, 1)' })
   }, [from])
-  const pick = (avatar?: string, avatarPhoto?: SettingsT['avatarPhoto']) => { thump(1.6); void undoable(avatar ? 'Profile picture changed' : 'Profile picture removed', () => saveSettings({ ...settings, avatar, avatarPhoto })) }
+  const pick = (avatar?: string, avatarPhoto?: SettingsT['avatarPhoto']) => { haptic(avatar ? 'tap' : 'warn'); thump(1.6); void undoable(avatar ? 'Profile picture changed' : 'Profile picture removed', () => saveSettings({ ...settings, avatar, avatarPhoto })) }
   // The first time both are set, water switches to the suggestion (unless you've chosen auto or manual before).
   const body = (g: SettingsT['gender'], a: SettingsT['activity']) => { haptic(); void undoable('Profile updated', () => saveSettings({ ...settings, gender: g, activity: a, waterAuto: settings.waterAuto ?? (g && a ? true : undefined) })) }
   /** Saves the name if it changed; an empty box goes back to the saved name. */
@@ -593,6 +593,7 @@ function ProfilePage({ settings, name, from }: { settings: SettingsT; name: stri
       <Choice label="Gender" options={[{ id: 'male', label: 'Male' }, { id: 'female', label: 'Female' }]} value={gender} onChange={(g) => body(g, activity)} />
       <Step label="Activity" words value={ACTIVITY.findIndex((a) => a.id === activity)} min={0} max={ACTIVITY.length - 1} show={(i) => ACTIVITY[i]?.label ?? 'Not set'} onChange={(i) => body(gender, ACTIVITY[i].id)} />
       <p className="sx-note line">Gender and activity set your suggested water.</p>
+      {hasHaptics() && <SwitchLine label="Haptics" note="Clicks and thuds you feel" on={feels} onChange={(on) => { setHaptics(on); setFeels(on); haptic('thud') }} />}
       {framing && <PhotoCrop src={framing.src} start={framing.start} onCancel={() => setFraming(null)} onDone={(picture, crop) => { pick(picture, { src: framing.src, ...crop }); setFraming(null) }} />}
     </div>
   )

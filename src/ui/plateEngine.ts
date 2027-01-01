@@ -1,5 +1,6 @@
 import type { Macros } from '../db/types'
-import { DROP, LAND, SLAM, START, film, type Shot } from './introFilm'
+import { DROP, LAND, SLAM, START, SWING, film, type Shot } from './introFilm'
+import { haptic, seats, type Feel } from './haptic'
 import { introRunning } from './introGate'
 import {
   BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, engraveFast, filmReady, font, gl, inOut, lay, learnLetters, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
@@ -201,8 +202,8 @@ function rollIn() {
   drawFront()
   drawBack()
   slosh(2.4)
-  const from = -S.slide
-  play('roll', 620, (e) => { S.slide = from * (1 - e) }, (x) => 1 - (1 - x) ** 3.2, () => sweep(800))
+  const from = -S.slide, felt = seats()
+  play('roll', 620, (e) => { S.slide = from * (1 - e); felt(e) }, (x) => 1 - (1 - x) ** 3.2, () => sweep(800))
 }
 
 const same = (a: Macros, b: Macros) => KEYS.every((k) => a[k] === b[k])
@@ -249,6 +250,7 @@ export function showPlate(date: string, data: PlateData) {
 }
 /** Food went in: the plate takes the weight. */
 function land() {
+  haptic('thud')
   faceFront()
   spring.tiltX[1] = -3.4
   slosh(1.1)
@@ -270,7 +272,7 @@ export function dragPlate(px: number) {
   kick()
 }
 export function releasePlate() { spring.tiltX[0] = spring.tiltY[0] = 0; kick() }
-export function flipPlate() { spring.flip[0] += PI; slosh(0.6); kick() }
+export function flipPlate() { haptic('turn'); spring.flip[0] += PI; slosh(0.6); kick() }
 /** Let go of a drag: far or fast enough goes to the next or previous day, otherwise it rolls back. */
 export function throwPlate(px: number, speed: number) {
   if (roll || mode !== 'live') return
@@ -349,13 +351,17 @@ export function threadFilm(name: TexImageSource): boolean {
   return true
 }
 const FADE = 90
+/** What you feel of it, and when: the strain, the plates touching twice, the hit. The landing is in touchDown. */
+const FELT: [number, Feel][] = [[SWING + 20, 'wind'], [SLAM - 130, 'clink'], [SLAM - 66, 'clink'], [SLAM, 'slam']]
 /** Plays it, moving from its very first frame. */
 export function playFilm(room: (dark: number) => void, land: () => void) {
   Object.assign(reel, { t: Math.max(reel.t, START), last: 0, room, land })
   const step = (time: number) => {
     // A late frame slows it for a moment; it never jumps ahead.
+    const was = reel.t
     if (reel.last) reel.t += Math.min(34, time - reel.last)
     reel.last = time
+    for (const [at, feel] of FELT) if (was < at && reel.t >= at) haptic(feel)
     if (reel.t >= LAND) { touchDown(); return }
     // It comes up softly out of the black.
     canvas.style.opacity = inOut(clamp((reel.t - START + 16) / FADE)).toFixed(3)
@@ -378,6 +384,7 @@ function touchDown() {
   play('bore', 320, (e) => { S.bore = 1 - e }, inOut)
   spring.tiltX[1] = -4
   render()
+  haptic('land')
   reel.land?.()
   slosh(2.4)
   count(1050)

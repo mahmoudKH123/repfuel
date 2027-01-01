@@ -276,7 +276,7 @@ function hold(bar: HTMLElement, pick: (slot: number) => void) {
     if (!s.lifted) return
     aim(s.x)
     const n = slotAt(s.x)
-    if (n !== s.slot) { s.slot = n; haptic(4) }
+    if (n !== s.slot) { s.slot = n; haptic('tick') }
   }
   const end = (e: PointerEvent) => {
     if (!s || e.pointerId !== s.id) return

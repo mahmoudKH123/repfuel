@@ -155,7 +155,7 @@ function MyDay({ life, onTrain, onAdd, onReport }: Props & { life: Life }) {
     const moved = noGym ? data.lift?.id : data.change?.moved
     const row: DayChange = { date, change, at, before, ...(moved ? { moved } : {}) }, save = () => saveDayChange(row)
     setView('day')
-    thump(3, true)
+    haptic('set'); thump(3, true)
     void (noGym ? weekPlan.rest(date, save, label) : undoable(label, save))
   }
   const ctx: Ctx = { ...data, life, plan, kind, usual, now, real, rest: data.rest, liftShort: (data.lift?.short ?? 'GYM').toUpperCase(), use }

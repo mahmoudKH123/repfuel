@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { db } from '../db/db'
+import { haptic } from './haptic'
 import { saveFood } from '../db/repo'
 import type { Macros } from '../db/types'
 import type { SourceType } from '../logic/meal'
@@ -50,7 +51,7 @@ export const cleanNum = (v: string) => v.replace(',', '.').replace(/[^\d.]/g, ''
 /** The page's one button: flat, cream, the same as Train's. */
 export function GoButton({ children, small, form, disabled, onTap }: { children: ReactNode; small?: string; form?: string; disabled?: boolean; onTap?: () => void }) {
   // Counts when the finger lifts: Safari can drop the click while food is landing on the plate. (A keyboard still clicks.)
-  const tap = onTapUp(() => { if (disabled) return; if (form) (document.getElementById(form) as HTMLFormElement).requestSubmit(); else onTap?.() })
+  const tap = onTapUp(() => { if (disabled) return; haptic('set'); if (form) (document.getElementById(form) as HTMLFormElement).requestSubmit(); else onTap?.() })
   return (
     <button type={form ? 'submit' : 'button'} form={form} className="lf-log add-go" disabled={disabled} {...tap} onClick={(e) => { if (!form) tap.onClick(e); else if (e.detail) e.preventDefault() }}>
       <b>{children}</b>{small && <small>{small}</small>}
@@ -150,7 +151,7 @@ export function SwitchLine({ label, note, on, onChange }: { label: string; note?
   return (
     <label className="fa-line">
       <span>{label}{note && <small>{note}</small>}</span>
-      <input type="checkbox" role="switch" className="fa-switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" role="switch" className="fa-switch" checked={on} onChange={(e) => { haptic(e.target.checked ? 'on' : 'off'); onChange(e.target.checked) }} />
     </label>
   )
 }

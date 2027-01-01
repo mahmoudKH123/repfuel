@@ -14,5 +14,6 @@ class RepFuelViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(BackupFolderPlugin())
         bridge?.registerPluginInstance(RestAlertPlugin())
+        bridge?.registerPluginInstance(HapticsPlugin())
     }
 }

@@ -180,7 +180,6 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const finish = (m: Macros, picksToo = false) => {
     const minus = (a: Macros, b: Macros): Macros => ({ kcal: a.kcal - b.kcal, protein: a.protein - b.protein, carbs: a.carbs - b.carbs, fat: a.fat - b.fat })
     const was = minus(full.target, full.eaten)
-    haptic()
     setAdded({ was, left: minus(was, m), target: full.target, share: target ? (eaten + m.kcal) / target : 0 })
     setDone('in')
     window.setTimeout(() => setDone('out'), 1050)
@@ -399,7 +398,7 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
   // Safari drops a tap while the plate is coming up, so picks count when the finger lifts; the click that follows it is not a second one.
   const at = useRef(-1e4)
   const start = () => { const pic = li.current?.querySelector('.fp'); if (pic) { at.current = performance.now(); onPick(pic) } }
-  const step = (by: number) => { haptic(); thud(by); onAmount(r2(amount! + by * one.step)) }
+  const step = (by: number) => { haptic('tick'); thud(by); onAmount(r2(amount! + by * one.step)) }
   return (
     <li ref={li} className={`fa-row${on ? ' on' : ''}${index < RISE ? (up ? ' rise' : ' wait') : ''}`}>
       <button type="button" className="fa-pic" onClick={onPicture} aria-label={`Picture of ${f.name}: change it, set an exact amount or edit`}><FoodPic food={f} /></button>

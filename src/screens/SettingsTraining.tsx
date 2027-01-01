@@ -69,7 +69,7 @@ function Week({ today, base, days, setDays, thisWeek, setThisWeek, plan, exercis
         ;[next[c.held], next[i]] = [next[i], next[c.held]]
         c.held = i
         c.days = next
-        haptic(); thump(0.7)
+        haptic('tick'); thump(0.7)
         setPick(null); setHeld(i); setDays(next)
         return
       }
@@ -103,7 +103,7 @@ function Week({ today, base, days, setDays, thisWeek, setThisWeek, plan, exercis
         </button>
       )
     })}
-    <Go show={dirty && pick === null} onGo={() => { thump(2.4, true); void undoable('Normal week changed', () => saveTrainingWeek(days, thisWeek, today)) }}>Save week</Go>
+    <Go show={dirty && pick === null} onGo={() => { haptic('set'); thump(2.4, true); void undoable('Normal week changed', () => saveTrainingWeek(days, thisWeek, today)) }}>Save week</Go>
   </>
 }
 
@@ -179,7 +179,7 @@ function DayPage({ day, plan, exercises, go }: { day: PlanDay; plan: PlanDay[]; 
   // The saved name changed (rename, or an undo): show it.
   useEffect(() => { setName(day.name); setShort(day.short) }, [day.name, day.short])
   const alsoOn = (id: string) => plan.filter((p) => p.id !== day.id && p.exerciseIds.includes(id)).map((p) => p.short)
-  const remove = (e: Exercise) => { thump(-1.4); return undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)) }
+  const remove = (e: Exercise) => { haptic('warn'); thump(-1.4); return undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)) }
   const openLift = (id: string) => go({ id: 'training', day: day.id, lift: id })
 
   // Names save when you leave the field (or press Return); empty names snap back.
@@ -214,7 +214,7 @@ function DayPage({ day, plan, exercises, go }: { day: PlanDay; plan: PlanDay[]; 
     const centre = c.tops[c.from] + c.hs[c.from] / 2 + cdy
     let to = 0
     c.tops.forEach((t, j) => { if (j !== c.from && t + c.hs[j] / 2 < centre) to++ })
-    if (to !== c.to) { c.to = to; haptic() }
+    if (to !== c.to) { c.to = to; haptic('tick') }
     setDrag({ from: c.from, to, dy: cdy })
   }
   const dragEnd = () => {
@@ -402,7 +402,7 @@ function LiftPage({ e, day, plan, list, exercises, settings, added, onAdded, onF
 
   const save = async () => {
     if (!ok) return
-    thump(3, true)
+    haptic('set'); thump(3, true)
     if (!e) {
       const ex: Exercise = same
         ? { ...same, sets: d.sets, reps: d.reps, weight: w || same.weight, updatedAt: Date.now() }
@@ -448,7 +448,7 @@ function LiftPage({ e, day, plan, list, exercises, settings, added, onAdded, onF
         </div>
       </>}
       {shared.length > 0 && <p className="sx-note line">Also on {shared.join(', ')}: the name and weight change there too; sets and reps are for {day.short} only.</p>}
-      {e && <button type="button" className="sx-link" onClick={() => { thump(-1.4); void undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)) }}>Remove from {day.short}</button>}
+      {e && <button type="button" className="sx-link" onClick={() => { haptic('warn'); thump(-1.4); void undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)) }}>Remove from {day.short}</button>}
       <Go show={dirty && ok} onGo={() => void save()}>{e ? 'Save' : `Add to ${day.short}`}</Go>
     </div>
   )
@@ -460,7 +460,7 @@ function FromPage({ day, plan, byId, list }: { day: PlanDay; plan: PlanDay[]; by
   usePlate(dayFace(day, day.short, list, last))
   const add = async ({ dayId: _from, ...ex }: DayExercise) => {
     void _from
-    haptic(); thump(2)
+    haptic('set'); thump(2)
     setLast(ex.id)
     await undoable(`Added ${ex.name} to ${day.short}`, () => addExerciseToDay(day.id, ex))
   }

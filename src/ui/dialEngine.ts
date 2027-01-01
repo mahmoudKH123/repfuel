@@ -2,6 +2,7 @@ import {
   PI, SMALL, UNIT, bigLine, canvas, clamp, dialPlate, dialWorks, engrave, font, gl, inOut, lay, letters, motion, mul, out, pageWidth, paints, reach, reduced, renderAll, rimArc,
   rimText, sheet, turnX, turnY, turnZ, wipe, type Pen, type Sheet, type Spring,
 } from './plateGL'
+import { haptic, seats } from './haptic'
 
 /* Settings' plate, My day's and the weekly report's. On the list it stands half off the right edge, a big knob whose mark points at a row: it spins round and round and rests on one. Open a row and it
    rolls to its place on the page and is that page's tool: a scale, a clock, a week, portions, a lock. Moving between two
@@ -314,7 +315,9 @@ function roll(to: 0 | 1, l: Look) {
     if (l.core) S.core0 = 0
   }
   spring.tiltX[0] = spring.tiltY[0] = 0
+  const felt = seats()
   play('roll', to ? 640 : 560, (e) => {
+    felt(e)
     S.at = from + (to - from) * e
     S.turn = spring.turn[0] = a + (b - a) * e
     spring.turn[1] = 0
@@ -341,7 +344,9 @@ function pass(l: Look, dir: 1 | -1, alone = false) {
     // A day on its ring goes round once before it stops; any other ring just comes in turning.
     if (l.day) { const to = spring[k][0]; play('ring', 1700, (e) => { S[k] = spring[k][0] = to + PI * 1.5 * (1 - e); spring[k][1] = 0 }) } else if (l.dial) S[k] += 1.6
   }
+  const felt = seats()
   play('pass', 860, (e) => {
+    felt(e)
     S.slide = dir * run * (1 - e)
     ghost = alone || e >= 1 ? null : { side: old, slide: -dir * run * e }
   }, settle, () => {
@@ -391,6 +396,7 @@ export function show(l: Look) {
     put(vis, l, true)
     if (l.dial && !reduced()) S[`spin${vis}`] += 0.7
     spring.flip[0] += PI
+    haptic('turn')
     kick()
     return
   }
@@ -445,8 +451,9 @@ export function catchKnob(): boolean {
   return was
 }
 /** Let go of the knob: it spins on, the harder it was flicked the longer, and comes to rest level with a row.
- *  `pass` hears every row it goes by, `rest` the one it stays on. */
-export function spinKnob(pass: (row: number) => void, rest: (row: number) => void) {
+ *  `pass` hears every row it goes by, `rest` the one it stays on, `still` the moment a spin looks finished: the last hair's
+ *  breadth takes it another half second. */
+export function spinKnob(pass: (row: number) => void, rest: (row: number) => void, still: () => void) {
   const l = cur?.list
   if (!l) return
   const now = performance.now(), a = S.turn, [t0, a0] = trail[0] ?? [now, a], last = trail.at(-1)?.[0] ?? 0
@@ -461,11 +468,13 @@ export function spinKnob(pass: (row: number) => void, rest: (row: number) => voi
   const stay = () => { coasting = held = false; spring.turn[0] = rows[to]; by(to); rest(to); kick() }
   if (Math.abs(v) < 0.8 || way * v <= 0) { stay(); return }
   coasting = true
+  let moving = true
   // It leaves the finger exactly as fast as the finger went.
   play('coast', Math.min(time * 1.5, (3 * way) / v) * 1000, (e) => {
     S.turn = spring.turn[0] = a + way * e
     spring.turn[1] = 0
     by(rowAt(l.of))
+    if (moving && Math.abs(rows[to] - S.turn) < 0.012) { moving = false; still() }
   }, (x) => 1 - (1 - x) ** 3, stay)
 }
 /** The white lines that ride the knob's rim. They turn with the knob but never tilt, so they always point straight at a row. */

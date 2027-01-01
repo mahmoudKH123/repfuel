@@ -10,6 +10,7 @@ import { Settings } from './screens/Settings'
 import { AddFood } from './screens/AddFood'
 import { Train } from './screens/Train'
 import { dialReady } from './ui/dialEngine'
+import { enterPage } from './ui/haptic'
 import { afterIntro } from './ui/introGate'
 import { Missed } from './ui/Missed'
 import { rollAway } from './ui/plateEngine'
@@ -103,6 +104,9 @@ export default function App() {
 
   // Like an iOS tab bar: a new screen opens at its top, not where the last one was scrolled to.
   useEffect(() => { scrollToTop() }, [tab, adding, report])
+
+  // And its own feel (ui/feels.ts).
+  useLayoutEffect(() => { enterPage(adding ? 'add' : tab === 'week' ? (report ? 'report' : 'day') : tab) }, [adding, tab, report])
 
   // Each tab has its own colour world (see index.css); on <html> so sheets and panels follow too.
   useEffect(() => { document.documentElement.dataset.world = adding ? 'add' : tab === 'week' && !report ? 'settings' : tab }, [adding, tab, report])

@@ -175,7 +175,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     return () => window.clearTimeout(t)
   }, [go])
   const letsGo = () => {
-    haptic(200)
+    haptic('go')
     if (adding || held || edit) return
     setGo(true)
     knock(3, true)
@@ -222,14 +222,15 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     const mates = groupOf(x.id)!
     const left = (y: Exercise) => (y.id === x.id ? log.length : count(y))
     const isFull = (z: Group) => z.every((y) => left(y) >= y.sets)
-    const finished = isFull(mates)
+    const finished = isFull(mates), allFull = list.every((y) => left(y) >= y.sets)
+    haptic(allFull ? 'win' : byHand && x.reps && (log.at(-1)?.r ?? 0) >= breakAt(x.reps) ? 'best' : 'set')
     const asking = finished && mates.some((y) => (y.id === x.id ? ready(y, log) && !upTo(y, log) : ready(y) && !upTo(y)))
     if (finished && (mates === g || asking)) {
       if (mates !== g) { setDir(1); setDraft(null) }
       setPicked(x.id)
       leave(mates, asking, wait, isFull)
     } else if (byHand) setPicked(x.id)
-    if (list.every((y) => left(y) >= y.sets)) { if (rest) setRest(null) }
+    if (allFull) { if (rest) setRest(null) }
     else if (byHand && tracking) {
       const nx = nextStep(mates, left)
       if (nx && nx.e.id !== x.id && nx.round === log.length - 1) { if (rest) setRest(null) } // superset: straight on to the other lift
@@ -249,7 +250,6 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     // Nothing to log, or the plate is still turning to the other lift of the superset: this tap was for that one.
     if (!hand || flying || (adding && !soon) || (held && !moved?.early) || turn?.e.id !== hand.id) return
     if (moved) { window.clearTimeout(later.current); setMoved(null) }
-    haptic()
     setGo(false)
     const x = hand
     knock(x.reps && reps >= breakAt(x.reps) ? 5 : 3.4, true)
@@ -258,8 +258,8 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   }
   /** The circle in the list: the whole lift at once (sets you haven't logged count as their aim), or none of it. */
   const tick = (x: DayExercise) => {
-    haptic()
     if (!isDone(x)) { save(x, sets(x, x.sets, (k) => aimFor(x, k, last(x))), 'Done', BEAT.ticked, false); return }
+    haptic()
     if (!g) setPicked(x.id)
     void undoable(x.name, () => setSetsDone(today, dayId, x.id, 0, x.sets, ids), { detail: 'Not done', onUndo: backTo(x.id, rest) })
   }
@@ -286,7 +286,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     haptic()
     choose(i, () => {
       setFlying(false)
-      haptic(200)
+      haptic('thud')
       scrollToTop(true)
       setMoved({ id: x.id, to, early: mid })
       if (mid) {
@@ -321,12 +321,12 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     haptic()
     setDraft({ id: e.id, weight: e.weight, sets: e.sets, reps: e.reps })
   }
-  const holdSets = useHold((d) => { haptic(); setDraft((s) => s && { ...s, sets: Math.min(12, Math.max(1, s.sets + d)) }) })
-  const holdGoal = useHold((d) => { haptic(); setDraft((s) => s && { ...s, reps: Math.min(50, Math.max(0, s.reps + d)) }) })
-  const holdReps = useHold((d) => { haptic(); knock(d > 0 ? 1 : -0.8); setTurned({ key: setKey, reps: Math.min(50, Math.max(1, reps + d)) }) })
+  const holdSets = useHold((d) => { haptic('tick'); setDraft((s) => s && { ...s, sets: Math.min(12, Math.max(1, s.sets + d)) }) })
+  const holdGoal = useHold((d) => { haptic('tick'); setDraft((s) => s && { ...s, reps: Math.min(50, Math.max(0, s.reps + d)) }) })
+  const holdReps = useHold((d) => { haptic('tick'); knock(d > 0 ? 1 : -0.8); setTurned({ key: setKey, reps: Math.min(50, Math.max(1, reps + d)) }) })
   const saveDraft = () => {
     if (!e || !edit) return
-    haptic()
+    haptic('set')
     const next = { ...withWeight(e, edit.weight), sets: edit.sets, reps: edit.reps }
     void saveEdit(e, next)
     setDraft(null)
@@ -622,7 +622,7 @@ function LiftList({ groups, onPair, render }: { groups: Group[]; onPair: (target
       const under = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('.lf-row') ?? null
       row.style.pointerEvents = ''
       const ok = under && under !== row && single.current.has(under.dataset.id ?? '') ? under : null
-      if (ok !== target) { target?.classList.remove('target'); ok?.classList.add('target'); if (ok) haptic() }
+      if (ok !== target) { target?.classList.remove('target'); ok?.classList.add('target'); if (ok) haptic('tick') }
       target = ok
     }
     const end = () => {
@@ -664,7 +664,7 @@ function EditList({ day, list }: { day: PlanDay; list: DayExercise[] }) {
       {list.map((e) => (
         <li key={e.id} className="hm-row">
           <div className="lf-row">
-            <button className="lf-minus" onClick={() => { haptic(); void undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)) }} aria-label={`Remove ${e.name} from this day`}><GlyphMinus size={15} weight={3} /></button>
+            <button className="lf-minus" onClick={() => { haptic('warn'); void undoable(`Removed ${e.name} from ${day.short}`, () => removeExerciseFromDay(day.id, e.id)) }} aria-label={`Remove ${e.name} from this day`}><GlyphMinus size={15} weight={3} /></button>
             <button className="lf-main" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}>
               <strong>{e.name}</strong>
               <span>{e.sets} × {e.reps || 'fail'} · {weight(e)}</span>

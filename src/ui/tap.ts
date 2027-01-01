@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
+import { feelTap } from './haptic'
 import { scroller } from './scroller'
 
 /** − and +: one step (`by`) per tap, faster and faster while held. */
@@ -35,7 +36,7 @@ export const onTapUp = (run: () => void) => ({
   onPointerUp: (e: PointerEvent) => {
     if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 12) return
     const r = e.currentTarget.getBoundingClientRect()
-    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) run()
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { run(); feelTap() }
   },
   onClick: (e: MouseEvent) => { if (e.detail === 0) run() }, // a keyboard
 })
@@ -45,6 +46,6 @@ let moved = -1e4, still = true
 window.addEventListener('scroll', (e) => { if (e.target === scroller()) moved = performance.now() }, { capture: true, passive: true })
 /** The same in a long list: a tap that only stops the list from rolling doesn't count. */
 export const onListTap = (run: () => void) => {
-  const tap = onTapUp(() => { if (still) run() })
-  return { ...tap, onPointerDown: (e: PointerEvent) => { still = performance.now() - moved > 90; tap.onPointerDown(e) } }
+  const tap = onTapUp(run)
+  return { ...tap, onPointerDown: (e: PointerEvent) => { still = performance.now() - moved > 90; tap.onPointerDown(e) }, onPointerUp: (e: PointerEvent) => { if (still) tap.onPointerUp(e) } }
 }
