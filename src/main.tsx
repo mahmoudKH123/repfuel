@@ -7,12 +7,14 @@ import './train.css'
 import './add.css'
 import './settings.css'
 import './day.css'
+import './report.css'
 import App from './App'
 import { CrashScreen } from './ui/CrashScreen'
 import { mountIntro } from './ui/introGate'
 import { ensureSeeded } from './db/db'
-import { ensureWeek, syncRestDays } from './db/repo'
-import { todayKey } from './logic/dates'
+import { ensureWeek, getSettings, syncRestDays } from './db/repo'
+import { setWake, todayKey } from './logic/dates'
+import { START } from './logic/day'
 import { weekOf } from './logic/schedule'
 
 // Ask the browser not to evict our data under storage pressure (granted for Home Screen apps on iOS).
@@ -154,6 +156,8 @@ registerSW({ immediate: true })
 
 const root = createRoot(document.getElementById('root')!)
 ensureSeeded()
+  // When your day starts, before anything asks what today is (App.tsx keeps it up to date).
+  .then(async () => setWake((await getSettings()).life?.wake ?? START.wake))
   // Food rest days follow the training plan, then this week's schedule is created so Today's training/rest day follows it.
   .then(() => syncRestDays(todayKey()))
   .then(() => ensureWeek(weekOf(todayKey()), todayKey()))

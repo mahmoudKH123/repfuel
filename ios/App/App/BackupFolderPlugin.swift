@@ -2,7 +2,8 @@ import Capacitor
 import UIKit
 import UniformTypeIdentifiers
 
-/// Saves backups as "Backup 1.json", "Backup 2.json"... in a folder the user picks once (iCloud Drive > RepFuel).
+/// Saves into a folder the user picks once (iCloud Drive > RepFuel): backups as "Backup 1.json", "Backup 2.json"...
+/// in its Backups folder, and a copy of each weekly report in its Reports folder.
 /// The folder is remembered with a bookmark, which needs no iCloud entitlement, so it works with a free Apple account.
 @objc(BackupFolderPlugin)
 public class BackupFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
@@ -11,11 +12,13 @@ public class BackupFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDe
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "folder", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "choose", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "saveReport", returnType: CAPPluginReturnPromise)
     ]
 
     private let bookmarkKey = "rf-backup-folder"
     private let numberKey = "rf-backup-number"
+    private let backups = "Backups", reports = "Reports"
     private let work = DispatchQueue(label: "repfuel.backup")
 
     /// The call waiting for the folder picker, and the backup to save once a folder is picked. Main thread only.
@@ -46,10 +49,22 @@ public class BackupFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDe
         let data = Data(text.utf8)
         work.async {
             if let url = self.savedFolder() {
-                self.write(data, to: url, for: call)
+                self.writeBackup(data, to: url, for: call)
             } else {
                 DispatchQueue.main.async { self.pick(call, data: data) }
             }
+        }
+    }
+
+    /// Keeps a copy of a weekly report. Never opens the folder picker, because the share sheet is opening at the same
+    /// time: it answers with nothing when no folder is picked.
+    @objc func saveReport(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), !name.isEmpty, !name.hasPrefix("."), !name.contains("/"),
+              let data = Data(base64Encoded: call.getString("data") ?? ""), !data.isEmpty
+        else { return call.reject("There was nothing to save.") }
+        work.async {
+            guard let url = self.savedFolder() else { return call.resolve([:]) }
+            self.write(to: url, inside: self.reports, what: "report", for: call) { _, place in try self.keep(data, as: name, in: place) }
         }
     }
 
@@ -92,7 +107,7 @@ public class BackupFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDe
             let open = url.startAccessingSecurityScopedResource()
             defer { if open { url.stopAccessingSecurityScopedResource() } }
             do { try self.remember(url) } catch { return call.reject("That folder can't be used: \(error.localizedDescription)") }
-            if let data { self.write(data, to: url, for: call) } else { call.resolve(["name": url.lastPathComponent]) }
+            if let data { self.writeBackup(data, to: url, for: call) } else { call.resolve(["name": url.lastPathComponent]) }
         }
     }
 
@@ -104,24 +119,34 @@ public class BackupFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDe
 
     // MARK: - Saving
 
-    private func write(_ data: Data, to folder: URL, for call: CAPPluginCall) {
+    private func writeBackup(_ data: Data, to folder: URL, for call: CAPPluginCall) {
+        write(to: folder, inside: backups, what: "backup", for: call) { picked, place in try self.writeNext(data, in: place, after: picked) }
+    }
+
+    /// Opens the picked folder, makes the folder inside it when it isn't there, and tells the app where the file went.
+    private func write(to folder: URL, inside: String, what: String, for call: CAPPluginCall, _ body: (_ picked: URL, _ place: URL) throws -> String) {
         let open = folder.startAccessingSecurityScopedResource()
         defer { if open { folder.stopAccessingSecurityScopedResource() } }
         var outcome: Result<String, Error> = .failure(Problem("The folder didn't answer."))
         var blocked: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: folder, options: .forMerging, error: &blocked) { place in
-            outcome = Result { try self.writeNext(data, in: place) }
+        NSFileCoordinator().coordinate(writingItemAt: folder, options: .forMerging, error: &blocked) { picked in
+            outcome = Result {
+                let place = picked.appendingPathComponent(inside, isDirectory: true)
+                try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+                return try body(picked, place)
+            }
         }
         if let blocked { outcome = .failure(blocked) }
         switch outcome {
-        case .success(let name): call.resolve(["name": name, "folder": folder.lastPathComponent])
-        case .failure(let error): call.reject("The backup was not saved: \(error.localizedDescription)", nil, error)
+        case .success(let name): call.resolve(["name": name, "folder": "\(folder.lastPathComponent) › \(inside)"])
+        case .failure(let error): call.reject("The \(what) was not saved: \(error.localizedDescription)", nil, error)
         }
     }
 
-    private func writeNext(_ data: Data, in folder: URL) throws -> String {
+    /// `picked` is the folder around it: backups were saved there before they had their own folder, and still count.
+    private func writeNext(_ data: Data, in folder: URL, after picked: URL) throws -> String {
         // If the folder can't be read this throws: guessing "Backup 1" could hide newer backups.
-        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        let names = try [picked, folder].flatMap { try FileManager.default.contentsOfDirectory(atPath: $0.path) }
         let used = names.compactMap(Self.number).max() ?? 0
         // The last number is remembered too, so deleting the newest backup never hands its number out again.
         var next = max(used, UserDefaults.standard.integer(forKey: numberKey)) + 1
@@ -137,6 +162,23 @@ public class BackupFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDe
             UserDefaults.standard.set(next, forKey: numberKey)
             return name
         }
+    }
+
+    /// Nothing is ever replaced: the same report again is left as it is, a changed one is saved next to it as "... 2".
+    private func keep(_ data: Data, as file: String, in folder: URL) throws -> String {
+        let base = (file as NSString).deletingPathExtension, type = (file as NSString).pathExtension
+        for n in 1..<1000 {
+            let name = (n == 1 ? base : "\(base) \(n)") + ".\(type)", url = folder.appendingPathComponent(name)
+            do {
+                try data.write(to: url, options: .withoutOverwriting)
+            } catch CocoaError.fileWriteFileExists {
+                if (try? Data(contentsOf: url)) == data { return name }
+                continue
+            }
+            guard try Data(contentsOf: url) == data else { throw Problem("the saved file doesn't match. Try again.") }
+            return name
+        }
+        throw Problem("there are too many with this name.")
     }
 
     /// 12 for "Backup 12.json", also when iCloud keeps only a placeholder on the phone (".Backup 12.json.icloud").

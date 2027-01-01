@@ -386,8 +386,8 @@ export function pagesToPdf(pages: { jpeg: Uint8Array; w: number; h: number }[]):
 const toBlob = (c: HTMLCanvasElement, type: string, q?: number) =>
   new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob failed'))), type, q))
 
-/** Makes the file, then returns a function that hands it to the share sheet (or downloads it where sharing files isn't offered). */
-export async function exportReport(kind: ExportKind, d: ReportData): Promise<() => Promise<void>> {
+/** Makes the file, and returns it with a function that hands it to the share sheet (or downloads it where sharing files isn't offered). */
+export async function exportReport(kind: ExportKind, d: ReportData): Promise<{ file: File; share: () => Promise<void> }> {
   const base = `RepFuel report ${formatDay(d.first, { day: 'numeric', month: 'short' })} - ${formatDay(d.last, { day: 'numeric', month: 'short', year: 'numeric' })}`
   let blob: Blob, name: string
   if (kind === 'image') { blob = await toBlob(await renderReport(d), 'image/png'); name = `${base}.png` }
@@ -397,12 +397,13 @@ export async function exportReport(kind: ExportKind, d: ReportData): Promise<() 
     blob = pagesToPdf(pages); name = `${base}.pdf`
   }
   const file = new File([blob], name, { type: blob.type })
-  return async () => {
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: base }); return }
+  return { file, share: async () => {
+    // No title: iOS saves it as a second file, text.txt, and a folder that already has one makes Save do nothing (ui/backupStamp.ts).
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url; a.download = name
     document.body.append(a); a.click(); a.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  }
+  } }
 }

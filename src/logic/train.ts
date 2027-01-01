@@ -61,7 +61,8 @@ export function startAt(e: Lift, k: number, log: LoggedSet[], last: LastTime): n
 }
 
 export const fmtReps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`
-export const fmtWeight = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+/** To the hundredth, so quarter kilos stay whole: 60, 62.5, 11.25. */
+export const fmtWeight = (n: number) => String(Math.round(n * 100) / 100)
 
 /** A lift with a new weight. */
 export const withWeight = <T extends Exercise>(e: T, weight: number, now = Date.now()): T => ({ ...e, weight, updatedAt: now })

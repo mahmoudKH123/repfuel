@@ -6,7 +6,7 @@ import { db } from '../db/db'
 import type { Entry, Food } from '../db/types'
 import { copyDay, deleteEntry, patchReport, updateEntryAmount, updateEntryTime } from '../db/repo'
 import { undoable } from '../db/undo'
-import { addDays, formatDay, weekStart } from '../logic/dates'
+import { addDays, formatDay, isNight, toKey, weekStart } from '../logic/dates'
 import { reportDue } from '../logic/report'
 import type { WeekSummary } from '../logic/budget'
 import { DEFAULT_WEEK, dayIndex, weekOf } from '../logic/schedule'
@@ -387,11 +387,14 @@ function EntryRow({ entry: e, food, onUsed, onDelete }: { entry: Entry; food?: F
 
 /** Morning / Afternoon / Evening for one logged item. Moving it keeps the minutes, only the hour changes. */
 function WhenSwitch({ entry: e }: { entry: Entry }) {
-  const hour = new Date(e.createdAt).getHours()
-  const at = TIMES.findIndex((t) => hour < t.until)
+  const eaten = new Date(e.createdAt)
+  // After midnight it's the end of this day, not the next morning.
+  const late = isNight(eaten) && toKey(eaten) > e.date
+  const at = late ? TIMES.length - 1 : TIMES.findIndex((t) => eaten.getHours() < t.until)
   const move = (i: number) => {
     if (i === at) return
     const d = new Date(e.createdAt)
+    if (late) d.setDate(d.getDate() - 1)
     d.setHours([9, 14, 19][i])
     undoable(`${e.name} → ${TIMES[i].label}`, () => updateEntryTime(e.id!, d.getTime()))
   }

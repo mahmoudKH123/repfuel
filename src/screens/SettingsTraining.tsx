@@ -12,7 +12,7 @@ import { thump } from '../ui/dialEngine'
 import { haptic } from '../ui/haptic'
 import { NUM, WORD } from '../ui/keys'
 import { loadRest } from '../ui/rest'
-import { enableRestPush, pushSupported, syncRestPush } from '../ui/restPush'
+import { alertsBlocked, canNotify, enableRestPush, syncRestPush } from '../ui/restPush'
 import { useDial, usePlate } from '../ui/SetPlate'
 import { Chev, Go, Sides, Step } from '../ui/setParts'
 import { onListTap } from '../ui/tap'
@@ -112,10 +112,19 @@ function Week({ today, base, days, setDays, thisWeek, setThisWeek, plan, exercis
 function RestSide({ settings }: { settings: SettingsT }) {
   const tracking = settings.setTracking ?? true // on unless switched off (Train logs set by set by default)
   const saved = settings.restSec ?? DEFAULT_REST, notify = !!settings.restNotify
+  const [pushMsg, setPushMsg] = useState<string | null>(null)
+  // Off for RepFuel in iPhone Settings: the switch shows off too. Read again when you come back from there.
+  const [blocked, setBlocked] = useState(false)
+  useEffect(() => {
+    const read = () => { void alertsBlocked().then((no) => { setBlocked(no); if (!no) setPushMsg(null) }).catch(() => {}) }
+    read()
+    document.addEventListener('visibilitychange', read)
+    return () => document.removeEventListener('visibilitychange', read)
+  }, [])
+  const alerts = notify && !blocked
   const [turned, setTurned] = useState<number | null>(null)
   // Saved: the number you turned to is the real one now. (Held down, − and + run ahead of the saving.)
   useEffect(() => setTurned((t) => (t === saved ? null : t)), [saved])
-  const [pushMsg, setPushMsg] = useState<string | null>(null)
   const value = turned ?? saved
   const save = (n: number) => { if (n === saved) setTurned(null); else { setTurned(n); void undoable(`Rest ${fmtClock(saved)} → ${fmtClock(n)}`, () => saveSettings({ ...settings, restSec: n })) } }
   const dial = { value, per: 300, step: 15, every: 30, min: 15, max: 1800 }
@@ -132,17 +141,18 @@ function RestSide({ settings }: { settings: SettingsT }) {
     }
     const problem = await enableRestPush() // asks iPhone for permission: must start straight from this tap
     if (problem) { setPushMsg(problem); return }
+    setBlocked(false)
     const running = loadRest()
     if (running) syncRestPush(running) // a rest already running gets its notification too
     void undoable('Rest notifications on', () => saveSettings({ ...settings, restNotify: true }))
   }
   return <>
     <SwitchLine label="Set by set + rest timer" on={tracking} onChange={(on) => { void undoable(`Set by set ${on ? 'on' : 'off'}`, () => saveSettings({ ...settings, setTracking: on })) }} />
-    {tracking && pushSupported() && <SwitchLine label="Notify me when rest ends" on={notify} onChange={(on) => void toggleNotify(on)} />}
+    {tracking && canNotify() && <SwitchLine label="Notify me when rest ends" on={alerts} onChange={(on) => void toggleNotify(on)} />}
     {tracking && pushMsg && <p className="sx-note said">{pushMsg}</p>}
     <p className="sx-note line">{!tracking
       ? 'Off: one check per exercise.'
-      : notify
+      : alerts
         ? 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses and your phone gets a notification, even when locked. Sound and buzz follow iPhone Settings → Notifications → RepFuel.'
         : 'One tap on the big Train button logs each set and starts the rest timer. When it ends the button pulses (and buzzes where the phone allows), no sound.'}</p>
   </>

@@ -1,7 +1,7 @@
 /* Settings: Home's stage and masthead (today.css), Train's button and rows (train.css), Add food's lines (add.css), and one
    black plate for the whole page (ui/SetPlate.tsx, drawn by ui/dialEngine.ts). */
 
-:root[data-world='settings'] { --solid: #1a3527; --drop: rgba(0, 0, 0, 0.34); --hot: #ffb454; --brand: var(--hm-ink); --soft: color-mix(in srgb, var(--hm-ink) 10%, transparent); }
+:root:is([data-world='settings'], [data-world='week']) { --solid: #1a3527; --drop: rgba(0, 0, 0, 0.34); --hot: #ffb454; --brand: var(--hm-ink); --soft: color-mix(in srgb, var(--hm-ink) 10%, transparent); }
 :root[data-world='settings'][data-day='rest'] { --solid: #26323b; }
 .sx.in { padding-bottom: 90px; }
 .sx :is(input:not([type='checkbox']), textarea):focus-visible { outline: none; }

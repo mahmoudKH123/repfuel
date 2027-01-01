@@ -4,7 +4,7 @@ import { db } from '../db/db'
 import { getSettings, patchReport, saveDayChange, saveLife, weekState } from '../db/repo'
 import { undoable } from '../db/undo'
 import { dayType } from '../logic/budget'
-import { addDays, formatDay, fromKey, todayKey } from '../logic/dates'
+import { addDays, formatDay, fromKey, toKey } from '../logic/dates'
 import { FULL_DAY, dayIndex, restOn, weekOf } from '../logic/schedule'
 import { clock, live, long, planDay, say, START, type Block, type Change, type DayChange, type Kind, type Life, type Plan, type Real } from '../logic/day'
 import { leave, rollsIn, thump } from '../ui/dialEngine'
@@ -102,16 +102,16 @@ function Welcome() {
 type What = 'late' | 'woke' | 'cant' | 'out' | 'kind'
 
 /** Everything the page needs from the other pages, kept up to date. */
-const useDay = (date: string, today: string) => useLiveQuery(async () => {
+const useDay = (date: string) => useLiveQuery(async () => {
   const week = weekOf(date), i = dayIndex(week, date)
   const [{ plan: wp, trained }, plan, settings, overrides, entries, session, report, change] = await Promise.all([
-    weekState(week, today), db.plan.toArray(), getSettings(), db.days.where('date').equals(date).toArray(),
+    weekState(week, date), db.plan.toArray(), getSettings(), db.days.where('date').equals(date).toArray(),
     db.entries.where('date').equals(date).toArray(), db.sessions.get(date), db.reports.get(week), db.changes.get(date),
   ])
   const find = (id?: string) => plan.find((d) => d.id === id), lift = find(trained.get(i) ?? wp.days[i])
   const rest = !lift, target = settings.targets[dayType(date, overrides, settings)]
   // Where the workout goes when it can't be today (the app's own rule for the week).
-  const { r } = restOn(wp, i, dayIndex(week, today), trained), full = r.drop.length > 0
+  const { r } = restOn(wp, i, i, trained), full = r.drop.length > 0
   const to = full || rest ? -1 : r.days.findIndex((d, j) => j > i && d === wp.days[i])
   // A rest day because you couldn't train: where that workout went.
   const gone = rest && change?.moved ? wp.days.findIndex((d, j) => j > i && d === change.moved) : -1
@@ -123,14 +123,14 @@ const useDay = (date: string, today: string) => useLiveQuery(async () => {
     ate: entries.map((e) => ({ at: at(e.createdAt), kcal: e.kcal, protein: e.protein })),
     trained: trained.has(i) ? (session?.finishedAt ? at(session.finishedAt) : (true as const)) : undefined,
   }
-}, [date, today])
+}, [date])
 
 function MyDay({ life, onTrain, onAdd, onReport }: Props & { life: Life }) {
-  const clockNow = useNow(), today = todayKey(clockNow)
-  // After midnight it's still the same day until shortly before you get up.
+  const clockNow = useNow()
+  // After midnight it's still the same day until shortly before you get up (as on every page: todayKey).
   const mins = clockNow.getHours() * 60 + clockNow.getMinutes(), night = mins < life.wake - 120
-  const date = night ? addDays(today, -1) : today, now = night ? mins + 1440 : mins
-  const data = useDay(date, today), weekPlan = useWeekPlan(today)
+  const date = night ? addDays(toKey(clockNow), -1) : toKey(clockNow), now = night ? mins + 1440 : mins
+  const data = useDay(date), weekPlan = useWeekPlan(date)
   const [view, setView] = useState<'day' | 'ask' | What>('day')
   const rest = data?.rest
   useLayoutEffect(() => { if (rest !== undefined) document.documentElement.dataset.day = rest ? 'rest' : 'training' }, [rest])
@@ -173,7 +173,7 @@ function MyDay({ life, onTrain, onAdd, onReport }: Props & { life: Life }) {
       {view === 'day' && <>
         <Today {...ctx} onSlept={slept} onTrain={onTrain} onAdd={(b) => onAdd(b.missed ? fromKey(date).getTime() + b.start * 60_000 : undefined)} />
         <button type="button" className="fa-line dy-report" {...onListTap(onReport)}><span>Weekly report<small>Due Thursday</small></span><Chev /></button>
-        <Go show={date === today && changes(ctx).length > 0} onGo={() => { haptic(); setView('ask') }}>My day changed</Go>
+        <Go show={!night && changes(ctx).length > 0} onGo={() => { haptic(); setView('ask') }}>My day changed</Go>
       </>}
       {view === 'ask' && <Ask {...ctx} pick={setView} />}
       {view !== 'day' && view !== 'ask' && <Fix key={view} what={view} {...ctx} />}

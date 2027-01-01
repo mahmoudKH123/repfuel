@@ -13,5 +13,6 @@ public struct CapacitorView: UIViewControllerRepresentable {
 class RepFuelViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(BackupFolderPlugin())
+        bridge?.registerPluginInstance(RestAlertPlugin())
     }
 }

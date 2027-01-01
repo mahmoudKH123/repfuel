@@ -407,7 +407,7 @@ export default {
     if (request.method !== 'POST') return reply(405, { error: 'Use POST.' })
     if (!allowed.includes(origin)) return reply(403, { error: 'Not allowed.' })
     if (!(await samePass(request.headers.get('X-RepFuel-Pass') ?? '', env.PASSCODE ?? ''))) {
-      return reply(401, { error: 'Wrong passcode. Check it in More.' })
+      return reply(401, { error: 'Wrong passcode. Check it in Settings → AI.' })
     }
 
     let body

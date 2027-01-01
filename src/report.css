@@ -1,0 +1,67 @@
+/* The weekly report: Settings' plate (settings.css) with the five scores on its ring, and Add food's lines (add.css), which
+   open under themselves. */
+/* The page is green. The purple stays on <html>, for the picture and the PDF only (index.css). */
+:root[data-world='week'] body { --accent: #30d158; }
+.rp.sx.in { padding-bottom: 100px; }
+.rp .hm-day { font-size: 16px; font-variant-numeric: tabular-nums; }
+
+/* ---------- the score in the middle of the plate ---------- */
+/* As tall as the circles, so nothing under it moves from one score to the next. */
+.rp-now { min-height: 116px; margin-top: 8px; animation: hmDay 0.42s var(--ease) both; --hm-from: 14px; }
+.rp-now .dy-next { margin-bottom: 8px; font-weight: 400; }
+.rp-now .dy-next span { font-size: 15px; }
+.rp-now .dy-note { margin-top: 0; }
+.rp-seven { display: flex; justify-content: space-between; margin: 0 -4px; }
+.rp-seven button { display: grid; justify-items: center; gap: 6px; width: 46px; padding: 4px 0 8px; border: 0; border-radius: 12px; background: none; color: var(--hm-dim); font-size: 13px; font-weight: 400; }
+.rp-seven .now { color: var(--hm-ink); font-weight: 600; }
+.rp-seven button:disabled { opacity: 0.35; }
+.rp-seven i, .rp-wc i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--hm-dim); color: #f3f1e8; }
+.rp-seven .on, .rp-wc .on { background: #1b8246; box-shadow: none; }
+.rp-seven .on svg, .rp-wc .on svg { animation: pop 0.25s var(--ease) both; }
+
+/* ---------- the lines ---------- */
+.rp-chev { flex: none; display: grid; transition: rotate 0.25s var(--ease); }
+.rp-chev.open { rotate: 90deg; translate: -2px; }
+.rp-in { padding: 2px 0 16px; animation: rise 0.3s var(--ease) both; }
+.rp-in > .rp-day:first-child { border-top-color: transparent; }
+.rp-end { padding-bottom: 0; }
+
+/* weight */
+.rp-wc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--hm-ink); font-size: 17px; font-weight: 400; text-align: left; }
+.rp :is(.rp-wc, .rp-seven button)[aria-pressed='true'] { background: none; color: var(--hm-ink); }
+.rp-wc:active { transform: none; }
+.rp-wc i { width: 28px; height: 28px; }
+.rp input.rp-kg { width: 62px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--hm-ink); caret-color: var(--hm-ink); text-align: center; font: 700 20px/1 ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.rp input.rp-kg:focus { box-shadow: inset 0 -1.5px 0 var(--hm-ink); }
+.rp-kg::placeholder { color: var(--hm-dim); }
+
+/* photos */
+.rp-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rp-photo { position: relative; }
+.rp-photo-btn { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--hm-ink) 9%, transparent); color: var(--hm-ink); }
+.rp-photo-btn img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rp-photo-btn small { position: absolute; left: 10px; bottom: 9px; font-size: 14px; font-weight: 600; color: #f3f1e8; }
+.rp-photo-btn img + small { text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+.rp-photo.loading .rp-photo-btn::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--hm-ink) 14%, transparent), transparent 70%); animation: sweep 1s linear infinite; }
+.rp-photo-x { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #f3f1e8; }
+.rp-photo-x i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(8, 20, 14, 0.62); }
+
+/* old diet and questions */
+.rp textarea { display: block; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--hm-ink); caret-color: var(--hm-ink); font: 400 17px/24px -apple-system, system-ui, sans-serif; resize: none; overflow: hidden; -webkit-user-select: text; user-select: text; }
+.rp textarea::placeholder { color: var(--hm-dim); opacity: 1; }
+.rp-dietbox { padding-bottom: 14px; }
+.rp-dietbox .sx-link { padding-bottom: 4px; }
+.rp textarea.rp-diet { min-height: 72px; }
+.rp-dietbox.folded .rp-diet { max-height: 168px; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.rp-qs { margin: 0; padding: 0; list-style: none; }
+.rp-q { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--hm-hair); }
+.rp-q:first-child { border-top-color: transparent; }
+.rp-q > i { flex: none; min-width: 11px; font: 700 17px/24px ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif; color: var(--hm-dim); }
+.rp-q-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -10px -12px -10px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--hm-dim); }
+
+/* ---------- the buttons ---------- */
+.rp-dock button:disabled { opacity: 0.6; }
+/* On its own dark pill, because the page scrolls behind it. */
+.rp-dock p { position: absolute; left: 50%; bottom: calc(100% + 10px); width: max-content; max-width: 100%; box-sizing: border-box; margin: 0; padding: 9px 18px; border-radius: 22px; background: #0a1710; box-shadow: 0 0 0 1px var(--hm-hair); transform: translateX(-50%); text-align: center; text-wrap: balance; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--hm-ink); }
+
+@media (prefers-reduced-motion: reduce) { .rp-now, .rp-in, .rp-seven .on svg, .rp-wc .on svg { animation: none; } .rp-chev { transition: none; } }

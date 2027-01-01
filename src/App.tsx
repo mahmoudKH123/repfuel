@@ -1,6 +1,8 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { getSettings, landPicked, logFoodAt } from './db/repo'
-import { todayKey } from './logic/dates'
+import { setWake, todayKey } from './logic/dates'
+import { START } from './logic/day'
 import { Today } from './screens/Today'
 import { Day } from './screens/Day'
 import { Report } from './screens/Report'
@@ -28,9 +30,15 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
 /** Set once the first questions have come up by themselves; after that they wait on My day. */
 const ASKED = 'rf-day-asked'
 
-/** Keeps "today" correct if the app stays open past midnight or is resumed the next day. */
+/** Keeps "today" correct if the app stays open into the next day, is resumed then, or you change when you get up. */
 function useToday(): string {
   const [today, setToday] = useState(todayKey())
+  const wake = useLiveQuery(async () => (await getSettings()).life?.wake ?? START.wake)
+  useEffect(() => {
+    if (wake === undefined) return // still reading: main.tsx has set it
+    setWake(wake)
+    setToday(todayKey())
+  }, [wake])
   useEffect(() => {
     const tick = () => setToday(todayKey())
     const id = window.setInterval(tick, 60_000)

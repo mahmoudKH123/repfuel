@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { deleteWeight, dropOldReports, logWeight, patchReport } from '../db/repo'
@@ -7,14 +8,19 @@ import type { ReportPhoto, WeeklyReport } from '../db/types'
 import { addDays, formatDay, weekDays } from '../logic/dates'
 import { CARDIO_DAYS, reportScores, type ReportDay, type ReportScores } from '../logic/report'
 import { waterGoalMl } from '../logic/water'
+import { SwitchLine } from '../ui/addParts'
+import { thump } from '../ui/dialEngine'
 import { useSettings, useWeek } from '../ui/hooks'
-import { useCountUp } from '../ui/motion'
 import { prepPhoto } from '../ui/photo'
 import { haptic } from '../ui/haptic'
-import { GlyphPlus, GlyphX } from '../ui/icons'
-import { ToiletIcon } from '../ui/ToiletIcon'
+import { Check, GlyphMinus, GlyphPlus, GlyphX } from '../ui/icons'
+import { keepReport } from '../ui/backupFolder'
 import { exportReport, type ExportKind } from '../ui/reportExport'
 import { NUM, SENTENCE } from '../ui/keys'
+import { SetPlate, usePlate, type Grab } from '../ui/SetPlate'
+import { Chev } from '../ui/setParts'
+import { onListTap, onTapUp, useHold } from '../ui/tap'
+import { Word } from './Settings'
 
 interface Props {
   today: string
@@ -26,8 +32,17 @@ const PHOTOS: { id: ReportPhoto; label: string }[] = [
   { id: 'side', label: 'Side' },
   { id: 'back', label: 'Back' },
 ]
+const SCORES: { id: keyof ReportScores; name: string }[] = [
+  { id: 'diet', name: 'Diet' },
+  { id: 'sleep', name: 'Sleep' },
+  { id: 'water', name: 'Water' },
+  { id: 'workout', name: 'Workout' },
+  { id: 'cardio', name: 'Cardio' },
+]
+const short = (d: string) => formatDay(d, { day: 'numeric', month: 'short' })
 
-/** The weekly check-in: photos, the diet followed, the week's scores, daily weigh-ins, questions. Exports as an image or PDF. */
+/** The weekly check-in: the week's five scores on the plate's ring (tap one to see it and tick its days), then weight, photos,
+ *  the diet followed and questions. Goes to the coach as an image or PDF (ui/reportExport.ts). */
 export function Report({ today, onClose }: Props) {
   const settings = useSettings()
   const days = weekDays(today)
@@ -38,18 +53,25 @@ export function Report({ today, onClose }: Props) {
   const report: WeeklyReport = stored ?? { week: first, photos: {}, oldDiet: '', sleep: [], cardio: [], toilet: {}, questions: [], updatedAt: 0 }
   const loaded = stored !== undefined
   const extra = useLiveQuery(async () => {
-    const [water, sessions, plan, weights, latest] = await Promise.all([
+    const [water, sessions, plan, weights, latest, before] = await Promise.all([
       db.water.where('date').between(first, last, true, true).toArray(),
       db.sessions.where('date').between(first, last, true, true).toArray(),
       db.plan.toArray(),
       db.weights.where('date').between(first, last, true, true).toArray(),
       db.weights.orderBy('date').last(),
+      db.weights.where('date').below(first).last(),
     ])
-    return { water, sessions, plan, weights, latestKg: latest?.kg }
+    return { water, sessions, plan, weights, latestKg: latest?.kg, beforeKg: before?.kg }
   }, [first, last])
 
   // Only this week is kept: older reports go once a new week starts.
   useEffect(() => { void dropOldReports(first) }, [first])
+  // A whole week is on this page, so its light is green on a rest day too.
+  useLayoutEffect(() => {
+    const root = document.documentElement, was = root.dataset.day
+    root.dataset.day = 'training'
+    return () => { root.dataset.day = was }
+  }, [])
 
   const goal = waterGoalMl(settings, extra?.latestKg)
   const rdays: ReportDay[] = useMemo(() => {
@@ -65,8 +87,6 @@ export function Report({ today, onClose }: Props) {
     })
   }, [week, extra])
   const scores = reportScores(rdays, today, goal, report.sleep, report.cardio)
-  const sofar = days.filter((d) => d <= today).length
-  const dayNo = days.indexOf(today) + 1
   const weightOf = (d: string) => extra?.weights.find((w) => w.date === d)?.kg
 
   const patch = (change: (r: WeeklyReport) => Partial<WeeklyReport>) => patchReport(first, change)
@@ -78,14 +98,23 @@ export function Report({ today, onClose }: Props) {
   const [busy, setBusy] = useState<ExportKind | null>(null)
   const [ready, setReady] = useState<{ kind: ExportKind; share: () => Promise<void> } | null>(null)
   const [error, setError] = useState('')
+  const [kept, setKept] = useState('')
+  // Long enough to still be there when the share sheet closes.
+  useEffect(() => {
+    if (!kept || busy) return
+    const t = window.setTimeout(() => setKept(''), 5000)
+    return () => window.clearTimeout(t)
+  }, [kept, busy])
   const doExport = async (kind: ExportKind) => {
-    setBusy(kind); setError(''); setReady(null)
+    setBusy(kind); setError(''); setKept(''); setReady(null)
     try {
-      const share = await exportReport(kind, {
+      const { file, share } = await exportReport(kind, {
         name: settings.name || 'Mahmoud', first, last, photos: report.photos, oldDiet: report.oldDiet, includeDiet: !report.dietHidden, scores,
         weights: days.map((d, i) => ({ day: i + 1, date: d, kg: weightOf(d), toilet: !!report.toilet[d] })),
         questions: report.questions.map((q) => q.trim()).filter(Boolean),
       })
+      // Not waited for: the share sheet has to open straight away.
+      void keepReport(file).then(setKept)
       // iPhone only opens the share sheet straight from a tap; if making the file took too long, one more tap shares it.
       try { await share(); void patch(() => ({ exportedAt: Date.now() })) } catch (e) { if ((e as Error).name === 'NotAllowedError') setReady({ kind, share }); else throw e }
     } catch (e) {
@@ -94,124 +123,149 @@ export function Report({ today, onClose }: Props) {
   }
 
   if (!week || !extra || !loaded) return null
-  const word = 'REPORT'
-  const range = `${formatDay(first, { day: 'numeric', month: 'short' })} – ${formatDay(last, { day: 'numeric', month: 'short' })}`
-  const photosIn = PHOTOS.filter((p) => report.photos[p.id]).length
+  const upTo = days.filter((d) => d <= today)
+  const ticked = (list: string[]) => list.filter((d) => upTo.includes(d)).length
+  const planned = rdays.filter((d) => d.training).length, finished = rdays.filter((d) => d.date <= today && d.workout === 1).length
+  const about: Record<keyof ReportScores, { note: string; body: ReactNode }> = {
+    diet: {
+      note: 'This week’s food, against its target',
+      body: scores.diet === null ? 'Log food to get a score.' : 'Comes from your food log. Friday is the cheat day, so it isn’t counted.',
+    },
+    sleep: {
+      note: `${ticked(report.sleep)} of ${upTo.length} nights, 7 to 8 hours`,
+      body: <Seven days={days} today={today} on={report.sleep} onToggle={(d) => toggleDay('sleep', d)} what="slept 7 to 8 hours" />,
+    },
+    water: {
+      note: `Goal ${(goal / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} L a day`,
+      body: 'Comes from the water on Home. Every day is one seventh of the week.',
+    },
+    workout: {
+      note: planned ? `${Math.min(finished, planned)} of ${planned} finished` : 'No training days this week',
+      body: 'Comes from Train. Every workout is an equal part of the week, and half a workout counts as half.',
+    },
+    cardio: {
+      note: `${ticked(report.cardio)} of ${CARDIO_DAYS}, stair master 10 min`,
+      body: <Seven days={days} today={today} on={report.cardio} onToggle={(d) => toggleDay('cardio', d)} what="cardio done" />,
+    },
+  }
 
+  const weighed = upTo.map(weightOf).filter((kg) => kg !== undefined)
+  const missing = PHOTOS.filter((p) => !report.photos[p.id])
+  const asked = report.questions.filter((q) => q.trim()).length
   return (
-    <section className="td wk rp">
-      <div className="td-hero">
-        <div className="td-tag wk-head">
-          <h1 className="visually-hidden">Weekly report</h1>
-          <small className="wk-kick"><span>{range} · Day {dayNo} of 7</span></small>
-          <b aria-hidden="true">{[...word].map((ch, i) => <span key={i} style={{ '--i': i } as CSSProperties}>{ch}</span>)}</b>
-          <div className="wk-nav">
-            <button onClick={onClose} aria-label="Back to Week">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-            </button>
-          </div>
-        </div>
-      </div>
-      <p className="td-weektext rp-lede">Fill it in through the week. On Thursday morning, export it and send it.</p>
+    <section className="td hm sx in rp">
+      <header className="hm-head">
+        <h1 className="visually-hidden">Weekly report</h1>
+        <small className="hm-kick"><button type="button" className="sx-back" {...onTapUp(onClose)}><Arrow />My day</button></small>
+        <div className="hm-line"><Word word="REPORT" outline={false} /><span className="hm-day">{short(first)} to {short(last)}</span></div>
+      </header>
+      <div className="sx-stage"><SetPlate open /></div>
+      <Ring scores={scores} about={about} />
 
-      <Section n={1} title="Photos" aside={`${photosIn} of 3`}>
+      <Fold title="Weight" note={`${weighed.length} of ${upTo.length} days${weighed.length > 1 ? `, ${weighed[0]} to ${weighed.at(-1)} kg` : weighed.length ? `, ${weighed[0]} kg` : ''}`}>
+        {upTo.map((d, i) => (
+          <WeightRow key={d} date={d} kg={weightOf(d)} toilet={!!report.toilet[d]}
+            start={upTo.slice(0, i).map(weightOf).filter((kg) => kg !== undefined).at(-1) ?? extra.beforeKg ?? extra.latestKg ?? settings.referenceWeightKg}
+            onKg={(kg) => {
+              const label = `Weigh-in ${formatDay(d)}`
+              if (kg === null) return undoable(`${label} removed`, () => deleteWeight(d))
+              return undoable(`${label}: ${kg} kg`, () => logWeight(d, kg))
+            }}
+            onToilet={() => { haptic(); void patch((r) => ({ toilet: { ...r.toilet, [d]: !r.toilet[d] } })) }} />
+        ))}
+      </Fold>
+
+      <Fold title="Photos" note={!missing.length ? 'All 3 are in' : missing.length === 3 ? 'Front, side and back' : `${3 - missing.length} of 3, ${missing.map((p) => p.label.toLowerCase()).join(' and ')} missing`}>
         <div className="rp-photos">
-          {PHOTOS.map((p, i) => <PhotoSlot key={p.id} index={i} label={p.label} src={report.photos[p.id]}
+          {PHOTOS.map((p) => <PhotoSlot key={p.id} label={p.label} src={report.photos[p.id]}
             onPick={(src) => patch((r) => ({ photos: { ...r.photos, [p.id]: src } }))}
             onRemove={() => undoable(`${p.label} photo removed`, () => patch((r) => { const photos = { ...r.photos }; delete photos[p.id]; return { photos } }))} />)}
         </div>
-      </Section>
+      </Fold>
 
-      <Section n={2} title="Old diet">
+      <Fold title="Old diet" note={report.dietHidden ? 'Left out of the report' : report.oldDiet.trim() ? 'Included in the report' : 'Not filled in'}>
         <DietBox key={`diet-${first}`} value={report.oldDiet} onSave={(oldDiet) => patch(() => ({ oldDiet }))} />
-        <label className="rp-include">
-          <span>Include in export<small>{report.dietHidden ? 'Left out: the picture stays short' : 'Shown small, in two columns'}</small></span>
-          <input type="checkbox" {...{ switch: '' }} checked={!report.dietHidden} onChange={(e) => { haptic(); const on = e.target.checked; void patch(() => ({ dietHidden: !on })) }} />
-        </label>
-      </Section>
+        <SwitchLine label="Include in the report" note={report.dietHidden ? 'Left out, so the picture stays short' : 'Shown small, in two columns when it’s long'}
+          on={!report.dietHidden} onChange={(on) => { haptic(); void patch(() => ({ dietHidden: !on })) }} />
+      </Fold>
 
-      <Section n={3} title="Scores" aside="0 – 100%">
-        <ul className="rp-scores">
-          <Score n={0} c="var(--kcal)" label="Diet" value={scores.diet}
-            detail={scores.diet === null ? 'Log food to get a score' : 'This week\'s food against the week\'s target · Fri is cheat day, not counted'} />
-          <Score n={1} c="var(--ai)" label="Sleep" value={scores.sleep} detail={`7–8 hours · ${report.sleep.filter((d) => d <= today && days.includes(d)).length} of ${sofar} nights`}>
-            <DayChips days={days} today={today} on={report.sleep} onToggle={(d) => toggleDay('sleep', d)} what="slept 7 to 8 hours" />
-          </Score>
-          <Score n={2} c="var(--water)" label="Water" value={scores.water} detail={`Toward the whole week · goal ${(goal / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} L a day`} />
-          <Score n={3} c="var(--fb-done)" label="Workout" value={scores.workout}
-            detail={scores.workout === null ? 'From Train, once a training day is done' : `From Train · toward this week's ${rdays.filter((d) => d.training).length} training days`} />
-          <Score n={4} c="var(--fat)" label="Cardio" value={scores.cardio}
-            detail={`Stair master 10 min, level 8 · ${report.cardio.filter((d) => d <= today && days.includes(d)).length} of ${CARDIO_DAYS}`}>
-            <DayChips days={days} today={today} on={report.cardio} onToggle={(d) => toggleDay('cardio', d)} what="cardio done" />
-          </Score>
-        </ul>
-      </Section>
-
-      <Section n={4} title="Scale weight" aside="kg">
-        <ul className="rp-weights">
-          {days.map((d, i) => (
-            <WeightRow key={d} index={i} date={d} future={d > today} kg={weightOf(d)} toilet={!!report.toilet[d]}
-              onKg={(kg) => {
-                const label = `Weigh-in ${formatDay(d)}`
-                if (kg === null) return undoable(`${label} removed`, () => deleteWeight(d))
-                return undoable(`${label}: ${kg} kg`, () => logWeight(d, kg))
-              }}
-              onToilet={() => { haptic(); void patch((r) => ({ toilet: { ...r.toilet, [d]: !r.toilet[d] } })) }} />
-          ))}
-        </ul>
-        <p className="td-note rp-note"><ToiletIcon on size={14} /> = weighed after the toilet. Weights here are your normal weigh-ins.</p>
-      </Section>
-
-      <Section n={5} title="Questions">
+      <Fold title="Questions" note={asked ? `${asked} for your coach` : 'None yet'}>
         <Questions key={`q-${first}`} list={report.questions} onSave={(questions) => patch(() => ({ questions }))} />
-      </Section>
+      </Fold>
 
-      <div className="rp-export">
-        {ready ? (
-          <button className="primary rp-share" onClick={() => { const r = ready; setReady(null); void r.share().then(() => patch(() => ({ exportedAt: Date.now() }))).catch(() => {}) }}>
-            Share {ready.kind === 'pdf' ? 'PDF' : 'image'}
-          </button>
-        ) : (
-          <>
-            <button className="primary" disabled={!!busy} onClick={() => doExport('image')}>{busy === 'image' ? 'Making…' : 'Export image'}</button>
-            <button className="primary" disabled={!!busy} onClick={() => doExport('pdf')}>{busy === 'pdf' ? 'Making…' : 'Export PDF'}</button>
-          </>
-        )}
-      </div>
-      {error && <p className="td-note warn">{error}</p>}
-      <p className="td-note">Resets on Saturday {formatDay(addDays(last, 1), { day: 'numeric', month: 'short' })}. Export it before then.</p>
+      <p className="sx-note line rp-end">Send it on Thursday morning. A new report starts on Saturday {short(addDays(last, 1))}, and this one goes.</p>
+
+      {createPortal(
+        <div className="lf-dock sx-dock rp-dock">
+          {error ? <p role="alert">{error}</p> : kept && <p role="status">{kept}</p>}
+          {ready
+            ? <button type="button" className="lf-log" onClick={() => { const r = ready; setReady(null); void r.share().then(() => patch(() => ({ exportedAt: Date.now() }))).catch(() => {}) }}><b>Share {ready.kind === 'pdf' ? 'PDF' : 'image'}</b></button>
+            : <>
+              <button type="button" className="lf-log" disabled={!!busy} onClick={() => void doExport('image')}><b>{busy === 'image' ? 'Making…' : 'Send image'}</b></button>
+              <button type="button" className="sx-soft" disabled={!!busy} onClick={() => void doExport('pdf')}>{busy === 'pdf' ? 'Making…' : 'Send PDF'}</button>
+            </>}
+        </div>, document.body)}
     </section>
   )
 }
 
-/** Plays its entrance once, the first time it scrolls into view. */
-function useInView<T extends Element>(): [React.RefObject<T | null>, boolean] {
-  const ref = useRef<T>(null)
-  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
-  useEffect(() => {
-    const el = ref.current
-    if (!el || seen) return
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect() } }, { rootMargin: '0px 0px -12% 0px' })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [seen])
-  return [ref, seen]
-}
+const Arrow = () => <svg width="9" height="14" viewBox="0 0 8 13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6.5 1.5l-5 5 5 5" /></svg>
 
-function Section({ n, title, aside, children }: { n: number; title: string; aside?: string; children: ReactNode }) {
-  const [ref, seen] = useInView<HTMLElement>()
+/** The five scores on the plate. The one you tap comes to the middle, with what it's made of under the plate. */
+function Ring({ scores, about }: { scores: ReportScores; about: Record<keyof ReportScores, { note: string; body: ReactNode }> }) {
+  const [at, setAt] = useState(0)
+  const { id, name } = SCORES[at], value = scores[id], { note, body } = about[id]
+  const pick = (i: number) => { if (i !== at) { haptic(); thump(1); setAt(i) } }
+  // The steel in the middle is not a score.
+  const grab = (g: Grab) => { if (g.phase === 'tap' && g.r > 0.25) pick(Math.floor(g.a * SCORES.length) % SCORES.length) }
+  usePlate({
+    key: 'report', big: value === null ? '–' : String(value), unit: value === null ? undefined : '%', caption: name.toUpperCase(),
+    scores: SCORES.map((s, i) => ({ name: s.name.toUpperCase(), value: String(scores[s.id] ?? '–'), share: (scores[s.id] ?? 0) / 100, on: i === at })),
+  }, { grab })
   return (
-    <section ref={ref} className={`rp-sec${seen ? ' in' : ''}`} aria-labelledby={`rp-h${n}`}>
-      <div className="td-loghead rp-head">
-        <h2 id={`rp-h${n}`}><i aria-hidden="true">{n}</i>{title}</h2>
-        {aside && <small>{aside}</small>}
+    <>
+      <div className="visually-hidden" role="radiogroup" aria-label="Scores">
+        {SCORES.map((s, i) => <button key={s.id} type="button" role="radio" aria-checked={i === at} onClick={() => pick(i)}>{s.name}: {scores[s.id] === null ? 'no score yet' : `${scores[s.id]}%`}</button>)}
       </div>
-      {children}
-    </section>
+      <div key={id} className="rp-now">
+        <h2 className="dy-next"><b>{name}</b><span>{note}</span></h2>
+        {typeof body === 'string' ? <p className="dy-note">{body}</p> : body}
+      </div>
+    </>
   )
 }
 
-function PhotoSlot({ index, label, src, onPick, onRemove }: { index: number; label: string; src?: string; onPick: (src: string) => void; onRemove: () => void }) {
+/** Seven circles, one a day. */
+function Seven({ days, today, on, onToggle, what }: { days: string[]; today: string; on: string[]; onToggle: (d: string) => void; what: string }) {
+  return (
+    <div className="rp-seven">
+      {days.map((d) => {
+        const yes = on.includes(d)
+        return (
+          <button key={d} type="button" className={d === today ? 'now' : ''} disabled={d > today} aria-pressed={yes} {...onListTap(() => { if (d <= today) onToggle(d) })}
+            aria-label={`${formatDay(d, { weekday: 'long', day: 'numeric', month: 'short' })}, ${what}: ${yes ? 'yes' : 'no'}`}>
+            <i className={yes ? 'on' : ''}>{yes && <Check size={16} />}</i>{formatDay(d, { weekday: 'short' })}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A line that opens under itself. */
+function Fold({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className="fa-line" aria-expanded={open} {...onListTap(() => { haptic(); setOpen((o) => !o) })}>
+        <span>{title}<small>{note}</small></span><span className={`rp-chev${open ? ' open' : ''}`}><Chev /></span>
+      </button>
+      {open && <div className="rp-in">{children}</div>}
+    </>
+  )
+}
+
+function PhotoSlot({ label, src, onPick, onRemove }: { label: string; src?: string; onPick: (src: string) => void; onRemove: () => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
   const pick = async (file?: File) => {
@@ -220,12 +274,12 @@ function PhotoSlot({ index, label, src, onPick, onRemove }: { index: number; lab
     try { onPick(await prepPhoto(file)) } finally { setLoading(false); if (input.current) input.current.value = '' }
   }
   return (
-    <div className={`rp-photo${src ? ' has' : ''}${loading ? ' loading' : ''}`} style={{ '--i': index } as CSSProperties}>
-      <button className="rp-photo-btn" onClick={() => input.current?.click()} aria-label={src ? `Change ${label.toLowerCase()} photo` : `Add ${label.toLowerCase()} photo`}>
-        {src ? <img key={src} src={src} alt="" /> : <span className="rp-photo-add" aria-hidden="true"><GlyphPlus size={20} /></span>}
-        <span className="rp-photo-label">{label}</span>
+    <div className={`rp-photo${loading ? ' loading' : ''}`}>
+      <button type="button" className="rp-photo-btn" onClick={() => input.current?.click()} aria-label={src ? `Change ${label.toLowerCase()} photo` : `Add ${label.toLowerCase()} photo`}>
+        {src ? <img key={src} src={src} alt="" /> : <GlyphPlus size={22} />}
+        <small>{label}</small>
       </button>
-      {src && <button className="rp-photo-x" onClick={onRemove} aria-label={`Remove ${label.toLowerCase()} photo`}><GlyphX size={12} /></button>}
+      {src && <button type="button" className="rp-photo-x" onClick={onRemove} aria-label={`Remove ${label.toLowerCase()} photo`}><i><GlyphX size={12} /></i></button>}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => void pick(e.target.files?.[0])} />
     </div>
   )
@@ -241,7 +295,10 @@ function AutoText({ value, onSave, className, placeholder, label, onEnter, autoF
   const saved = useRef(value)
   const save = (v: string) => { window.clearTimeout(timer.current); if (v !== saved.current) { saved.current = v; onSave(v) } }
   useEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` } }, [text])
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Its part can be closed in the middle of typing: what is written is saved then too.
+  const leave = useRef(() => {})
+  useEffect(() => { leave.current = () => save(text) })
+  useEffect(() => () => leave.current(), [])
   return (
     <textarea {...SENTENCE} ref={ref} className={className} rows={1} value={text} placeholder={placeholder} aria-label={label ?? placeholder} autoFocus={autoFocus}
       onChange={(e) => { const v = e.target.value; setText(v); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => save(v), 500) }}
@@ -259,84 +316,54 @@ function DietBox({ value, onSave }: { value: string; onSave: (v: string) => void
   return (
     <div className={`rp-dietbox${long && !open ? ' folded' : ''}`}>
       <AutoText className="rp-diet" value={value} placeholder="Paste the diet you followed this week" onSave={onSave} onFocus={() => setOpen(true)} />
-      {long && <button className="rp-fold" onClick={() => setOpen((o) => !o)}>{open ? 'Show less' : `Show all · ${lines} lines`}</button>}
+      {long && <button type="button" className="sx-link" onClick={() => setOpen((o) => !o)}>{open ? 'Show less' : `Show all ${lines} lines`}</button>}
     </div>
   )
 }
 
-function Ring({ value, seen, delay }: { value: number | null; seen: boolean; delay: number }) {
-  const R = 22, C = 2 * Math.PI * R
-  const shown = useCountUp(seen && value !== null ? value : 0, 900, delay * 1000)
-  const p = seen && value !== null ? value / 100 : 0
-  return (
-    <span className="rp-ring" aria-hidden="true">
-      <svg viewBox="0 0 56 56">
-        <circle cx="28" cy="28" r={R} className="rp-ring-track" />
-        <circle cx="28" cy="28" r={R} className="rp-ring-fill" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - p), transitionDelay: `${delay}s` }} />
-      </svg>
-      <b>{value === null ? '–' : Math.round(shown)}<small>{value === null ? '' : '%'}</small></b>
-    </span>
-  )
-}
-
-function Score({ n, c, label, value, detail, children }: { n: number; c: string; label: string; value: ReportScores[keyof ReportScores]; detail: string; children?: ReactNode }) {
-  const [ref, seen] = useInView<HTMLLIElement>()
-  return (
-    <li ref={ref} className={`rp-score${seen ? ' in' : ''}${value === 100 ? ' full' : ''}`} style={{ '--c': c, '--i': n } as CSSProperties}
-      aria-label={`${label}: ${value === null ? 'no score yet' : `${value}%`}. ${detail}`}>
-      <Ring value={value} seen={seen} delay={0.12 + n * 0.06} />
-      <span className="rp-score-mid">
-        <strong>{label}</strong>
-        <small>{detail}</small>
-        {children}
-      </span>
-    </li>
-  )
-}
-
-function DayChips({ days, today, on, onToggle, what }: { days: string[]; today: string; on: string[]; onToggle: (d: string) => void; what: string }) {
-  return (
-    <span className="rp-chips">
-      {days.map((d) => {
-        const yes = on.includes(d)
-        return (
-          <button key={d} className={`rp-chip${yes ? ' on' : ''}${d === today ? ' now' : ''}`} disabled={d > today} onClick={() => onToggle(d)}
-            aria-pressed={yes} aria-label={`${formatDay(d, { weekday: 'long', day: 'numeric', month: 'short' })}, ${what}: ${yes ? 'yes' : 'no'}`}>
-            {formatDay(d, { weekday: 'narrow' })}
-          </button>
-        )
-      })}
-    </span>
-  )
-}
-
-function WeightRow({ index, date, future, kg, toilet, onKg, onToilet }: {
-  index: number; date: string; future: boolean; kg?: number; toilet: boolean; onKg: (kg: number | null) => unknown; onToilet: () => void
+/** A day's weigh-in: type it, or − and + by 0.1 kg. On an empty day the first tap puts in the weight before it. */
+function WeightRow({ date, kg, start, toilet, onKg, onToilet }: {
+  date: string; kg?: number; start: number; toilet: boolean; onKg: (kg: number | null) => unknown; onToilet: () => void
 }) {
-  const [text, setText] = useState(kg === undefined ? '' : String(kg))
+  const say = (v?: number) => (v === undefined ? '' : v.toFixed(1))
+  const [text, setText] = useState(say(kg))
   const [was, setWas] = useState(kg)
-  if (was !== kg) { setWas(kg); setText(kg === undefined ? '' : String(kg)) }
+  if (was !== kg) { setWas(kg); setText(say(kg)) }
+  const fine = (v: number) => v > 20 && v < 300
+  const typed = Math.round(Number(text.trim().replace(',', '.')) * 10) / 10
   const commit = () => {
-    const t = text.trim().replace(',', '.')
-    if (!t) { if (kg !== undefined) onKg(null); return }
-    const v = Math.round(Number(t) * 10) / 10
-    if (!(v > 20 && v < 300)) { setText(kg === undefined ? '' : String(kg)); return }
-    if (v !== kg) onKg(v)
-    else setText(String(kg))
+    if (text === say(kg)) return
+    if (!text.trim()) onKg(null)
+    else if (fine(typed) && typed !== kg) onKg(typed)
+    else setText(say(kg))
   }
+  // Steps are saved once the finger rests, so holding + is one change (and one Undo), not fifty.
+  const due = useRef<{ timer: number; v: number } | null>(null), save = useRef<(v: number) => void>(() => {})
+  useEffect(() => { save.current = (v) => { if (v !== kg) onKg(v) } })
+  const flush = () => { const d = due.current; if (!d) return; window.clearTimeout(d.timer); due.current = null; save.current(d.v) }
+  useEffect(() => () => flush(), [])
+  const hold = useHold((by) => {
+    const from = due.current?.v ?? (fine(typed) ? typed : kg), v = from === undefined ? start : Math.round((from + by * 0.1) * 10) / 10
+    if (!fine(v)) return
+    haptic()
+    window.clearTimeout(due.current?.timer)
+    setText(say(v))
+    due.current = { v, timer: window.setTimeout(flush, 600) }
+  })
+  const day = formatDay(date, { weekday: 'long' })
   return (
-    <li className={`rp-wrow${future ? ' future' : ''}`} style={{ '--i': index } as CSSProperties}>
-      <span className="rp-wday"><b>Day {index + 1}</b><small>{formatDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}</small></span>
-      <span className="rp-kg">
-        <input {...NUM} placeholder="–" value={text} disabled={future} aria-label={`Weight day ${index + 1} in kg`}
-          onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-        <small>kg</small>
-      </span>
-      <button className={`rp-wc${toilet ? ' on' : ''}`} disabled={future} onClick={onToilet} aria-pressed={toilet}
-        aria-label={`Day ${index + 1}: ${toilet ? 'after' : 'not after'} the toilet. Tap to switch`}>
-        <ToiletIcon on={toilet} />
+    <div className="fa-line rp-day">
+      <button type="button" className="rp-wc" aria-pressed={toilet} aria-label={`${day}: ${toilet ? 'after' : 'not after'} the toilet. Tap to switch`} {...onListTap(onToilet)}>
+        <i className={toilet ? 'on' : ''}>{toilet && <Check size={16} />}</i>
+        <span>{day}<small>{toilet ? 'After the toilet' : kg === undefined ? 'Not weighed' : 'Before the toilet'}</small></span>
       </button>
-    </li>
+      <span className="fa-step">
+        <button type="button" aria-label={`${day}, 0.1 kg less`} {...hold(-1)}><GlyphMinus /></button>
+        <input {...NUM} className="rp-kg" placeholder="–" value={text} aria-label={`${day}, weight in kg`}
+          onFocus={flush} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+        <button type="button" aria-label={`${day}, 0.1 kg more`} {...hold(1)}><GlyphPlus /></button>
+      </span>
+    </div>
   )
 }
 
@@ -362,12 +389,12 @@ function Questions({ list, onSave }: { list: string[]; onSave: (q: string[]) => 
             <AutoText value={q.text} placeholder={i === 0 ? 'Ask your coach anything' : 'Another question'} label={`Question ${i + 1}`} autoFocus={focus === q.id}
               onSave={(text) => store((xs) => xs.map((x) => (x.id === q.id ? { ...x, text } : x)))} onEnter={add} />
             {items.length > 1 && (
-              <button className="rp-q-x" onClick={() => store((xs) => xs.filter((x) => x.id !== q.id))} aria-label={`Remove question ${i + 1}`}><GlyphX size={11} /></button>
+              <button type="button" className="rp-q-x" onClick={() => store((xs) => xs.filter((x) => x.id !== q.id))} aria-label={`Remove question ${i + 1}`}><GlyphX size={11} /></button>
             )}
           </li>
         ))}
       </ol>
-      <button className="td-addrow rp-q-add" onClick={add}><span aria-hidden="true"><GlyphPlus size={16} /></span>Add question</button>
+      <button type="button" className="sx-link" onClick={add}>Add a question</button>
     </>
   )
 }

@@ -531,9 +531,10 @@ function BackupPage({ today }: { today: string }) {
         {PARTS.map((p, i) => <div key={p} className="fa-line sx-row"><span>{p}</span><b className="lf-kg">{counts ? k(counts[i]) : ''}</b></div>)}
       </div>
       <p className="sx-note line">{folder === undefined ? 'Your data lives only on this phone. Export a backup to Files or iCloud Drive now and then.'
-        : folder ? <>Your data lives only on this phone. Export saves the next numbered backup in {folder}. <button type="button" onClick={() => void changeFolder()}>Change folder</button></>
+        : folder ? <>Your data lives only on this phone. Export saves the next numbered backup in {folder} › Backups. <button type="button" onClick={() => void changeFolder()}>Change folder</button></>
         : 'Your data lives only on this phone. Export asks once for your backup folder, then saves there every time.'}</p>
-      {persisted === false && <p className="sx-note">Storage isn&apos;t locked yet. Add RepFuel to your Home Screen so iOS keeps your data.</p>}
+      {/* Only a browser can clear it; the iPhone app keeps its data until the app is deleted. */}
+      {persisted === false && !hasBackupFolder() && <p className="sx-note">Storage isn&apos;t locked yet. Add RepFuel to your Home Screen so iOS keeps your data.</p>}
       <Go onGo={() => { if (!busy) void doExport() }} side={
         <label className="sx-soft">Import<input type="file" accept="application/json,.json" hidden onChange={(e) => { void doImport(e.target.files?.[0]); e.target.value = '' }} /></label>
       }>Export</Go>

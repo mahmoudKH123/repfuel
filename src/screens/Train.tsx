@@ -158,7 +158,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
   const reps = hand ? (turned?.key === setKey ? turned.reps : startAt(hand, count(hand), logOf(hand), last(hand))) : 0
 
   const [rest, setRestState] = useState<Rest | null>(loadRest)
-  // Rest-over notification on: every change to the rest (start, +15, skip, undo) is sent to the server's timer.
+  // Rest-over notification on: every change to the rest (start, +15, skip, undo) sets the phone's alert again (or the server's timer, in a browser).
   const notify = useRef(false)
   const push = useRef(0)
   useEffect(() => { notify.current = tracking && !!settings.restNotify })
@@ -180,7 +180,7 @@ function Workout({ today, week, plan, exercises, sessions, before, wp }: {
     setGo(true)
     knock(3, true)
   }
-  // Ran out by itself: the server's timer has already fired, nothing to cancel.
+  // Ran out by itself: the alert has already fired, nothing to cancel.
   const endRest = () => { storeRest(null); setRestState(null); letsGo() }
   const changeRest = (r: Rest | null) => { setRest(r, 500); if (!r) letsGo() }
 

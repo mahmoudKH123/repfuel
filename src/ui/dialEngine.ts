@@ -3,7 +3,7 @@ import {
   rimText, sheet, turnX, turnY, turnZ, wipe, type Pen, type Sheet, type Spring,
 } from './plateGL'
 
-/* Settings' plate. On the list it stands half off the right edge, a big knob whose mark points at a row: it spins round and round and rests on one. Open a row and it
+/* Settings' plate, My day's and the weekly report's. On the list it stands half off the right edge, a big knob whose mark points at a row: it spins round and round and rests on one. Open a row and it
    rolls to its place on the page and is that page's tool: a scale, a clock, a week, portions, a lock. Moving between two
    sides of a page (or a page inside a page) turns it over. Its ring turns by itself (ui/dialShader.ts). */
 
@@ -42,6 +42,8 @@ export interface Look {
   core?: number
   /** A day on the ring (24 hours, turned by `dial`): stretches of it in green (tone 0 to 1), and small marks for the meals. */
   day?: { arcs: { from: number; to: number; tone: number; name?: string }[]; dots: { at: number; full: boolean }[] }
+  /** Scores round the ring: each has an equal part of it, green up to its share (0 to 1). `on` = the one in the middle. */
+  scores?: { name: string; value: string; share: number; on: boolean }[]
   /** The number of the question it belongs to. Another question is another plate: this one rolls off, the new one rolls in. */
   page?: number
   /** The list: the row it points at, of how many, and how tall a row is. */
@@ -155,6 +157,31 @@ function writeDay(x: Pen, day: NonNullable<Look['day']>) {
   }
 }
 
+/** Scores on the ring, the first one starting at the top, with each number inside it. */
+function writeScores(x: Pen, scores: NonNullable<Look['scores']>) {
+  const gap = 0.014, len = (2 * PI) / scores.length - gap * 2
+  // Filled, not stroked: after the thin mark, iOS drew the next part with the mark's own line.
+  const ring = (r: number, from: number, to: number, wide: number, color: string) => {
+    if (to - from < 0.002) return
+    x.save()
+    x.fillStyle = color
+    x.beginPath()
+    x.arc(0, 0, (r + wide / 2) * UNIT, from, to)
+    x.arc(0, 0, (r - wide / 2) * UNIT, to, from, true)
+    x.closePath()
+    x.fill()
+    x.restore()
+  }
+  scores.forEach((s, k) => {
+    const from = (k / scores.length) * 2 * PI - PI / 2 + gap, mid = ((k + 0.5) / scores.length) * 360, up = mid < 100 || mid > 260
+    ring(0.885, from, from + len, 0.128, 'rgb(0,0,51)')
+    ring(0.885, from, from + len * clamp(s.share), 0.128, '#00f')
+    rimText(x, { parts: [[s.name, 1]], deg: mid - 90, top: up, scale: Math.min(0.9, (len - 0.16) / rimArc(x, s.name, up)) })
+    arc(x, s.value, 0.105, (up ? 0.665 : 0.735) * UNIT, mid, 1, !up)
+    if (s.on) ring(0.765, from + 0.03, from + len - 0.03, 0.014, '#ff0')
+  })
+}
+
 /** The name moulded round the knob in plain rubber. Its mark is not painted on: it stays level (`level`, below). */
 const writeKnob = () => engrave(knobFace, 'knob', (x) => {
   for (const a of [-146, -34, 34, 146]) arc(x, 'REPFUEL', 0.1, (Math.abs(a) > 90 ? 0.914 : 0.843) * UNIT, a, 0, Math.abs(a) > 90)
@@ -165,9 +192,9 @@ function write(i: 0 | 1) {
   if (!s) return
   if (s.list) { writeKnob(); return }
   const d = s.dial, near = d ? Math.round(d.value / d.every) : 0
-  const key = JSON.stringify([s.key, s.big, s.unit, s.caption, s.top, s.bottom, s.pieces?.map((p) => [p.label, p.sub]), s.day, d && [s.day ? 0 : near, d.mark, d.per], s.wedge, s.chars, s.marks])
+  const key = JSON.stringify([s.key, s.big, s.unit, s.caption, s.top, s.bottom, s.pieces?.map((p) => [p.label, p.sub]), s.scores, s.day, d && [s.day ? 0 : near, d.mark, d.per], s.wedge, s.chars, s.marks])
   engrave(faces[i], key, (x) => {
-    const tight = s.day || s.pieces?.some((p) => p.sub) // the days' names (or the hours) stand round it
+    const tight = s.day || s.scores || s.pieces?.some((p) => p.sub) // the days' names (or the hours, or the scores) stand round it
     if (s.big) bigLine(x, s.big, s.unit, 0.372 * UNIT, tight ? 0.24 : 0.3)
     if (s.caption) {
       const r = 0.55 * UNIT, size = 0.15 * UNIT * Math.min(1, 9 / s.caption.length)
@@ -182,6 +209,7 @@ function write(i: 0 | 1) {
       rimText(x, { parts: [[p.label, 1]], deg: c - 90, top: up, scale })
       if (p.sub) arc(x, p.sub, 0.078, (up ? 0.695 : 0.75) * UNIT, c, 1, !up)
     })
+    if (s.scores) writeScores(x, s.scores)
     if (s.day) writeDay(x, s.day)
     else if (d) {
       for (let v = 0; v < d.per - d.step / 2; v += d.step) {
@@ -230,6 +258,8 @@ function place() {
   if (cur?.list && !held) S.turn = spring.turn[0] = near(pointAt(cur.list))
   render()
 }
+/** Something is painted on the ring in green (ui/dialShader.ts, uDay). */
+const onRing = (s: Look | null) => (s?.day || s?.scores ? 1 : 0)
 function render() {
   if (!host || !cur || !wipe()) return
   const e = S.at, k = spot(), of = (s: Look | null) => s?.pieces?.length ?? 0
@@ -238,7 +268,7 @@ function render() {
     x: k.x + (home.x - k.x) * e + slide * home.R, y: k.y + (home.y - k.y) * e, R: k.R + (home.R - k.R) * e,
     turn: mul(turnZ(-slide), mul(mul(turnX(S.tiltX), turnY(S.tiltY + flip)), turnZ(-S.turn))), faces: [sides[0]?.list ? knobFace : faces[0], sides[1]?.list ? knobFace : faces[1]], reach: [reach(S.core0), reach(S.core1)], sheen: S.sheen, text: S.text,
     spin: [S.spin0, S.spin1], pieces: [of(sides[0]), of(sides[1])], on: sides.flatMap((s) => Array.from({ length: 14 }, (_, i) => s?.pieces?.[i]?.on ?? 0)),
-    wedge: [sides[0]?.wedge ? 1 : 0, sides[1]?.wedge ? 1 : 0], cuts: [S.c0, S.c1, S.c2, S.c3, S.c4, S.c5], day: [sides[0]?.day ? 1 : 0, sides[1]?.day ? 1 : 0],
+    wedge: [sides[0]?.wedge ? 1 : 0, sides[1]?.wedge ? 1 : 0], cuts: [S.c0, S.c1, S.c2, S.c3, S.c4, S.c5], day: [onRing(sides[0]), onRing(sides[1])],
   })
   if (ghost) draw(ghost.slide, ghost.side * PI)
   draw(S.slide, S.flip)

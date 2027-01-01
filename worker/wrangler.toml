@@ -3,8 +3,8 @@ main = "index.js"
 compatibility_date = "2026-10-01"
 
 [vars]
-# Sites allowed to call this Worker (comma separated).
-ALLOWED_ORIGINS = "https://mahmoudkh123.github.io,http://127.0.0.1:5173"
+# Sites allowed to call this Worker (comma separated). capacitor://localhost is the iPhone app.
+ALLOWED_ORIGINS = "https://mahmoudkh123.github.io,http://127.0.0.1:5173,capacitor://localhost"
 # Tried in order; the next one is used when a model's free daily limit is used up.
 # Google Search grounding is 0/day for Gemini 3+ on the free tier and 2.5 is closed to new users, so web search goes through Tavily.
 MODELS = "gemini-3.8-flash,gemini-3.5-flash-lite"

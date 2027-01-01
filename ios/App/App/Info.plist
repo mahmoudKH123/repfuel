@@ -29,6 +29,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>RepFuel uses the camera when you take a photo of your food, a label, or your profile picture.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>RepFuel saves your weekly report to Photos when you tap Save Image.</string>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
 	<key>UILaunchStoryboardName</key>

@@ -1,4 +1,4 @@
-/** Toilet mark paths (24x24), shared by ui/ToiletIcon.tsx and the exported report. */
+/** Toilet mark paths (24x24), drawn into the exported report (ui/reportExport.ts). */
 export const TOILET_PATHS = {
   tank: 'M5.5 2.5h4A1.5 1.5 0 0 1 11 4v6.5H4V4a1.5 1.5 0 0 1 1.5-1.5z',
   lid: 'M12.4 8.6h7.7a.9.9 0 0 1 0 1.8h-7.7a.9.9 0 0 1 0-1.8z',

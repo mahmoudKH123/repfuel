@@ -14,8 +14,8 @@ describe('backup in the iPhone app', () => {
   beforeEach(() => { store.clear(); save.mockReset() })
 
   it('hands over the whole backup, says where it went and records the date', async () => {
-    save.mockResolvedValue({ name: 'Backup 3', folder: 'RepFuel' })
-    expect(await shareBackup()).toBe('Saved as Backup 3 in RepFuel')
+    save.mockResolvedValue({ name: 'Backup 3', folder: 'RepFuel › Backups' })
+    expect(await shareBackup()).toBe('Saved as Backup 3 in RepFuel › Backups')
     expect(JSON.parse(save.mock.calls[0][0].data)).toEqual({ app: 'repfuel', entries: [1, 2] })
     expect(store.has('rf-last-backup')).toBe(true)
   })

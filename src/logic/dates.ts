@@ -11,8 +11,18 @@ export function fromKey(key: string): Date {
   return new Date(y, m - 1, d)
 }
 
+/** Minutes after midnight when a new day starts. */
+let dayStart = 0
+/** A day ends 2 hours before you get up, not at midnight: a late workout stays whole and a late dinner counts for the day you ate it. */
+export function setWake(wake: number): void {
+  dayStart = Math.max(0, wake - 120)
+}
+/** After midnight, and still the day before. */
+export const isNight = (now: Date): boolean => now.getHours() * 60 + now.getMinutes() < dayStart
+
+/** The day you're in, on every page. */
 export function todayKey(now: Date = new Date()): string {
-  return toKey(now)
+  return isNight(now) ? addDays(toKey(now), -1) : toKey(now)
 }
 
 export function addDays(key: string, n: number): string {

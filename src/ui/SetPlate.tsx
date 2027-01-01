@@ -125,6 +125,14 @@ function FlatPlate({ l }: { l: Look }) {
         {l.day.arcs.map((a) => <path key={a.from} d={slice(a.from / 1440, a.to / 1440, 0.82, 0.95)} fill="#1b8246" fillOpacity={0.12 + 0.88 * a.tone} />)}
         {l.day.dots.map((m) => <circle key={m.at} r="2.6" transform={`translate(${at(m.at / 1440, 0.885)})`} fill={m.full ? '#f3f1e8' : 'none'} stroke="#f3f1e8" />)}
       </g>}
+      {l.scores?.map((c, i, all) => {
+        const a = i / all.length + 0.003, b = (i + 1) / all.length - 0.003
+        return <g key={c.name}>
+          <path d={slice(a, b, 0.81, 0.96)} fill="#1b8246" fillOpacity="0.25" />
+          {c.share > 0 && <path d={slice(a, a + (b - a) * c.share, 0.81, 0.96)} fill="#1b8246" />}
+          {txt('n', (a + b) / 2, 0.885, 7, c.name)}{txt('v', (a + b) / 2, 0.69, c.on ? 12 : 9, c.value)}
+        </g>
+      })}
       {l.wedge?.cuts.map((c, i) => <path key={i} d={slice(cuts[i], Math.max(cuts[i] + 0.001, c), 0.23, 0.77)} fill={['#1a8a4a', '#2a5a41', '#4c9a72'][i]} stroke="#17191a" />)}
       {l.wedge?.names.map(([a, b], i) => txt(i, (cuts[i] + cuts[i + 1]) / 2, 0.88, 7.5, `${a[0]} ${b}`))}
       {l.wedge && <path d={slice(l.wedge.aim - 0.004, l.wedge.aim + 0.004, 0.8, 0.96)} fill="#f3f1e8" />}

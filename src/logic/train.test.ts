@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aimFor, breakAt, breaks, climbed, describeChange, fmtClock, justBroke, lastReps, lastTime, pickedWeight, platesFor, readyToMove, restartAt, restFor, restLeft, startAt, withWeight } from './train'
+import { aimFor, breakAt, breaks, climbed, describeChange, fmtClock, fmtWeight, justBroke, lastReps, lastTime, pickedWeight, platesFor, readyToMove, restartAt, restFor, restLeft, startAt, withWeight } from './train'
 import type { Exercise, LoggedSet } from '../db/types'
 
 const press: Exercise = { id: 'cp', name: 'Chest Press', sets: 3, reps: 10, weight: 40, unit: 'kg', updatedAt: 0 }
@@ -117,6 +117,16 @@ describe('rest', () => {
     expect(fmtClock(95)).toBe('1:35')
     expect(fmtClock(5)).toBe('0:05')
   })
+})
+
+describe('weights on screen', () => {
+  it('keeps quarter kilos, and drops empty decimals', () => {
+    expect([60, 62.5, 11.25, 8.75, 0].map(fmtWeight)).toEqual(['60', '62.5', '11.25', '8.75', '0'])
+  })
+  it('reads back as the same weight, so editing a lift never changes it', () => {
+    for (let q = 0; q <= 400; q++) expect(Number(fmtWeight(q / 4))).toBe(q / 4)
+  })
+  it('hides the noise of adding decimals', () => expect(fmtWeight(0.1 + 0.2)).toBe('0.3'))
 })
 
 describe('undo labels', () => {
