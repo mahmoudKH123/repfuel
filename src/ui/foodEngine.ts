@@ -209,6 +209,7 @@ function spot(): typeof home | null {
   const R = Math.min(host.clientWidth, 440) * 0.6, go = document.querySelector<HTMLElement>('.ap-go')
   return { x: host.clientWidth / 2, y: (go?.offsetTop ?? host.clientHeight - 88) - 110 + R, R }
 }
+let resettling = false
 /** Something on the page changed size: the plate glides to its new place (smaller, to make room for the keyboard). */
 export function settle() {
   const to = spot()
@@ -216,8 +217,15 @@ export function settle() {
   const first = !home.R
   home = to
   if (!moving) {
-    if (!first && Math.hypot(S.R - to.R, S.y - to.y) > 1) go(to, 280)
-    else Object.assign(S, to)
+    if (first || Math.hypot(S.R - to.R, S.y - to.y) <= 1) Object.assign(S, to)
+    else if (!resettling) {
+      resettling = true
+      afterDrawn(() => {
+        resettling = false
+        const at = moving ? null : spot()
+        if (at) go(at, 280, out, settle)
+      })
+    }
   }
   render()
 }
@@ -237,6 +245,10 @@ export function lower(on: boolean) {
 }
 /** Up from the bottom, a little too far, and back. */
 const up = (x: number) => 1 + 2.1 * (x - 1) ** 3 + 1.1 * (x - 1) ** 2
+
+/** Runs `f` once the page with the plate on it has been drawn: drawing it takes a moment, and a move that had already begun
+ *  would skip its start. */
+export const afterDrawn = (f: () => void) => { requestAnimationFrame(() => requestAnimationFrame(f)) }
 
 /** From where it is to `to`. */
 function go(to: { x: number; y: number; R: number }, ms: number, ease = out, done?: () => void) {
@@ -350,9 +362,15 @@ export function seat(el: HTMLElement, foods: HTMLElement, at: Place, face: Face,
   if (low) play('text', 200, (e) => { S.text = from ? 1 - e : 0 })
   if (from) {
     const box = canvas.getBoundingClientRect()
-    Object.assign(S, { x: from.x - box.left, y: from.y - box.top, R: from.R, share: from.share })
-    go(to, at === 'tray' ? 460 : 560, (x) => 1 - (1 - x) ** 3.4)
+    // A page opens at its top, but at this moment it may still be as far down as the one before it was.
+    const down = (at === 'page' && el.closest('.scroller')?.scrollTop) || 0
+    Object.assign(S, { x: from.x - box.left, y: from.y - box.top - down, R: from.R, share: from.share })
+    moving = true
+    render()
+    afterDrawn(() => { if (host === el && !finishing) go(home, at === 'tray' ? 460 : 560, (x) => 1 - (1 - x) ** 3.4) })
     fillTo(face.share)
+    // Its new words are painted in on the way, not swapped in one picture.
+    if (!low) { S.text = 0; play('text', 300, (e) => { S.text = e }) }
     kick()
     return 'move'
   }
@@ -390,16 +408,18 @@ export function unseat(el: HTMLElement) {
 }
 export const onPage = () => !!host
 
-/** Where a point on the resting plate (in radii) is on the screen, and its size: where a picked food flies to. */
+/** Where a point on the plate (in radii) is on the screen right now, and its size: where a picked food flies to. */
 export function onScreen(x: number, y: number): { x: number; y: number; R: number } | null {
   if (!host || !home.R) return null
   const box = canvas.getBoundingClientRect()
-  return { x: box.left + home.x + x * home.R, y: box.top + home.y + y * home.R, R: home.R }
+  return { x: box.left + S.x + (S.slide + x) * S.R, y: box.top + S.y + y * S.R, R: S.R }
 }
 
 /* ---------- added ---------- */
 
 let finishing = false
+/** It is on its way off after Add, foods and all: the next one starts fresh. */
+export const ending = () => finishing
 /** Added: the plate goes to where Home keeps its own, turns over and counts down to what's left now. */
 export function finish(was: Macros, left: Macros, fill: Face['fill'], share: number) {
   if (!host || !gl || finishing) return

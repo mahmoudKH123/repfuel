@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type TouchEvent, type RefObject } from 'react'
 import { db } from '../db/db'
 import { logFood, logQuick, setFoodPicture } from '../db/repo'
 import { undoable } from '../db/undo'
@@ -19,13 +19,15 @@ import { NewFood, newFood, type NewFoodState } from './NewFood'
 import { firstRows, useFoodList } from '../ui/foodList'
 import { GlyphMinus, GlyphPlus, GlyphX } from '../ui/icons'
 import { PicSheet, RowPic, WayPic, shownPic } from '../ui/FoodPic'
-import { AmountField, Dock, GoButton, IconCamera, SourceLine, SwitchLine, UnitSwitch, cleanNum, glide, k, leftAfter, lessMotion, macroWords, saveNew, short, type Day } from '../ui/addParts'
+import { AmountField, Dock, GoButton, IconCamera, SourceLine, SwitchLine, UnitSwitch, cleanNum, glide, gliding, k, leftAfter, lessMotion, macroLetters, macroWords, saveNew, short, type Day } from '../ui/addParts'
 import { AddedPlate, FoodPlate, flyTo, type Added, type Dish } from '../ui/FoodPlate'
+import { makeSmall } from '../ui/smallPics'
 import { foodReady, hotText, thud } from '../ui/foodEngine'
 import { afterBubble } from '../ui/tabBubble'
 import { plateWorks, reduced } from '../ui/plateGL'
 import { haptic } from '../ui/haptic'
 import { onListTap } from '../ui/tap'
+import { useLeaving } from '../ui/leaving'
 import { Stage } from '../ui/Stage'
 import { fmtAmount } from '../ui/format'
 import { scroller, scrollToTop } from '../ui/scroller'
@@ -64,6 +66,8 @@ interface Draft extends Macros {
 
 type View = { kind: 'home' } | { kind: 'describe'; auto?: boolean } | { kind: 'new' } | { kind: 'fit' } | { kind: 'edit'; food: Food } | { kind: 'detail'; draft: Draft; from?: 'fit' | 'describe' }
 const TITLE: Record<View['kind'], string> = { home: 'Food', describe: 'Describe', new: 'New food', fit: 'By macros', edit: 'Edit food', detail: 'Food' }
+/** The pages with the plate on them. */
+const PLATED = new Set<View['kind']>(['home', 'describe', 'detail'])
 const RISE = 9 // this many rows at the top rise into place
 const none: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
 
@@ -85,6 +89,10 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   // Your picks: foods to log together, each with its amount in the food's own unit. `only` = the list shows just them.
   const [picks, setPicks] = useState<{ id: number; amount: number }[]>([])
   const [only, setOnly] = useState(false)
+  // The plate is on its way up from the bottom to your picks.
+  const [lifting, setLifting] = useState(false)
+  // You have been to your picks: the list is simply there when you come back, its rows don't rise again.
+  const [been, setBeen] = useState(false)
   const [sheet, setSheet] = useState<number | null>(null)
   const [done, setDone] = useState<false | 'in' | 'out'>(false)
   const [added, setAdded] = useState<Added | null>(null)
@@ -103,14 +111,15 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
 
   // Each page starts at its top; the list comes back where you left it.
-  const listAt = useRef(0)
+  const listAt = useRef(0), jumpAt = useRef<JumpAt>({ stuck: false, left: 0 })
   useLayoutEffect(() => {
-    if (view.kind === 'home') scroller()?.scrollTo({ top: listAt.current })
+    if (view.kind === 'home' && !only) scroller()?.scrollTo({ top: listAt.current })
     else scrollToTop()
-  }, [view.kind])
+  }, [view.kind, only])
   const to = (v: View) => {
-    if (view.kind === 'home') listAt.current = scroller()?.scrollTop ?? 0
-    glide(() => setView(v))
+    if (view.kind === 'home' && !only) listAt.current = scroller()?.scrollTop ?? 0
+    setLifting(view.kind === 'home' && !only && (v.kind === 'detail' || v.kind === 'describe'))
+    glide(() => setView(v), v.kind === 'home', PLATED.has(v.kind))
   }
 
   const byId = useMemo(() => new Map(foods.map((f) => [f.id!, f])), [foods])
@@ -129,6 +138,21 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
     s?.addEventListener('scroll', scrolled, { passive: true })
     return () => { cancel(); s?.removeEventListener('scroll', scrolled) }
   }, [ready, whole])
+  // The rows on the screen get their small pictures as soon as the list stands still: when you come back they are there at once.
+  const listOn = view.kind === 'home' && !only
+  useEffect(() => {
+    const s = scroller()
+    if (!whole || !listOn || !s) return
+    let cancel = () => {}, t = 0
+    const still = () => {
+      const box = s.getBoundingClientRect()
+      cancel = makeSmall([...document.querySelectorAll<HTMLImageElement>('.fa-row .fp-dish')].filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom }).map((i) => i.getAttribute('src')!))
+    }
+    const wait = () => { window.clearTimeout(t); cancel(); t = window.setTimeout(still, 120) }
+    wait()
+    s.addEventListener('scroll', wait, { passive: true })
+    return () => { window.clearTimeout(t); cancel(); s.removeEventListener('scroll', wait) }
+  }, [whole, listOn])
   const drawn = useMemo(() => (whole ? groups : topOf(groups, firstRows())), [groups, whole])
   const q = query.trim()
   const found = useMemo(() => (q ? findFoods(foods, q) : []), [foods, q])
@@ -140,7 +164,11 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const setAmount = (id: number, amount: number) => setPicks((list) => (amount > 0
     ? list.some((p) => p.id === id) ? list.map((p) => (p.id === id ? { ...p, amount } : p)) : [...list, { id, amount }]
     : list.filter((p) => p.id !== id)))
-  const pick = (f: Food, from: Element) => { haptic(); setAmount(f.id!, portionOf(f).start); if (!lessMotion()) flyTo(from, picked.length + 1) }
+  /** From your picks back to the list, which fades in round the plate. */
+  const toList = (first?: () => void) => glide(() => { first?.(); setOnly(false) }, true, true)
+  /** Taking the last one off your picks leads back to the list. */
+  const change = (id: number, amount: number) => (only && amount <= 0 && picked.length === 1 ? toList(() => setAmount(id, 0)) : setAmount(id, amount))
+  const pick = (f: Food, from: Element) => { haptic(); setAmount(f.id!, portionOf(f).start); if (!lessMotion()) flyTo(from, String(f.id)) }
 
   /** `amount` is in the food's own unit; without one the page opens on your pick, or one portion. */
   const open = (f: Food, amount?: number, from?: 'fit') => {
@@ -174,7 +202,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
     setAdded({ was, left: minus(was, m), target: full.target, share: target ? (eaten + m.kcal) / target : 0 })
     setDone('in')
     window.setTimeout(() => setDone('out'), 1050)
-    window.setTimeout(() => {
+    window.setTimeout(() => glide(() => {
       if (picksToo && !undone.current) setPicks([])
       logging.current = false
       setQuery('')
@@ -188,11 +216,12 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
       setAdded(null)
       setHeld(null)
       setRound((n) => n + 1)
-    }, 1265)
+    }, true, true), 1265)
   }
 
   const tabsOn = view.kind === 'home' && picked.length === 0
-  useEffect(() => { onTabs?.(tabsOn) }, [tabsOn, onTabs])
+  // Together with the page, not a frame after it.
+  useLayoutEffect(() => { onTabs?.(tabsOn) }, [tabsOn, onTabs])
 
   const back = () => {
     if (view.kind === 'home') onClose()
@@ -227,9 +256,9 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
     to({ kind: 'detail', from: 'fit', draft: { source: 'ai', category: kindOf(i), name: i.name, baseAmount: piece ? 1 : i.baseAmount, unit: piece ? 'serving' : i.baseUnit, servingLabel: piece || i.baseUnit === 'serving' ? i.servingLabel : `${i.baseAmount} ${i.baseUnit}`, amount: i.amount, initialUnit: i.unit, estimate: i.estimate, web: i.source, webUrl: i.sourceUrl, webType: i.sourceType ?? 'estimate', note: i.note, gramsPerServing: i.gramsPerServing, liquid: i.liquid, ...base } })
   }
 
-  const row = (f: Food, n: number) => (
-    <Row key={f.id} food={f} index={n} opened={opened} amount={amountOf.get(f.id!)} macros={only}
-      onPick={(el) => pick(f, el)} onAmount={(a) => setAmount(f.id!, a)} onOpen={() => open(f)} onPicture={() => setSheet(f.id!)} />
+  const row = (f: Food, n: number, mine?: { amount: number; gone: boolean }) => (
+    <Row key={f.id} food={f} index={n} opened={opened} amount={mine ? mine.amount : amountOf.get(f.id!)} macros={only} gone={mine?.gone} onRemove={mine && (() => { haptic('drop'); change(f.id!, 0) })}
+      onPick={(el) => pick(f, el)} onAmount={(a) => change(f.id!, a)} onOpen={() => open(f)} onPicture={() => setSheet(f.id!)} />
   )
   const sheetFood = sheet === null ? undefined : byId.get(sheet)
   const dayLong = formatDay(date, { weekday: 'long', day: 'numeric', month: 'long' })
@@ -242,17 +271,18 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   const Chevron = <svg className="fa-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
 
   return (
-    <div className={`addpage hm fa-${view.kind}${view.kind === 'detail' || view.kind === 'describe' || view.kind === 'new' || view.kind === 'edit' ? ' docked' : ''}${view.kind === 'home' && picked.length ? (only ? ' docked checking' : ' picking') : ''}${tabsOn ? ' tabbed' : ''}${done ? ' fin' : ''}`} role="dialog" aria-label="Add food">
+    <div className={`addpage hm fa-${view.kind}${view.kind === 'detail' || view.kind === 'describe' || view.kind === 'new' || view.kind === 'edit' ? ' docked' : ''}${view.kind === 'home' && picked.length ? (only ? ' docked checking' : ' picking') : ''}${tabsOn ? ' tabbed' : ''}${(only || view.kind === 'detail' || view.kind === 'describe') && lifting ? ' lifting' : ''}${done ? ' fin' : ''}`} role="dialog" aria-label="Add food">
       {/* Copy of the page background behind the pinned button, so content scrolls under it cleanly. */}
       <div className="aurora add-cover" aria-hidden="true"><Stage /></div>
+      <div className="fa-kb" aria-hidden="true" />
       {/* The list has the masthead of Home and Train; its inner pages get a slim one with the way back. */}
       {view.kind === 'home' ? (
         <header className="hm-head fa-mast">
           <small className="hm-kick"><span>{date === today ? 'Today' : dayLong}</span></small>
           <div className="hm-line">
-            <h1 className="hm-word"><b><span className="in">{[...(only ? 'Picks' : 'Food')].map((c, i) => <u key={`${only}${i}`} style={{ '--i': i } as CSSProperties}>{c}</u>)}</span></b></h1>
+            <h1 className="hm-word"><Word key={only ? 'picks' : 'food'} word={only ? 'Picks' : 'Food'} quick={been} /></h1>
             {only
-              ? <button type="button" className="hm-day fa-more" onClick={() => setOnly(false)}>Add more</button>
+              ? <button type="button" className="hm-day fa-more" onClick={() => toList()}>Add more</button>
               : target > 0 && <span className="hm-day" style={leftNow < 0 ? { color: hotText(share - 1) } : undefined}>{k(Math.abs(leftNow))} kcal {leftNow < 0 ? 'over' : 'left'}</span>}
           </div>
         </header>
@@ -294,20 +324,20 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
             </div>
           )}
 
-          {listed && groups.length > 1 && <Jump groups={groups} onJump={() => { if (!whole) flushSync(() => setWhole(true)) }} />}
+          {listed && groups.length > 1 && <Jump kept={jumpAt} back={listAt.current > 40} groups={groups} onJump={() => { if (!whole) flushSync(() => setWhole(true)) }} />}
           {listed && drawn.map((g, i) => (
             <section key={g.id} className={`fa-group${g.id === 'check' ? ' check' : ''}`} data-group={g.id} aria-label={g.name}>
               <h2>{g.name}<span>{groups.find((x) => x.id === g.id)!.foods.length}</span></h2>
-              <ul className="fa-list">{g.foods.map((f, n) => row(f, i === 0 ? n : 99))}</ul>
+              <ul className="fa-list">{g.foods.map((f, n) => row(f, i === 0 && !been ? n : 99))}</ul>
             </section>
           ))}
 
           {only && (
             <section aria-label="Your picks">
-              <FoodPlate face={{ kind: 'food', macros: total, fill: fillOf(full, total), caption: `${picked.length} ${picked.length === 1 ? 'FOOD' : 'FOODS'}`, share }} dishes={pickDishes} spread="close"
+              <FoodPlate face={{ kind: 'food', macros: total, fill: fillOf(full, total), caption: `${picked.length} ${picked.length === 1 ? 'FOOD' : 'FOODS'}`, share }} dishes={pickDishes} spread="picks"
                 label={`${k(total.kcal)} calories picked: ${macroWords(total)}`} onDish={(key) => open(byId.get(Number(key))!)} dishLabel={(key) => `${byId.get(Number(key))?.name}: exact amount`} />
-              <ul className="fa-list ap-under">{picked.map((p, n) => row(p.food, n))}</ul>
-              <button type="button" className="fa-leave" onClick={() => { setPicks([]); setOnly(false) }}>Clear all</button>
+              <PickRows picks={picked} row={(p, n, gone) => row(p.food, n, { amount: p.amount, gone })} />
+              <button type="button" className="fa-leave" onClick={() => toList(() => setPicks([]))}>Clear all</button>
             </section>
           )}
 
@@ -343,7 +373,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
         <div className={`ap-layer${done ? ' fin' : ''}${picked.length ? '' : ' peek'}`}>
           {!only && (
             <FoodPlate key={round} at="tray" low={!picked.length} face={{ kind: 'tray', macros: { ...none, kcal: leftNow }, share }} before={picked.length === 1 ? { ...none, kcal: leftNow + total.kcal } : undefined} dishes={pickDishes} spread="row" label={picked.length ? 'Your picks' : 'No foods picked yet'}>
-              {picked.length > 0 && <button type="button" className="ap-hit" onClick={() => { haptic(); setQuery(''); setOnly(true); listAt.current = scroller()?.scrollTop ?? 0; scrollToTop() }} aria-label={`${picked.length} picked, ${k(total.kcal)} calories. Check them`} />}
+              {picked.length > 0 && <button type="button" className="ap-hit" onClick={() => { haptic(); setQuery(''); listAt.current = scroller()?.scrollTop ?? 0; setLifting(true); setBeen(true); setOnly(true) }} aria-label={`${picked.length} picked, ${k(total.kcal)} calories. Check them`} />}
             </FoodPlate>
           )}
           {picked.length > 0 && <div className="ap-go"><GoButton onTap={() => void logPicks()} small={`${k(total.kcal)} kcal`}>Add {picked.length} {picked.length === 1 ? 'food' : 'foods'}</GoButton></div>}
@@ -368,14 +398,78 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   )
 }
 
+/** The masthead's word drops in, as on Home (ui/DayWord.tsx). The list and the picks are two pages: the old word goes with its page.
+    `quick`: with no wait first, when you go back and forth. */
+function Word({ word, quick }: { word: string; quick: boolean }) {
+  const [now] = useState(() => quick || gliding())
+  return <b><span className={now ? 'in cold' : 'in'}>{[...word].map((c, i) => <u key={i} style={{ '--i': i } as CSSProperties}>{c}</u>)}</span></b>
+}
+
+interface Pick { id: number; amount: number; food: Food }
+/** The foods on your plate; one that is taken off closes up instead of blinking away. */
+function PickRows({ picks, row }: { picks: Pick[]; row: (p: Pick, n: number, gone: boolean) => ReactNode }) {
+  const shown = useLeaving(picks, (p) => String(p.id), lessMotion() ? 0 : 260)
+  return <ul className="fa-list ap-under">{shown.map(({ item, gone }, n) => row(item, n, gone))}</ul>
+}
+
+/** How far a swipe opens a row, px: the room of the − and +. */
+const SWIPE = 92
+/** Swipe a row to the left and Delete comes up in place of its − and +; only one row is open at a time. */
+function useSwipeAway(id: string, on: boolean) {
+  const [open, setOpen] = useState(false), [drag, setDrag] = useState<number | null>(null)
+  const from = useRef<{ x: number; y: number; base: number; axis?: 'h' | 'v' } | null>(null), swiped = useRef({ at: -1e4, del: false })
+  useEffect(() => {
+    if (!on) return
+    const other = (e: Event) => { if ((e as CustomEvent).detail !== id) setOpen(false) }
+    window.addEventListener('entry-open', other)
+    return () => window.removeEventListener('entry-open', other)
+  }, [id, on])
+  const end = () => {
+    from.current = null
+    if (drag === null) return
+    swiped.current.at = performance.now()
+    setDrag(null)
+    setOpen(drag > SWIPE / 2)
+    if (drag > SWIPE / 2) window.dispatchEvent(new CustomEvent('entry-open', { detail: id }))
+  }
+  return {
+    open, drag, p: Math.min(1, (drag ?? (open ? SWIPE : 0)) / SWIPE),
+    hands: on ? {
+      onTouchStart: (e: TouchEvent) => { const t = e.touches[0]; swiped.current = { at: -1e4, del: !!(e.target as Element).closest('.entry-del') }; from.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, base: open ? SWIPE : 0 } : null },
+      onTouchMove: (e: TouchEvent) => {
+        const s = from.current, t = e.touches[0]
+        if (!s) return
+        const dx = s.x - t.clientX, dy = t.clientY - s.y
+        if (!s.axis) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+          s.axis = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v'
+        }
+        if (s.axis === 'h') setDrag(Math.max(0, Math.min(SWIPE, s.base + dx)))
+      },
+      onTouchEnd: end, onTouchCancel: end,
+      // A tap beside Delete only closes it again; the click after a swipe is not a tap.
+      onClickCapture: (e: MouseEvent) => {
+        const del = !!(e.target as Element).closest('.entry-del')
+        if (performance.now() - swiped.current.at < 350 && del === swiped.current.del) e.stopPropagation()
+        else if (open && !del) { e.stopPropagation(); setOpen(false) }
+      },
+    } : {},
+  }
+}
+
+/** Names that took one line before their food was picked. */
+const oneLine = new Set<number>()
+
 /** One food: picture, name, calories. Tap it to pick it; then it has less / amount / more, and its name opens its page. */
-function Row({ food: f, index, opened, amount, macros, onPick, onAmount, onOpen, onPicture }: {
+function Row({ food: f, index, opened, amount, macros, gone, onPick, onAmount, onOpen, onPicture, onRemove }: {
   food: Food; index: number; opened: number; amount?: number; macros?: boolean
   onPick: (from: Element) => void; onAmount: (a: number) => void; onOpen: () => void; onPicture: () => void
+  /** On your plate: a swipe to the left takes it off. `gone`: it was, and is closing up. */
+  onRemove?: () => void; gone?: boolean
 }) {
   const li = useRef<HTMLLIElement>(null)
   // The top rows come up one after another, each made ready at its own turn: all at once they held up the tab bar's bubble.
-  const [rises] = useState(() => index < RISE && performance.now() - opened > 400)
+  const [rises] = useState(() => index < RISE && performance.now() - opened > 400 && !gliding())
   const [up, setUp] = useState(!rises)
   useEffect(() => {
     if (up) return
@@ -384,20 +478,36 @@ function Row({ food: f, index, opened, amount, macros, onPick, onAmount, onOpen,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const on = amount !== undefined
+  // Its − and amount pop up when you pick it here, not when a page with it already picked comes back.
+  const [pop, setPop] = useState(!on)
+  if (!on && !pop) setPop(true)
   const one = portionOf(f)
   const m = scaleFood(f, amount ?? one.start)
   const r2 = (v: number) => Math.round(v * 100) / 100
   // Safari drops a tap while the plate is coming up, so picks count when the finger lifts; the click that follows it is not a second one.
   const at = useRef(-1e4)
-  const start = () => { const pic = li.current?.querySelector('.fp'); if (pic) { at.current = performance.now(); onPick(pic) } }
+  // The amount leaves the name less room: it is cut short rather than wrapped, so the rows under it don't jump as you pick.
+  const name = useRef<HTMLElement>(null)
+  const start = () => {
+    if (name.current && name.current.offsetHeight < 30) oneLine.add(f.id!)
+    const pic = li.current?.querySelector('.fp'); if (pic) { at.current = performance.now(); onPick(pic) }
+  }
   const step = (by: number) => { haptic('tick'); thud(by); onAmount(r2(amount! + by * one.step)) }
+  const sw = useSwipeAway(`pick-${f.id}`, !!onRemove)
+  useLayoutEffect(() => {
+    const el = li.current
+    if (!gone || !el) return
+    const h = `${el.offsetHeight}px`
+    const a = el.animate([{ height: h, minHeight: h, opacity: 1 }, { height: '0px', minHeight: '0px', opacity: 0 }], { duration: 250, easing: 'cubic-bezier(0.3, 0, 0.2, 1)', fill: 'forwards' })
+    return () => a.cancel()
+  }, [gone])
   return (
-    <li ref={li} className={`fa-row${on ? ' on' : ''}${rises ? (up ? ' rise' : ' wait') : ''}`}>
+    <li ref={li} {...sw.hands} style={onRemove && ({ '--p': sw.p } as CSSProperties)} className={`fa-row${on ? ' on' : ''}${onRemove ? ' sw' : ''}${pop ? ' pop' : ''}${sw.open ? ' open' : ''}${sw.drag !== null ? ' drag' : ''}${gone ? ' off' : ''}${rises ? (up ? ' rise' : ' wait') : ''}`}>
       <button type="button" className="fa-pic" onClick={onPicture} aria-label={`Picture of ${f.name}: change it, set an exact amount or edit`}><RowPic food={f} /></button>
       <button type="button" className="fa-hit" {...(on ? { onClick: () => { if (performance.now() - at.current > 450) onOpen() } } : onListTap(start))} aria-label={on ? `${f.name}: exact amount` : `Add ${f.name}, ${k(m.kcal)} calories`}>
         <span className="fa-tx">
-          <b>{f.name}</b>
-          <small>{f.needsReview && <em>check</em>}{macros ? macroWords(m) : `${f.estimate ? 'est. ' : ''}${f.servingLabel ?? fmtAmount(f.baseAmount, f.unit)}`}</small>
+          <b ref={name} className={on && !macros && oneLine.has(f.id!) ? 'one' : undefined}>{f.name}</b>
+          <small>{f.needsReview && <em>check</em>}{macros ? macroLetters(m) : `${f.estimate ? 'est. ' : ''}${f.servingLabel ?? fmtAmount(f.baseAmount, f.unit)}`}</small>
         </span>
         {!on && <span className="fa-kc">{k(m.kcal)}</span>}
       </button>
@@ -408,17 +518,28 @@ function Row({ food: f, index, opened, amount, macros, onPick, onAmount, onOpen,
         </>
       )}
       <button type="button" className="fa-round more" {...onListTap(on ? () => step(1) : start)} aria-label={on ? `More ${f.name}` : `Add ${f.name}`}><span><GlyphPlus /></span></button>
+      {onRemove && (
+        <button type="button" className={`entry-del${sw.drag !== null ? ' dragging' : ''}`} style={{ visibility: sw.p > 0 ? 'visible' : 'hidden' }} onClick={onRemove} tabIndex={sw.open ? 0 : -1} aria-label={`Delete ${f.name}`}>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+          Delete
+        </button>
+      )}
     </li>
   )
 }
 
 /** The food groups' names in one line: they follow the scroll, and a tap jumps to that group. Floats under the clock while you scroll. */
-function Jump({ groups, onJump }: { groups: { id: string; name: string; foods: Food[] }[]; onJump: () => void }) {
+interface JumpAt { at?: string; stuck: boolean; left: number }
+/** `kept`: how it stood when the list went away. `back`: the list comes back as far down as it was, so it stands like that again at once. */
+function Jump({ groups, onJump, kept, back }: { groups: { id: string; name: string; foods: Food[] }[]; onJump: () => void; kept: RefObject<JumpAt>; back: boolean }) {
   const nav = useRef<HTMLElement>(null)
   // Until you scroll it is the first group, whichever that is by then: Recent loads a moment after the rest.
-  const [at, setNow] = useState<string>()
+  const [from] = useState(() => (back ? { ...kept.current } : undefined))
+  const [at, setNow] = useState(from?.at)
   const now = groups.some((g) => g.id === at) ? at : groups[0]?.id
-  const [stuck, setStuck] = useState(false)
+  const [stuck, setStuck] = useState(!!from?.stuck)
+  useLayoutEffect(() => { if (from) nav.current!.firstElementChild!.scrollLeft = from.left }, [from])
+  useEffect(() => { Object.assign(kept.current, { at, stuck }) }, [kept, at, stuck])
   // While a tapped jump is still scrolling, the names in between don't light up.
   const jump = useRef(0)
   useEffect(() => {
@@ -437,13 +558,16 @@ function Jump({ groups, onJump }: { groups: { id: string; name: string; foods: F
       if (at?.dataset.group) setNow(at.dataset.group)
     }
     const free = () => { jump.current = 0 }
+    if (from) look()
     s.addEventListener('scroll', look, { passive: true })
     s.addEventListener('touchstart', free, { passive: true })
     s.addEventListener('wheel', free, { passive: true })
     return () => { s.removeEventListener('scroll', look); s.removeEventListener('touchstart', free); s.removeEventListener('wheel', free) }
-  }, [])
+  }, [from])
   // Keep the lit name in the middle of the line.
+  const first = useRef(!!from)
   useEffect(() => {
+    if (first.current) { first.current = false; return }
     const line = nav.current?.firstElementChild as HTMLElement | null
     const b = line?.querySelector<HTMLElement>('[aria-current="true"]')
     if (line && b) line.scrollTo({ left: b.offsetLeft - (line.clientWidth - b.offsetWidth) / 2, behavior: lessMotion() ? 'auto' : 'smooth' })
@@ -456,7 +580,7 @@ function Jump({ groups, onJump }: { groups: { id: string; name: string; foods: F
   }
   return (
     <nav ref={nav} className={`fa-jump${stuck ? ' stuck' : ''}`} aria-label="Food groups">
-      <div>{groups.map((g) => <button type="button" key={g.id} className={g.id === 'check' ? 'check' : ''} aria-current={g.id === now} onClick={() => go(g.id)}>{g.id === 'check' ? `Check ${g.foods.length}` : g.name}</button>)}</div>
+      <div onScroll={(e) => { kept.current.left = e.currentTarget.scrollLeft }}>{groups.map((g) => <button type="button" key={g.id} className={g.id === 'check' ? 'check' : ''} aria-current={g.id === now} onClick={() => go(g.id)}>{g.id === 'check' ? `Check ${g.foods.length}` : g.name}</button>)}</div>
     </nav>
   )
 }
@@ -532,7 +656,7 @@ function Detail({ draft, food, day, date, onHold, onDone, onEdit, onPicture, toP
   return (
     <form id="add-form" className="fa-detail" onSubmit={(e) => { e.preventDefault(); void submit() }}>
       <FoodPlate
-        face={{ kind: 'food', macros: portion, fill: fillOf(day, portion), caption: `${fmtQty(amount, unit)} ${unitName(unit, noun, false, amount)}`.toUpperCase(), marks: true, share: target ? (eaten + portion.kcal) / target : 0 }}
+        face={{ kind: 'food', macros: portion, fill: fillOf(day, portion), caption: `${fmtQty(amount, unit)}${unit === 'serving' || unit === 'spray' ? ` ${unitName(unit, noun, false, amount)}` : ''}`.toUpperCase(), marks: true, share: target ? (eaten + portion.kcal) / target : 0 }}
         dishes={[{ key: food?.id ? String(food.id) : 'it', look: pictured, size: pic ? Math.max(0.8, PICS[pic].size) : 1 }]} spread="close" onStep={bump}
         label={`${name}: ${k(portion.kcal)} calories, ${macroWords(portion)}`} onDish={onPicture ?? (() => setSheet(true))} dishLabel={() => `Change the picture of ${name}`}
       />

@@ -76,7 +76,16 @@ feelButtons()
   // keyboard and the Add button). A field taller than that space (a long note) shows its end, where the caret is.
   // Where the page was before it moved for the keyboard: it goes back there when the keyboard closes, unless it moved since.
   let lifted: { sc: HTMLElement; was: number; at: number } | null = null
+  // On the Add food pages what is on the page glides to its new place instead of jumping there.
+  let gliding: Animation[] = []
+  const slide = (by: number, ms: number, easing: string) => {
+    if (root.dataset.world !== 'add' || Math.abs(by) < 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    for (const a of gliding) a.cancel()
+    const mine = (gliding = [...document.querySelectorAll('.addpage > :not(.add-cover):not(.fa-kb)')].map((el) => el.animate([{ translate: `0 ${by}px` }, { translate: '0 0' }], { duration: ms, easing })))
+    void Promise.allSettled(mine.map((a) => a.finished)).then(() => { if (gliding === mine) { gliding = []; if (up()) reveal() } })
+  }
   const reveal = () => {
+    if (gliding.length) return
     const el = document.activeElement
     if (!vv || !up() || !typing(el)) return
     const sc = scrollParent(el)
@@ -85,12 +94,14 @@ feelButtons()
     const top = Math.max(box.top, vis.top + parseFloat(getComputedStyle(probe).paddingTop)) + 12
     let bottom = Math.min(box.bottom, vis.bottom) - 12
     const dock = document.querySelector('.add-dock')
-    if (dock && !sc.closest('.wd-backdrop')) bottom = Math.min(bottom, dock.getBoundingClientRect().top - 8)
+    if (dock && !sc.closest('.wd-backdrop')) bottom = Math.min(bottom, dock.getBoundingClientRect().top - 8, vis.bottom - (dock as HTMLElement).offsetHeight - 8)
     const r = el.getBoundingClientRect()
     if (r.top >= top && r.bottom <= bottom) return
     const was = lifted?.sc === sc ? lifted.was : sc.scrollTop
+    const before = sc.scrollTop
     sc.scrollTop += r.height > bottom - top ? r.bottom - bottom : (r.top + r.bottom) / 2 - (top + bottom) / 2
     lifted = { sc, was, at: sc.scrollTop }
+    slide(sc.scrollTop - before, 320, 'cubic-bezier(0.2, 0.8, 0.3, 1)')
   }
   let frame = 0
   const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(reveal) }
@@ -99,9 +110,11 @@ feelButtons()
     if (touch.matches && typing(document.activeElement)) root.dataset.kb = ''
     else if (up()) {
       const back = lifted && Math.abs(lifted.sc.scrollTop - lifted.at) < 2 ? lifted : null
+      const sc = lifted?.sc, before = sc?.scrollTop ?? 0
       lifted = null
       delete root.dataset.kb
       if (back) back.sc.scrollTop = back.was
+      if (sc) slide(sc.scrollTop - before, 420, 'cubic-bezier(0.5, 0, 0.3, 1)')
       // Keyboard gone: iOS can leave the screen panned up by the keyboard's height (a black band at the bottom until the
       // next scroll, which then makes everything jump). The page itself never scrolls, so put it straight back.
       window.scrollTo(0, 0)

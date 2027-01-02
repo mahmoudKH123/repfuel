@@ -22,8 +22,12 @@ export interface Look extends Macros {
 
 /** The ready picture on a food's row: the small copy when there is one (ui/smallPics.ts). */
 export function RowPic({ food: f }: { food: Look }) {
-  const url = rowPic(f), small = url && smallPic(url)
-  return small ? <img className="fp fp-small" src={small} data-full={url} alt="" draggable={false} /> : <FoodPic food={f} />
+  const url = rowPic(f)
+  // The one it came with: swapping it while you look would blink.
+  const [first, setFirst] = useState(() => ({ url, small: url ? smallPic(url) : undefined }))
+  if (first.url !== url) setFirst({ url, small: url ? smallPic(url) : undefined })
+  const small = first.url === url ? first.small : undefined
+  return url && small ? <img className="fp fp-small" src={small} data-full={url} alt="" draggable={false} /> : <FoodPic food={f} />
 }
 
 /** The picture of a way to add a meal, small too when it has been made. */
@@ -60,10 +64,10 @@ export function PackPrint({ pack, macros: m, bottom = 4 }: { pack: string; macro
  * A food's picture: your own photo, then the one you picked, then a sure match from its name. With none of those it is
  * the covered dish. Never a wrong food, never an empty space.
  */
-export function FoodPic({ food: f }: { food: Look }) {
+export function FoodPic({ food: f, now }: { food: Look; /** Drawn at once, never a moment later: on the plate. */ now?: boolean }) {
   if (f.photo) return <span className="fp fp-shot"><img src={f.photo} alt="" draggable={false} /></span>
   const pic = shownPic(f)
-  if (pic) return <img className="fp fp-dish" src={picUrl(pic)} alt="" loading="lazy" decoding="async" draggable={false} />
+  if (pic) return <img className="fp fp-dish" src={picUrl(pic)} alt="" loading={now ? 'eager' : 'lazy'} decoding={now ? 'sync' : 'async'} draggable={false} />
   if (f.pic !== 'pack') return <img className="fp fp-dish" src={picUrl(COVERED)} alt="" draggable={false} />
   const drink = f.unit === 'ml' || /\d ?ml\b/i.test(f.servingLabel ?? '')
   const pack = drink ? 'carton' : PACK[f.unit === 'g' ? 'g' : 'serving']

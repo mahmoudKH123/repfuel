@@ -307,7 +307,9 @@ function useRoom(done: boolean) {
     const kb = 'kb' in document.documentElement.dataset
     const gap = parseFloat(getComputedStyle(el).marginTop) || 0
     const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop - gap + 12
-    const most = Math.min(s.clientWidth / 2 - 20, 186), room = s.clientHeight - top - (kb ? 84 : 128)
+    // The page runs on under the keyboard: only what it leaves counts.
+    const tall = kb && window.visualViewport ? Math.min(s.clientHeight, window.visualViewport.height) : s.clientHeight
+    const most = Math.min(s.clientWidth / 2 - 20, 186), room = tall - top - (kb ? 84 : 128)
     const r = Math.round(done && !kb ? most : Math.max(70, Math.min(most, (room - 18) / 2)))
     el.style.setProperty('--hm-pr', `${r}px`)
     el.style.marginTop = `${12 + (done ? 0 : Math.max(0, Math.round((room - 2 * r - 18) * 0.4)))}px`
@@ -319,7 +321,8 @@ function useRoom(done: boolean) {
     if (!s) return
     const ro = new ResizeObserver(measure)
     ro.observe(s)
-    return () => ro.disconnect()
+    window.visualViewport?.addEventListener('resize', measure)
+    return () => { ro.disconnect(); window.visualViewport?.removeEventListener('resize', measure) }
   }, [measure])
   return box
 }

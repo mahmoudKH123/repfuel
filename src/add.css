@@ -13,7 +13,23 @@
 .addpage.fa-describe { --dock: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 88px); }
 .addpage.picking { --dock: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 104px); }
 .addpage.picking .add-cover { display: block; -webkit-mask-image: linear-gradient(to top, #000 var(--dock), transparent calc(var(--dock) + 60px)); mask-image: linear-gradient(to top, #000 var(--dock), transparent calc(var(--dock) + 60px)); }
-:root[data-kb] .addpage.docked { --dock: 80px; }
+/* The keyboard: the page stays as tall as the screen and the keyboard slides over it, so the light and the plate don't
+   jump. The button, and a dark strip under it, ride up with it. */
+/* Up it starts fast, down it starts slowly, as the keyboard does. */
+:root[data-world='add'] { --ride: 0.42s cubic-bezier(0.5, 0, 0.3, 1); }
+:root[data-kb][data-world='add'] { --ride: 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); }
+:root[data-kb][data-world='add'] .scroller { height: 100lvh; }
+:root[data-kb][data-world='add'] .aurora { height: 100lvh; }
+:root[data-kb][data-world='add'] .aurora:not(.tabs-edge):not(.add-cover) { -webkit-mask-image: none; mask-image: none; }
+:root[data-kb][data-world='add'] .addpage.hm { padding-bottom: calc(100lvh - var(--vvh, 100lvh) + 98px); }
+:root[data-world='add'] .add-dock.fa-dock { transition: translate var(--ride); }
+:root[data-kb][data-world='add'] .add-dock.fa-dock { top: auto; bottom: var(--lift); padding-bottom: max(12px, calc(env(safe-area-inset-bottom) - 6px)); translate: 0 calc(var(--vvt, 0px) + var(--vvh, 100lvh) - 100lvh + max(0px, calc(env(safe-area-inset-bottom) - 18px))); }
+.fa-kb { --strip: 48px; --end: #0a1a12; position: fixed; z-index: 5; left: 0; right: 0; top: 0; height: 100lvh; pointer-events: none; visibility: hidden; opacity: 0; translate: 0 100lvh; transition: opacity 0.2s, visibility 0s 0.2s, translate 0s 0.2s; background: linear-gradient(to bottom, transparent, var(--end) 48px); }
+.addpage.docked .fa-kb { --strip: 120px; }
+:root[data-day='rest'] .fa-kb { --end: #11171b; }
+:root[data-kb] .fa-kb { visibility: visible; opacity: 1; translate: 0 calc(var(--vvt, 0px) + var(--vvh, 100lvh) - var(--strip)); transition: translate var(--ride); }
+:root[data-world='add'] .app > :is(.tabs, .tabs-edge), .ap-layer { transition: opacity 0.15s, visibility 0.15s; }
+:root[data-kb][data-world='add'] .app > :is(.tabs, .tabs-edge), :root[data-kb] .ap-layer { opacity: 0; }
 /* Typing: the caret (and a line under the small fields) shows where you are, not a box. */
 .addpage :is(input:not([type='checkbox']), textarea):focus-visible { outline: none; }
 .addpage :is(input:not([type='checkbox']), textarea) { color: var(--hm-ink); caret-color: var(--hm-ink); }
@@ -56,7 +72,7 @@
 .fa-find input::placeholder { color: var(--hm-dim); opacity: 1; }
 .fa-find input::-webkit-search-cancel-button { display: none; }
 .fa-find label button { width: 40px; height: 44px; margin-right: -12px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: var(--hm-dim); }
-.fa-find .fa-pen { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--hm-ink); display: grid; place-items: center; view-transition-name: fa-pack; }
+.fa-find .fa-pen { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--hm-ink); display: grid; place-items: center; }
 
 .fa-list { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--hm-hair); }
 .fa-ways { margin-top: 8px; }
@@ -71,6 +87,7 @@
 .fa-row > .fa-pic { width: 52px; height: 67px; }
 .fa-tx { flex: 1; min-width: 0; display: block; }
 .fa-tx > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 17px; line-height: 21px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.fa-tx > b.one { -webkit-line-clamp: 1; overflow-wrap: normal; word-break: break-all; }
 .fa-tx > small { display: block; margin-top: 2px; font-size: 14px; line-height: 18px; font-weight: 400; color: var(--hm-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .fa-tx > small em { font-style: normal; font-weight: 600; color: var(--hot); margin-right: 6px; }
 .fa-hit { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 7px 0; border: 0; background: none; border-radius: 0; color: var(--hm-ink); text-align: left; font-weight: 400; }
@@ -82,8 +99,19 @@
 .fa-round svg { width: 16px; height: 16px; }
 .fa-row.on .more span { background: var(--hm-ink); color: var(--hm-on); }
 .fa-row output { flex: none; min-width: 20px; margin: 0 -7px; text-align: center; font: 700 18px/1 var(--round); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fa-row.on :is(output, .fa-round:not(.more)) { animation: faPop 0.3s var(--ease); }
+.fa-row.on.pop :is(output, .fa-round:not(.more)) { animation: faPop 0.3s var(--ease); }
 @keyframes faPop { from { opacity: 0; transform: translateX(12px); } }
+/* Your picks: swipe left and Delete takes the place of the − and + (--p = 0..1), the row itself stays where it is. */
+.fa-row.sw { touch-action: pan-y; }
+/* One after the other, so Delete is never seen through the amount. */
+.fa-row.sw > :is(.fa-round, output) { opacity: calc(1 - var(--p, 0) * 2.2); transition: opacity 0.12s 0.12s; }
+.fa-row.sw > .entry-del { opacity: calc(var(--p, 0) * 2.2 - 1.2); transition: opacity 0.12s, transform 0.25s var(--ease), visibility 0s 0.12s; }
+.fa-row.sw.open > :is(.fa-round, output) { transition: opacity 0.1s; }
+.fa-row.sw.open > .entry-del { transition: opacity 0.14s 0.1s, transform 0.25s var(--ease); }
+.fa-row.sw.open > :is(.fa-round, output) { pointer-events: none; }
+.fa-row.sw.drag > * { transition: none !important; }
+.fa-row.sw.off { overflow: hidden; pointer-events: none; }
+.fa-row > .entry-del { right: 0; width: 92px; }
 .fa-row.rise { animation: rise 0.5s var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }
 .fa-row.wait { opacity: 0; }
 
@@ -108,9 +136,11 @@
 /* ---------- the plate ---------- */
 .ap-seat { z-index: 1; }
 .ap-food { position: absolute; z-index: 4; left: 0; top: 0; width: 0; height: 0; line-height: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.ap-dish { position: absolute; left: 0; top: 0; width: calc(var(--d) * 1em); height: calc(var(--d) * 1em); --pw: calc(var(--d) * 1em); --ph: calc(var(--d) * 1em); padding: 0; border: 0; border-radius: 50%; background: none; font-size: inherit; transform: translate(calc(var(--x) * 1em - 50%), calc(var(--y) * 1em - 50%)); transition: transform 0.6s var(--ease), width 0.6s var(--ease), height 0.6s var(--ease); }
-.ap-dish .fp { transition: width 0.6s var(--ease), height 0.6s var(--ease); }
+.ap-dish { position: absolute; left: 0; top: 0; width: calc(var(--d) * 1em); height: calc(var(--d) * 1em); --pw: calc(var(--d) * 1em); --ph: calc(var(--d) * 1em); padding: 0; border: 0; border-radius: 50%; background: none; font-size: inherit; transform: translate(calc(var(--x) * 1em - 50%), calc(var(--y) * 1em - 50%)); }
+/* Only the plate moves them (glideTo in ui/FoodPlate.tsx). The easing every button has would bring them in from the middle. */
+button.ap-dish { transition: none; }
 button.ap-dish:disabled { opacity: 1; pointer-events: none; }
+.ap-in.away { opacity: 0; animation: none !important; }
 .ap-dish.gone .ap-in { animation: apLift 0.24s var(--ease) both !important; }
 @keyframes apLift { to { transform: translateY(-16%) scale(1.16); opacity: 0; } }
 button.ap-dish:active { opacity: 1; transform: translate(calc(var(--x) * 1em - 50%), calc(var(--y) * 1em - 50%)); }
@@ -128,7 +158,7 @@ button.ap-dish:active { opacity: 1; transform: translate(calc(var(--x) * 1em - 5
 @keyframes apHop { 45% { transform: translateY(-9%) scale(1.09); } }
 .ap-dish.sel .ap-in > span { scale: 1.08; transition: scale 0.3s var(--ease); }
 .ap-more { position: absolute; left: 0; top: 0; transform: translate(calc(var(--x) * 1em - 100%), calc(var(--y) * 1em - 50%)); }
-.ap-tray .ap-more { font: 700 15px/1 var(--round); color: var(--hm-ink); transform: translate(-154px, -166px); }
+.ap-more b { display: block; font: 700 15px/1 var(--round); color: var(--hm-ink); }
 .ap-pm.l { left: calc(50% - var(--hm-pr) * 0.655 - 46px); }
 .ap-pm.r { left: calc(50% + var(--hm-pr) * 0.655 - 46px); }
 .ap-pm.lf-pm:active { background: none; }
@@ -140,7 +170,18 @@ button.ap-dish:active { opacity: 1; transform: translate(calc(var(--x) * 1em - 5
 .ap-x { position: absolute; z-index: 6; right: 0; top: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--hm-ink); color: var(--hm-on); display: grid; place-items: center; }
 .ap-under { position: relative; z-index: 4; margin-top: 10px; }
 /* Your picks lie behind the plate: it uncovers them as it goes up to its place. */
-.fa-home .ap-under { z-index: 0; }
+.fa-home .ap-under { z-index: 0; animation: apUnder 0.01s 0.5s both; }
+/* Once it lies there the list is in front, so the plate's shadow doesn't dim the first name. */
+@keyframes apUnder { to { z-index: 4; } }
+/* The plate comes up from behind the button: the page's fade waits until it has passed. */
+.addpage.lifting .add-cover { animation: apCover 0.12s 0.14s both; }
+/* On Describe it rests lower, so it passes later. */
+.addpage.fa-describe.lifting .add-cover { animation: apCover 0.15s 0.42s both; }
+body:has(.addpage.fa-describe.lifting) .add-dock { animation-delay: 0.4s; }
+/* They wait until its top edge is past them: otherwise they show, go under it and come out again. */
+.addpage.lifting .ap-under { z-index: 0; animation: apUnder 0.01s 0.5s both, apCover 0.18s 0.18s both; }
+.addpage.lifting .fa-leave { animation: apCover 0.2s 0.3s both; }
+@keyframes apCover { from { opacity: 0; } }
 
 /* The plain plate, for a phone that can't draw the real one. */
 .ap-flat { --r: var(--hm-pr); position: absolute; left: 50%; top: 5px; width: calc(var(--r) * 2); height: calc(var(--r) * 2); translate: -50% 0; padding: calc(var(--r) * 0.09) 0; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: radial-gradient(closest-side, #1b1e1d 72%, #2b302d 75%, #1d2120 99%, transparent); color: var(--hm-ink); }
@@ -167,9 +208,8 @@ button.ap-dish:active { opacity: 1; transform: translate(calc(var(--x) * 1em - 5
 .ap-layer.peek .ap-tray { --edge: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 20px); }
 .ap-layer.peek .ap-flat b { opacity: 0; }
 .ap-edge { position: absolute; left: 0; bottom: var(--edge); width: 1px; height: 0; }
-.ap-tray .ap-in { animation: apThere 0.01s 0.39s both; }
-.ap-tray .ap-in.stay { animation: none; }
-@keyframes apThere { from { opacity: 0; } }
+/* A picked food flies here by itself (flyTo in ui/FoodPlate.tsx). */
+.ap-tray .ap-in { animation: none; }
 .ap-tray .ap-in .fp { filter: drop-shadow(1px 3px 3px rgba(0, 0, 0, 0.6)); }
 .ap-hit { position: absolute; z-index: 5; left: 50%; translate: -50% 0; bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px); width: 300px; height: 92px; padding: 0; border: 0; border-radius: 150px 150px 0 0; background: none; pointer-events: auto; }
 .ap-hit:active { transform: none; }
@@ -179,6 +219,8 @@ button.ap-dish:active { opacity: 1; transform: translate(calc(var(--x) * 1em - 5
 .ap-over { position: fixed; z-index: 40; inset: 0; pointer-events: none; }
 .addpage.fin { pointer-events: none; }
 .addpage.fin :is(.hm-head, .fa-top, .ap-body:not(:has(.ap-seat)), .fa-say, .ap-seat > button, .fa-make, .fa-rest, .fa-check, .ap-under, .fa-leave) { opacity: 0; transition: opacity 0.22s ease; }
+/* The Added message waits until the button it comes over is gone. */
+body:has(.addpage.fin) .ud-open { animation-delay: 0.22s, calc(var(--ud-ms) - 250ms); }
 body:has(.addpage.fin) .add-dock { opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
 body:has(.ap-layer:not(.peek) .ap-tray) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 176px + var(--lift)); }
 
@@ -198,7 +240,8 @@ body:has(.ap-layer:not(.peek) .ap-tray) .ud-pill { bottom: calc(env(safe-area-in
 .add-dock.fa-dock { display: flex; flex-direction: column; }
 .fa-dock-row + .fa-note { margin-bottom: 10px; }
 .fa-note.warn { color: var(--hot); white-space: normal; font-weight: 600; }
-:root[data-kb] .fa-dock .fa-note:not(.warn) { display: none; }
+.fa-dock .fa-note { transition: opacity 0.12s; }
+:root[data-kb] .fa-dock .fa-note:not(.warn) { position: absolute; left: 24px; right: 24px; bottom: calc(100% + 10px); margin: 0; opacity: 0; }
 
 /* ---------- describe ---------- */
 .fa-say { position: relative; z-index: 4; display: grid; margin-top: 2px; font-size: 22px; line-height: 29px; font-weight: 600; letter-spacing: -0.01em; min-height: 29px; }
@@ -286,7 +329,7 @@ body:has(.ap-layer:not(.peek) .ap-tray) .ud-pill { bottom: calc(env(safe-area-in
 
 /* ---------- new food: the dish, the kitchen scale or the measuring jug, with the food on it ---------- */
 .fa-make { display: grid; grid-template-columns: minmax(0, 1fr) 136px; gap: 18px; align-items: center; margin: 0 0 6px; }
-.fa-stand { position: relative; height: 290px; display: flex; flex-direction: column; align-items: center; view-transition-name: fa-pack; }
+.fa-stand { position: relative; height: 290px; display: flex; flex-direction: column; align-items: center; }
 .addpage .fa-stand textarea { flex: none; width: 100%; min-height: 0; height: 24px; margin: auto 0; padding: 0; overflow: hidden; text-align: center; border: 0; background: none; border-radius: 0; box-shadow: none !important; font: 750 21px/24px var(--round); }
 .fa-stand textarea::placeholder { color: var(--hm-dim); opacity: 1; }
 .addpage .fa-stand textarea.long { font-size: 16px; line-height: 20px; }
@@ -313,11 +356,6 @@ body:has(.ap-layer:not(.peek) .ap-tray) .ud-pill { bottom: calc(env(safe-area-in
 .fa-fields label:last-child { border: 0; }
 /* While you type, the picture and its four numbers fit above the keyboard, so nothing jumps from one number to the next. */
 .fa-set, .fa-swap { transition: scale 0.25s var(--ease), margin 0.25s var(--ease), opacity 0.2s; }
-:root[data-kb] .fa-make { margin: 0; }
-:root[data-kb] .fa-stand { height: 216px; }
-:root[data-kb] .fa-set { scale: 0.8; margin-bottom: -28px; }
-:root[data-kb] .fa-swap { opacity: 0; pointer-events: none; }
-:root[data-kb] .fa-fields label { height: 54px; padding-top: 6px; }
 .fa-fields label:focus-within { border-bottom-color: var(--hm-ink); }
 .fa-fields span { grid-column: 1 / -1; font-size: 14px; line-height: 1; font-weight: 600; color: var(--hm-dim); }
 .addpage .fa-fields input { width: 100%; height: 32px; margin: 0; padding: 0; border: 0; background: none; border-radius: 0; box-shadow: none !important; font: 700 27px/1 var(--round); font-variant-numeric: tabular-nums; }
@@ -408,10 +446,6 @@ body:has(.ap-layer:not(.peek) .ap-tray) .ud-pill { bottom: calc(env(safe-area-in
 .fs-group button { min-width: 0; padding: 6px 2px; border: 0; border-radius: 14px; background: none; font-size: 13px; line-height: 1.2; font-weight: 400; color: var(--hm-dim); text-align: center; }
 .fs-group button[aria-pressed='true'] { background: none; color: var(--hm-ink); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--hm-ink); }
 .fs-group img { display: block; width: 62px; height: 56px; margin: 0 auto 5px; object-fit: contain; filter: drop-shadow(2px 4px 4px var(--drop)); }
-
-/* The picture flies from the pencil to its page. */
-:root[data-glide]::view-transition-group(*) { animation-duration: 0.55s; animation-timing-function: var(--ease); }
-:root[data-glide]::view-transition-old(root), :root[data-glide]::view-transition-new(root) { animation-duration: 0.22s; }
 
 @media (max-width: 374px) {
   .fa-make { grid-template-columns: minmax(0, 1fr) 122px; gap: 10px; }

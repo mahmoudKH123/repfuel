@@ -27,18 +27,62 @@ export const lessMotion = () => window.matchMedia?.('(prefers-reduced-motion: re
 
 /** The day a food goes into: what's eaten already and the target. */
 export interface Day { eaten: Macros; target: Macros }
+/** The same in letters, where the − and + leave no room for the words: "P 70  C 164  F 60" */
+export const macroLetters = (m: Omit<Macros, 'kcal'>) => `P ${k(m.protein)}\u2002C ${k(m.carbs)}\u2002F ${k(m.fat)}`
 /** "70 protein, 164 carbs, 60 fat" */
 export const macroWords = (m: Omit<Macros, 'kcal'>) => `${k(m.protein)} protein, ${k(m.carbs)} carbs, ${k(m.fat)} fat`
 
-/** Moves between the Add food pages; the dish or the pack flies from one to the other where the phone can do that. */
-export function glide(change: () => void) {
+/** Moves between the Add food pages. The new page fades in on a background that stays: iOS's own page change (a view transition)
+    showed both pages on top of each other, and the start of a landing food once more when it ended.
+    toTitle: to the page with the big title. plated: that page has the plate; to one without it, the old page fades out first. */
+export function glide(change: () => void, toTitle = false, plated = false) {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-  const doc = document as Document & { startViewTransition?: (f: () => void) => { finished: Promise<void> } }
-  if (!doc.startViewTransition || lessMotion() || document.hidden) return change()
-  document.documentElement.dataset.glide = ''
-  const done = () => { delete document.documentElement.dataset.glide }
-  doc.startViewTransition(() => flushSync(change)).finished.then(done, done)
+  if (fading) return
+  if (lessMotion() || document.hidden) return change()
+  if (plated) return aroundPlate(change, toTitle)
+  const old = [...document.querySelectorAll('.addpage > :not(.add-cover), .ap-layer > *, .add-dock, .app > .tabs')]
+    .map((el) => el.animate([{ opacity: 0 }], { duration: OUT, easing: 'ease-out', fill: 'forwards' }))
+  fading = true
+  // All of it has to be gone, however late the phone started; never longer than a moment.
+  void Promise.race([Promise.allSettled(old.map((a) => a.finished)), new Promise((r) => window.setTimeout(r, OUT * 3))]).then(() => {
+    fading = false
+    aroundPlate(change, toTitle, true)
+    for (const a of old) a.cancel()
+    // The dome comes up in its own place, clear of the numbers next to it.
+    document.querySelector('.fa-stand')?.animate([{ transform: 'scale(0.86)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' })
+  })
 }
+const OUT = 90
+let fading = false
+
+/** The plate and its foods go on by themselves and the rest of the new page fades in round them. */
+function aroundPlate(change: () => void, toTitle: boolean, faded = !!document.querySelector('.addpage.fin')) {
+  const tabs = () => document.querySelector('.app > .tabs'), had = tabs()?.checkVisibility()
+  const button = () => document.querySelector<HTMLElement>('.ap-go .add-go, .add-dock .add-go')
+  // Save next to Delete, or a button that has just faded out, is not the same button any more: the new one comes with its page.
+  const r = button()?.getBoundingClientRect(), was = r && !faded && Math.abs(r.left + r.width / 2 - window.innerWidth / 2) < 2 ? r : undefined
+  around = toTitle
+  try { flushSync(change) } finally { around = false }
+  const fade = (el: Element) => {
+    if (el.matches('.add-cover, .hm-plate, .ap-tray, .lifting .ap-under') || (was && el.matches('.ap-go'))) return
+    if (el.querySelector('.hm-plate, .ap-tray')) for (const c of el.children) fade(c)
+    else el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' })
+  }
+  for (const el of document.querySelectorAll('.addpage > *, .ap-layer > *')) fade(el)
+  const bar = tabs()
+  if (bar && !had) fade(bar)
+  // The main button is the same one on both pages: it stays, and only takes its new width.
+  const go = button(), dock = go?.closest<HTMLElement>('.add-dock')
+  if (!was || !go) return
+  if (dock) dock.style.animation = 'none'
+  if (go.closest('.fa-dock-row')) return // next to the camera there is no room to come from wider
+  const to = go.getBoundingClientRect()
+  if (Math.abs(was.width - to.width) > 1) go.animate([{ marginLeft: `${was.left - to.left}px`, width: `${was.width}px` }, { marginLeft: '0px', width: `${to.width}px` }], { duration: 260, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' })
+}
+let around = false
+
+/** Drawn as part of a page change that ends on a big title: what is on the page is simply there. */
+export const gliding = () => around
 
 /** The page's main button, pinned to the bottom of the screen so it's always in reach. */
 export function Dock({ className = '', children }: { className?: string; children: ReactNode }) {
