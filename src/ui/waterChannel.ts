@@ -12,6 +12,8 @@ interface Drop { x: number; y: number; vx: number; vy: number; r: number; push: 
 export interface Channel {
   /** Share of the goal, 0 to 1: the water flows to it. */
   to(share: number): void
+  /** A finger moves the water: it keeps up with it, until to() lets go. */
+  drag(share: number): void
   /** A drink: one drop falls in at the water's edge. */
   drop(): void
   /** Starts from an empty line (the launch intro). */
@@ -33,6 +35,7 @@ export function openChannel(canvas: HTMLCanvasElement): Channel {
   const h = new Float32Array(N), v = new Float32Array(N)
   let width = 0, level = -1, speed = 0, aim = last
   let drops: Drop[] = []
+  let held = false
   let frame = 0, before = 0, owed = 0, splash = 0, seen = true
 
   /** Little water makes little waves. */
@@ -52,8 +55,10 @@ export function openChannel(canvas: HTMLCanvasElement): Channel {
       v[i] *= 0.972
     }
     for (let i = 0; i < N; i++) h[i] = clamp(h[i] + v[i], -4.5, 11)
-    speed = (speed + (aim * width - level) * 0.018) * 0.86
+    speed = held ? (aim * width - level) * 0.35 : (speed + (aim * width - level) * 0.018) * 0.86
     level += speed
+    // Pushed along by a finger, the water piles up at its edge, and dips when pulled back.
+    if (held && level > 8 && Math.abs(speed) > 0.2) hit(level - 6, clamp(speed * 0.22, -0.9, 0.9))
     drops = drops.filter((o) => {
       o.vy += 0.16
       o.y += o.vy
@@ -139,7 +144,13 @@ export function openChannel(canvas: HTMLCanvasElement): Channel {
 
   return {
     to(share) {
+      held = false
       last = aim = clamp(share)
+      if (still && width) { level = aim * width; draw(0) }
+    },
+    drag(share) {
+      held = true
+      aim = clamp(share)
       if (still && width) { level = aim * width; draw(0) }
     },
     drop() {

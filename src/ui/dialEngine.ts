@@ -468,9 +468,8 @@ export function catchKnob(): boolean {
   return was
 }
 /** Let go of the knob: it spins on, the harder it was flicked the longer, and comes to rest level with a row.
- *  `pass` hears every row it goes by, `rest` the one it stays on, `still` the moment a spin looks finished: the last hair's
- *  breadth takes it another half second. */
-export function spinKnob(pass: (row: number) => void, rest: (row: number) => void, still: () => void) {
+ *  `pass` hears every row it goes by, `rest` the one it stays on. */
+export function spinKnob(pass: (row: number) => void, rest: (row: number) => void) {
   const l = cur?.list
   if (!l) return
   const now = performance.now(), a = S.turn, [t0, a0] = trail[0] ?? [now, a], last = trail.at(-1)?.[0] ?? 0
@@ -485,13 +484,11 @@ export function spinKnob(pass: (row: number) => void, rest: (row: number) => voi
   const stay = () => { coasting = held = false; spring.turn[0] = rows[to]; by(to); rest(to); kick() }
   if (Math.abs(v) < 0.8 || way * v <= 0) { stay(); return }
   coasting = true
-  let moving = true
   // It leaves the finger exactly as fast as the finger went.
   play('coast', Math.min(time * 1.5, (3 * way) / v) * 1000, (e) => {
     S.turn = spring.turn[0] = a + way * e
     spring.turn[1] = 0
     by(rowAt(l.of))
-    if (moving && Math.abs(rows[to] - S.turn) < 0.012) { moving = false; still() }
   }, (x) => 1 - (1 - x) ** 3, stay)
 }
 /** The white lines that ride the knob's rim. They turn with the knob but never tilt, so they always point straight at a row. */

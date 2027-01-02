@@ -338,11 +338,22 @@ export async function renamePlanDay(id: string, name: string, short: string): Pr
   await db.plan.update(id, { name, short })
 }
 
-/** Adds a drink (ml) to a day's water. */
+/** Adds a drink (ml) to a day's water, or takes some away (below 0): the last drinks go first, never past an empty day. */
 export async function addWater(date: string, ml: number): Promise<void> {
   await db.transaction('rw', db.water, async () => {
     const have = await db.water.get(date)
-    await db.water.put({ date, ml: (have?.ml ?? 0) + ml, sips: [...(have?.sips ?? []), ml] })
+    const total = Math.max(0, (have?.ml ?? 0) + ml)
+    const sips = [...(have?.sips ?? [])]
+    if (ml >= 0) sips.push(ml)
+    else {
+      let off = -ml
+      while (off > 0 && sips.length) {
+        const sip = sips.pop()!
+        if (sip > off) sips.push(sip - off)
+        off -= sip
+      }
+    }
+    await db.water.put({ date, ml: total, sips })
   })
 }
 

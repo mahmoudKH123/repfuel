@@ -35,8 +35,8 @@ export function enterPage(to: Page) {
   haptic(to === 'report' ? 'paper' : 'page')
 }
 
-/** The closest two notches can come and still be felt as two, ms. Faster than that the wheel whirrs evenly. */
-const APART = 30
+/** Every row the wheel passes is felt, however fast it spins: this only stops two in the same picture, ms. */
+const APART = 10
 let notched = -1e6, played = -1e6
 
 /** What a browser gives its one short tap for. */

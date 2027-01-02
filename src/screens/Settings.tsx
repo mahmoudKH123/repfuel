@@ -105,8 +105,8 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   }
   usePlate(nav ? null : { key: 'list', list: { at: aim, of: rows.length, row, lead } }, {
     grab: (g: Grab) => {
-      // At once: the light moves in the same frame as the mark.
-      const spin = () => spinKnob((i) => { haptic('notch'); flushSync(() => setAim(i)) }, (i) => { lastRow = i }, () => haptic('settle'))
+      // At once: the light moves in the same frame as the mark. One click per row it passes, and nothing more when it rests.
+      const spin = () => spinKnob((i) => { haptic('notch'); flushSync(() => setAim(i)) }, (i) => { lastRow = i })
       if (g.phase === 'down') caught.current = catchKnob()
       // A touch that only stops it opens nothing.
       else if (g.phase === 'tap' && caught.current) spin()

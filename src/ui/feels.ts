@@ -58,8 +58,6 @@ export const SHARED = {
   slide: p([[0, 0.6, 0.3, 0]]),
   /** The weekly report opens: a sheet of paper, turned and laid flat. */
   paper: p([[0, 0.5, 0.55, 0.18], [0.19, 0.8, 0.25, 0]], [[0, 0.2], [0.1, 1], [0.17, 0.5], [0.19, 1]]),
-  /** The Settings wheel comes to rest. */
-  settle: p([[0, 1, 0.3, 0], [0.018, 1, 0.1, 0], [0, 0.8, 0.05, 0.14]], [[0, 1], [0.14, 0]]),
   /** A plate that rolled comes to rest in its place, and rocks once. */
   seat: p([[0, 0.9, 0.2, 0], [0, 0.5, 0.05, 0.08], [0.09, 0.4, 0.3, 0]]),
   /** A plate turns over. */
@@ -96,7 +94,7 @@ export const SHARED = {
   land: p([[0, 0.66, 0.22, 0], [0, 0.4, 0.02, 0.08], [0.23, 0.28, 0.2, 0]], [[0, 1], [0.08, 0.1], [0.1, 1]]),
 } satisfies Record<string, Pattern>
 
-/** One click of the Settings wheel, `gap` ms after the last one: light and quick in a fast spin, a deep clunk as it slows. */
+/** The Settings wheel passes a row, `gap` ms after the last one: light and quick in a fast spin, a deep clunk as it slows. */
 export function notch(gap: number): Pattern {
   const slow = Math.min(1, Math.max(0, (gap - 40) / 180))
   return p([[0, 0.9 + 0.1 * slow, 0.7 - 0.4 * slow, 0], [0.012, 0.35 + 0.65 * slow, 0.4 - 0.25 * slow, 0]])
