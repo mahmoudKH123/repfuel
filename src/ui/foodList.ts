@@ -4,7 +4,7 @@ import { db } from '../db/db'
 import type { Food } from '../db/types'
 import type { WeekSummary } from '../logic/budget'
 import { shelves, topOf } from '../logic/shelves'
-import { rowPic } from './FoodPic'
+import { rowPic, wayUrl } from './FoodPic'
 import { useWeek } from './hooks'
 import { makeSmall } from './smallPics'
 
@@ -16,6 +16,8 @@ const kept: { stored?: Food[]; logged?: number[]; week?: WeekSummary; of?: strin
 const ROW = 67 // a food's row, px (add.css)
 /** How many foods fit on the screen: they are drawn first. */
 export const screenful = () => Math.ceil(window.innerHeight / ROW)
+/** How many of them fit under the top of the page: only these are drawn while the plate is on its way. */
+export const firstRows = () => Math.ceil((window.innerHeight - 400) / ROW)
 
 /** Your foods by name, the ids of the ones you log, most logged first, and the week. Undefined until they are loaded. */
 export function useFoodList(date: string, today: string) {
@@ -42,7 +44,7 @@ export function KeepFoods({ date, today }: { date: string; today: string }) {
   const { stored, logged } = useFoodList(date, today)
   useEffect(() => {
     if (!stored || !logged) return
-    return makeSmall(topOf(shelves(stored, logged), screenful()).flatMap((s) => s.foods.flatMap((f) => rowPic(f) ?? [])))
+    return makeSmall([wayUrl('describe'), wayUrl('macros'), ...topOf(shelves(stored, logged), screenful()).flatMap((s) => s.foods.flatMap((f) => rowPic(f) ?? []))])
   }, [stored, logged])
   return null
 }

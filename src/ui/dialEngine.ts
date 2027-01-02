@@ -3,6 +3,7 @@ import {
   rimText, sheet, turnX, turnY, turnZ, wipe, type Pen, type Sheet, type Spring,
 } from './plateGL'
 import { haptic, seats } from './haptic'
+import { arrive, carried, grounded, leaving, underway } from './travel'
 
 /* Settings' plate, My day's and the weekly report's. On the list it stands half off the right edge, a big knob whose mark points at a row: it spins round and round and rests on one. Open a row and it
    rolls to its place on the page and is that page's tool: a scale, a clock, a week, portions, a lock. Moving between two
@@ -60,7 +61,10 @@ const spring: Record<Key, Spring> = {
   flip: [0, 0, 74, 13], tiltX: [0, 0, 190, 17], tiltY: [0, 0, 190, 17], turn: [0, 0, 230, 23], spin0: soft(), spin1: soft(),
   core0: [0, 0, 60, 14], core1: [0, 0, 60, 14], c0: soft(), c1: soft(), c2: soft(), c3: soft(), c4: soft(), c5: soft(),
 }
-const faces: [Sheet, Sheet] = [sheet(), sheet()]
+let faces: [Sheet, Sheet] = [sheet(), sheet()]
+/** From My day to its report or back the last plate is still to be seen as it turns: the new page is written on its other side.
+ *  (No sheets to spare: the texture units are all in use, ui/plateGL.ts.) */
+const shown = new WeakMap<object, Sheet>()
 /** The knob on the list keeps its own lettering: it never changes, so Settings opens without writing it again. */
 const knobFace = sheet()
 /** What each side shows now. */
@@ -259,20 +263,31 @@ function place() {
   if (cur?.list && !held) S.turn = spring.turn[0] = near(pointAt(cur.list))
   render()
 }
+/** The plate as it was last drawn on the page. */
+let lately: Parameters<typeof dialPlate>[0] | null = null
 /** Something is painted on the ring in green (ui/dialShader.ts, uDay). */
 const onRing = (s: Look | null) => (s?.day || s?.scores ? 1 : 0)
 function render() {
   if (!host || !cur || !wipe()) return
   const e = S.at, k = spot(), of = (s: Look | null) => s?.pieces?.length ?? 0
   // `slide`: how far it has rolled along the floor, in radii. It turns by exactly as much.
-  const draw = (slide: number, flip: number) => dialPlate({
+  const plate = (slide: number, flip: number): Parameters<typeof dialPlate>[0] => ({
     x: k.x + (home.x - k.x) * e + slide * home.R, y: k.y + (home.y - k.y) * e, R: k.R + (home.R - k.R) * e,
     turn: mul(turnZ(-slide), mul(mul(turnX(S.tiltX), turnY(S.tiltY + flip)), turnZ(-S.turn))), faces: [sides[0]?.list ? knobFace : faces[0], sides[1]?.list ? knobFace : faces[1]], reach: [reach(S.core0), reach(S.core1)], sheen: S.sheen, text: S.text,
     spin: [S.spin0, S.spin1], pieces: [of(sides[0]), of(sides[1])], on: sides.flatMap((s) => Array.from({ length: 14 }, (_, i) => s?.pieces?.[i]?.on ?? 0)),
     wedge: [sides[0]?.wedge ? 1 : 0, sides[1]?.wedge ? 1 : 0], cuts: [S.c0, S.c1, S.c2, S.c3, S.c4, S.c5], day: [onRing(sides[0]), onRing(sides[1])],
   })
-  if (ghost) draw(ghost.slide, ghost.side * PI)
-  draw(S.slide, S.flip)
+  const mine = lately = plate(S.slide, S.flip), way = underway(mine, 0.55 + 0.45 * e)
+  if (way) {
+    // On its way here from another page (ui/travel.ts). The knob's white lines only show once it lies flat.
+    if (way.old) way.old(way.pose, way.lean)
+    else dialPlate({ ...mine, ...way.pose, turn: mul(way.lean, mine.turn) })
+    level(way.pose.x, way.pose.y, way.pose.R, clamp((way.e - 0.82) / 0.16))
+    if (pool) pool.style.opacity = way.glow.toFixed(3)
+    return
+  }
+  if (ghost) dialPlate(plate(ghost.slide, ghost.side * PI))
+  dialPlate(mine)
   level(k.x + (home.x - k.x) * e, k.y + (home.y - k.y) * e, k.R + (home.R - k.R) * e)
   // The light on the page follows the plate: it dims as it rolls away.
   const away = Math.min(Math.abs(S.slide), Math.abs(ghost?.slide ?? 9))
@@ -378,6 +393,8 @@ export function show(l: Look) {
     S.at = l.list ? 0 : 1; S.turn = spring.turn[0] = l.list ? pointAt(l.list) : 0; put(vis, l, true)
     const wait = performance.now() - entering
     if (wait < 1500 && !reduced() && host) {
+      grounded()
+      host.prepend(canvas)
       entering = Math.min(entering, performance.now() - 1400) // used up in a moment: the page may be set up twice at once
       pass(l, 1, true)
     }
@@ -478,10 +495,10 @@ export function spinKnob(pass: (row: number) => void, rest: (row: number) => voi
   }, (x) => 1 - (1 - x) ** 3, stay)
 }
 /** The white lines that ride the knob's rim. They turn with the knob but never tilt, so they always point straight at a row. */
-function level(x: number, y: number, R: number) {
+function level(x: number, y: number, R: number, seen = 1) {
   marks.forEach((m, i) => {
     const a = S.turn + i * PI
-    m.style.opacity = sides[vis]?.list ? S.text.toFixed(3) : '0'
+    m.style.opacity = sides[vis]?.list ? (S.text * seen).toFixed(3) : '0'
     m.style.transform = `translate(${(x - Math.cos(a) * R * MARK - home.x).toFixed(2)}px, ${(y - Math.sin(a) * R * MARK - (home.y - home.R - 5)).toFixed(2)}px)`
   })
 }
@@ -531,10 +548,20 @@ export function attach(el: HTMLElement) {
   pool = document.querySelector<HTMLElement>('.stage-pool')
   marks = [...el.querySelectorAll<HTMLElement>('.sx-mark')]
   el.prepend(canvas)
+  arrive(el, play, stop)
+  const old = carried()
+  if (old && shown.get(old) === faces[0]) faces = [faces[1], faces[0]]
   watch.observe(el.closest('.sx') ?? el)
   place()
 }
 export function detach() {
+  const plate = lately
+  if (host && plate) {
+    const as = (p: { x: number; y: number; R: number }, lean: number[]) => dialPlate({ ...plate, ...p, turn: mul(lean, plate.turn) })
+    shown.set(as, faces[vis])
+    leaving(plate, as)
+  }
+  lately = null
   watch.disconnect()
   clear()
   held = waiting = coasting = false

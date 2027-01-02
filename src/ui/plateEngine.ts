@@ -6,6 +6,7 @@ import {
   BIG, CORE, PI, SMALL, UNIT, canvas, clamp, disc, engrave, filmPlate, engraveFast, filmReady, font, gl, inOut, lay, learnLetters, lengthOf, letters, motion, mul, pageWidth, paints, reach, rgb,
   rimText, sheet, show, smoke, trySmoke, turnX, turnY, turnZ, wipe, type Disc, type Part, type RGB, type Pen, type Rim, type Sheet, type Spring,
 } from './plateGL'
+import { arrive, leaving, underway } from './travel'
 import { slosh } from './waterChannel'
 
 /* Today's hero: a black rubber plate with a green centre, drawn in WebGL (ui/plateGL.ts). The front is the day's
@@ -128,6 +129,8 @@ function place() {
   render()
 }
 
+/** The plate as it was last drawn on the page. */
+let lately: Disc | null = null
 function render() {
   if (!host || !cur || mode === 'hold') return
   const s = mode === 'film' ? shot(reel.t) : null
@@ -147,6 +150,15 @@ function render() {
     return
   }
   const plate: Disc = { x: S.x + S.slide * S.R, y: S.y, R: S.R * (1 + 0.05 * S.hop), turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), sheen: S.sheen, ...side }
+  lately = plate
+  const way = underway(plate, 1)
+  if (way) {
+    // On its way here from another page (ui/travel.ts).
+    if (way.old) way.old(way.pose, way.lean)
+    else disc({ ...plate, ...way.pose, turn: mul(way.lean, plate.turn) })
+    if (pool) pool.style.opacity = way.glow.toFixed(3)
+    return
+  }
   if (S.dust) smoke({ age: S.dust, x: S.x, y: S.y, R: S.R, turn: turnX(0), camera: 7, room: 0.9 }, false, true)
   show()
   if (!S.bore || !filmPlate({ ...plate, bore: S.bore, lift: 0.3 * S.hop })) disc(plate)
@@ -309,10 +321,14 @@ export function attachPlate(el: HTMLElement, day: (dir: 1 | -1) => void) {
   pool = document.querySelector<HTMLElement>('.stage-pool')
   if (pool) pool.style.opacity = '1'
   el.prepend(canvas)
+  arrive(el, play, stop)
   watch.observe(el.closest('.td') ?? el)
   place()
 }
 export function detachPlate() {
+  const plate = lately
+  if (host && plate && mode === 'live') leaving(plate, (p, lean) => disc({ ...plate, ...p, turn: mul(lean, plate.turn) }))
+  lately = null
   watch.disconnect()
   window.clearTimeout(waiting)
   cancelAnimationFrame(reel.raf)

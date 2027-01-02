@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useInsertionEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { getSettings, landPicked, logFoodAt } from './db/repo'
 import { setWake, todayKey } from './logic/dates'
 import { START } from './logic/day'
@@ -22,6 +22,7 @@ import { IconPlus, IconSettings, IconToday, IconTrain, IconDay } from './ui/icon
 import { afterBubble, useTabBubble } from './ui/tabBubble'
 import { scroller, scrollToTop } from './ui/scroller'
 import { Stage } from './ui/Stage'
+import { travel, type Page } from './ui/travel'
 
 type Tab = 'today' | 'week' | 'train' | 'settings'
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
@@ -127,6 +128,13 @@ export default function App() {
     return () => s.removeEventListener('scroll', look)
   }, [])
 
+  // The plate goes along to the page you open (ui/travel.ts): after the old page is gone, before the new one is set up.
+  const page: Page = adding ? 'add' : tab === 'week' && report ? 'report' : tab, lastPage = useRef(page)
+  useInsertionEffect(() => {
+    if (lastPage.current !== page) travel(lastPage.current, page)
+    lastPage.current = page
+  }, [page])
+
   // And its own feel (ui/feels.ts).
   useLayoutEffect(() => { enterPage(adding ? 'add' : tab === 'week' ? (report ? 'report' : 'day') : tab) }, [adding, tab, report])
 
@@ -151,7 +159,7 @@ export default function App() {
   })
   const tabBar = (
     <>
-      <div className="aurora tabs-edge" aria-hidden="true"><Stage /></div>
+      <div className="aurora tabs-edge" aria-hidden="true"><div className="edge-strip"><div className="aurora edge-page"><Stage /></div></div></div>
       <nav ref={navRef} className="tabs" aria-label="Sections" style={{ '--slot': slot } as CSSProperties}>
         {TABS.map((t, i) => (
           <Fragment key={t.id}>

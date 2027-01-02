@@ -26,6 +26,12 @@ export function RowPic({ food: f }: { food: Look }) {
   return small ? <img className="fp fp-small" src={small} data-full={url} alt="" draggable={false} /> : <FoodPic food={f} />
 }
 
+/** The picture of a way to add a meal, small too when it has been made. */
+export function WayPic({ of }: { of: 'describe' | 'macros' }) {
+  const url = wayUrl(of), small = smallPic(url)
+  return <img className={`fp ${small ? 'fp-small' : 'fp-dish'}`} src={small ?? url} alt="" />
+}
+
 /** What every food without a picture of its own shows: a dish under a silver dome. */
 const COVERED = 'dome'
 

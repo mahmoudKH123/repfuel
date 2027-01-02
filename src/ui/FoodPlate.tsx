@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { FoodPic, type Look } from './FoodPic'
 import { ROOM } from './smallPics'
 import { k, macroWords } from './addParts'
-import { finish, leave, onPage, onScreen, press, release, seat, show, thud, unseat, working, type Face } from './foodEngine'
+import { finish, leave, lower, onPage, onScreen, press, release, seat, show, thud, unseat, working, type Face } from './foodEngine'
 import { haptic } from './haptic'
 import { GlyphX } from './icons'
 import { plateWorks } from './plateGL'
@@ -53,8 +53,10 @@ export function spots(n: number, spread: Spread): Spot[] {
 /** The foods as they lay on the plate when it left its last place, so they glide from there. */
 let kept: { at: number; spots: Map<string, Spot> } = { at: 0, spots: new Map() }
 
-export function FoodPlate({ at = 'page', face, before, dishes, spread, photo, reading, sel, hop, label, onStep, onDish, onRemovePhoto, dishLabel, children }: {
+export function FoodPlate({ at = 'page', low = false, face, before, dishes, spread, photo, reading, sel, hop, label, onStep, onDish, onRemovePhoto, dishLabel, children }: {
   at?: 'page' | 'tray'
+  /** Nothing picked yet: only its top edge shows, over the tab bar. */
+  low?: boolean
   face: Face
   /** What it showed before the first food: the plate comes up with this and counts when the food lands. */
   before?: Macros
@@ -79,13 +81,14 @@ export function FoodPlate({ at = 'page', face, before, dishes, spread, photo, re
   const [how, setHow] = useState<'move' | 'roll'>('roll')
   const [old] = useState(() => (performance.now() - kept.at < 500 ? kept.spots : new Map<string, Spot>()))
   const [there, setThere] = useState(!old.size)
-  const latest = useRef(face)
-  useLayoutEffect(() => { latest.current = before && !old.size ? { ...face, macros: before } : face })
+  const latest = useRef(face), down = useRef(low)
+  useLayoutEffect(() => { down.current = low; latest.current = before && !old.size ? { ...face, macros: before } : face })
   useLayoutEffect(() => {
     const el = box.current!
-    setHow(seat(el, carry.current!, at, latest.current))
+    setHow(seat(el, carry.current!, at, latest.current, down.current))
     return () => unseat(el)
   }, [at])
+  useLayoutEffect(() => { lower(low) }, [low])
   const list = spread === 'row' && dishes.length > ROW_MAX ? dishes.slice(-ROW_MAX) : dishes
   // A picked food is still flying to the plate: its calories come off when it lands.
   const seen = useRef<Set<string>>(new Set(old.keys())), lands = useRef(0)
@@ -136,6 +139,7 @@ export function FoodPlate({ at = 'page', face, before, dishes, spread, photo, re
   }
   return (
     <div ref={box} className={at === 'page' ? 'hm-plate ap-seat' : 'ap-tray'} role="group" aria-label={label} {...(at === 'page' ? lean : {})}>
+      {low && <i className="ap-edge" />}
       {!plateWorks() && <FlatPlate face={face} />}
       <div ref={carry} className={`ap-food ${spread}${plateWorks() ? '' : ' flat'}`}>
         {photo && (

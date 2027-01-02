@@ -4,6 +4,7 @@ import {
   reduced, renderAll, rgb, rimArc, rimText, sheet, turnX, turnY, turnZ, wipe, type Part, type Pen, type RGB, type Rim, type Sheet, type Spring,
 } from './plateGL'
 import { haptic, seats } from './haptic'
+import { arrive, grounded, leaving, underway } from './travel'
 
 /* Add food's plate: a black dinner plate (ui/foodPlateShader.ts) that moves like the plates of Home and Train, with real
    food lying on it. The food's calories are bent over it and its protein, carbs and fat go round the rim. It is one plate
@@ -43,6 +44,7 @@ let host: HTMLElement | null = null
 let carry: HTMLElement | null = null
 let pool: HTMLElement | null = null
 let place: Place = 'page'
+let low = false // nothing picked: only its top edge looks over the tab bar
 let home = { x: 0, y: 0, R: 0 }
 let off = { x: 0, y: 0 } // the host inside the canvas
 let front = 0 // the flip at which the food faces you
@@ -141,13 +143,20 @@ function draw() {
 
 /* ---------- drawing ---------- */
 
+/** The plate as it was last drawn. */
+let lately: Parameters<typeof dinnerPlate>[0] | null = null
 function render() {
   if (!host || !cur || !home.R || !wipe()) return
   const x = S.x + S.slide * S.R, over = Math.max(0, S.share - 1, (cur.fill?.carbs ?? 0) - 1, (cur.fill?.fat ?? 0) - 1)
-  dinnerPlate({
+  const plate = lately = {
     x, y: S.y, R: S.R, turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), faces: sides,
     hot: hot(over), text: S.text, sheen: S.sheen,
-  })
+  }
+  const way = underway(plate, low ? 0 : 0.4)
+  // On its way here from another page (ui/travel.ts).
+  if (way?.old) way.old(way.pose, way.lean)
+  else dinnerPlate(way ? { ...plate, ...way.pose, turn: mul(way.lean, plate.turn) } : plate)
+  if (way && pool) pool.style.opacity = way.glow.toFixed(3)
   if (carry) {
     // The food lies a little above the plate and leans with it.
     carry.style.fontSize = `${home.R}px`
@@ -192,6 +201,10 @@ function spot(): typeof home | null {
   layBox(0, 0, host.clientWidth, host.clientHeight)
   off = { x: 0, y: 0 }
   if (place === 'over') return homeSpot()
+  if (low) {
+    const R = Math.min(host.clientWidth, 440) * 0.6
+    return { x: host.clientWidth / 2, y: (host.querySelector<HTMLElement>('.ap-edge')?.offsetTop ?? host.clientHeight - 114) + R, R }
+  }
   // From the bottom: its edge, the foods under it, then the button. (--edge in add.css is the same for the plain plate.)
   const R = Math.min(host.clientWidth, 440) * 0.6, go = document.querySelector<HTMLElement>('.ap-go')
   return { x: host.clientWidth / 2, y: (go?.offsetTop ?? host.clientHeight - 88) - 110 + R, R }
@@ -208,6 +221,22 @@ export function settle() {
   }
   render()
 }
+
+/** It comes up with the first food you pick, and goes back down when you take the last one off. */
+export function lower(on: boolean) {
+  if (!host || !gl || finishing || place !== 'tray' || low === on) return
+  low = on
+  const to = spot()
+  if (!to) return
+  home = to
+  if (pool) pool.style.opacity = on ? '0' : '0.4'
+  const a = S.text
+  play('text', on ? 200 : 300, (e) => { S.text = a + ((on ? 0 : 1) - a) * e })
+  if (on) go(to, 340)
+  else go(to, 520, up)
+}
+/** Up from the bottom, a little too far, and back. */
+const up = (x: number) => 1 + 2.1 * (x - 1) ** 3 + 1.1 * (x - 1) ** 2
 
 /** From where it is to `to`. */
 function go(to: { x: number; y: number; R: number }, ms: number, ease = out, done?: () => void) {
@@ -281,18 +310,21 @@ export function release() { spring.tiltX[0] = spring.tiltY[0] = 0; kick() }
 /* ---------- on the page ---------- */
 
 /** Puts the plate in a place. It carries on from its last one ("move"), or rolls or comes up fresh ("roll"). */
-export function seat(el: HTMLElement, foods: HTMLElement, at: Place, face: Face): 'move' | 'roll' {
+export function seat(el: HTMLElement, foods: HTMLElement, at: Place, face: Face, down = false): 'move' | 'roll' {
   if (!plateWorks()) return 'move'
   host = el
   carry = foods
   place = at
+  low = down
   cur = face
   now = pick(face.macros)
   finishing = false
   seated = performance.now()
+  const coming = low && arrive(el, play, stop)
+  if (!coming) grounded()
   el.prepend(canvas)
   pool = document.querySelector<HTMLElement>('.stage-pool')
-  if (pool) pool.style.opacity = at === 'page' ? '1' : '0.4'
+  if (pool) pool.style.opacity = at === 'page' ? '1' : low ? '0' : '0.4'
   Object.assign(S, { slide: 0, flip: 0, tiltX: 0, tiltY: 0, sheen: -3, text: 1 })
   for (const k of ['tiltX', 'tiltY', 'flip'] as const) spring[k][0] = spring[k][1] = 0
   front = 0
@@ -309,6 +341,13 @@ export function seat(el: HTMLElement, foods: HTMLElement, at: Place, face: Face)
   if (at === 'page') watch.observe(el)
   const from = last && performance.now() - last.at < 500 ? last : null
   before = last
+  if (coming) {
+    S.text = 0
+    S.share = face.share
+    render()
+    return 'move'
+  }
+  if (low) play('text', 200, (e) => { S.text = from ? 1 - e : 0 })
   if (from) {
     const box = canvas.getBoundingClientRect()
     Object.assign(S, { x: from.x - box.left, y: from.y - box.top, R: from.R, share: from.share })
@@ -320,7 +359,7 @@ export function seat(el: HTMLElement, foods: HTMLElement, at: Place, face: Face)
   S.share = face.share
   if (at === 'tray') {
     S.y = to.y + 210
-    go(to, 520, (x) => 1 + 2.1 * (x - 1) ** 3 + 1.1 * (x - 1) ** 2)
+    go(to, 520, up)
   } else {
     const a = edge(), felt = seats()
     play('roll', 560, (e) => { S.slide = a * (1 - e); felt(e) }, (x) => 1 - (1 - x) ** 3.2, () => sweep(800))
@@ -338,6 +377,9 @@ export function unseat(el: HTMLElement) {
     const box = canvas.getBoundingClientRect()
     last = { x: S.x + S.slide * S.R + box.left, y: S.y + box.top, R: S.R, share: S.share, at: performance.now() }
   }
+  const plate = lately
+  if (plate && !finishing) leaving(plate, (p, lean) => dinnerPlate({ ...plate, ...p, turn: mul(lean, plate.turn) }), place !== 'page')
+  lately = null
   watch.disconnect()
   working(false)
   clear()

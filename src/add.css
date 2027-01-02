@@ -162,6 +162,11 @@ button.ap-dish:active { opacity: 1; transform: translate(calc(var(--x) * 1em - 5
 /* Your picks: the plate's top edge at the bottom of the screen, and the button. */
 .ap-layer { position: fixed; z-index: 7; inset: 0 0 var(--lift) 0; max-width: 640px; margin: 0 auto; pointer-events: none; }
 .ap-tray { position: absolute; inset: 0; overflow: hidden; }
+/* Nothing picked: a sliver of the plate over the tab bar, behind its buttons and in front of the page's fade. */
+.ap-layer.peek { z-index: 5; }
+.ap-layer.peek .ap-tray { --edge: calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 64px + 20px); }
+.ap-layer.peek .ap-flat b { opacity: 0; }
+.ap-edge { position: absolute; left: 0; bottom: var(--edge); width: 1px; height: 0; }
 .ap-tray .ap-in { animation: apThere 0.01s 0.39s both; }
 .ap-tray .ap-in.stay { animation: none; }
 @keyframes apThere { from { opacity: 0; } }
@@ -175,7 +180,7 @@ button.ap-dish:active { opacity: 1; transform: translate(calc(var(--x) * 1em - 5
 .addpage.fin { pointer-events: none; }
 .addpage.fin :is(.hm-head, .fa-top, .ap-body:not(:has(.ap-seat)), .fa-say, .ap-seat > button, .fa-make, .fa-rest, .fa-check, .ap-under, .fa-leave) { opacity: 0; transition: opacity 0.22s ease; }
 body:has(.addpage.fin) .add-dock { opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
-body:has(.ap-tray) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 176px + var(--lift)); }
+body:has(.ap-layer:not(.peek) .ap-tray) .ud-pill { bottom: calc(env(safe-area-inset-bottom) + 176px + var(--lift)); }
 
 /* ---------- the button under your thumb ---------- */
 .add-dock.fa-dock { padding: 0 24px max(12px, calc(env(safe-area-inset-bottom) - 6px)); }

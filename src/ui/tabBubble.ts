@@ -296,8 +296,9 @@ function hold(bar: HTMLElement, pick: (slot: number) => void) {
     const was = s
     s = null
     window.clearTimeout(was.timer)
-    if (!was.lifted) return // a plain tap: the button's own click handles it
     swallowUntil = e.timeStamp + 500 // the click that follows this release must not also press a button
+    // A plain tap opens its page as the finger lifts: Safari drops the click of a tap while a page is still coming in.
+    if (!was.lifted) { if (e.type === 'pointerup') pick(slotAt(e.clientX)); return }
     if (e.type === 'pointerup') { to(was.slot); pick(was.slot) } else to(slot)
   }
   const click = (e: MouseEvent) => { if (e.timeStamp < swallowUntil) { e.stopPropagation(); e.preventDefault() } }

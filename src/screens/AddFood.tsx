@@ -16,13 +16,14 @@ import { FoodForm } from './FoodForm'
 import { FitFinder } from './FitFinder'
 import { Describe, newMeal, type Meal } from './Describe'
 import { NewFood, newFood, type NewFoodState } from './NewFood'
-import { screenful, useFoodList } from '../ui/foodList'
+import { firstRows, useFoodList } from '../ui/foodList'
 import { GlyphMinus, GlyphPlus, GlyphX } from '../ui/icons'
-import { PicSheet, RowPic, shownPic, wayUrl } from '../ui/FoodPic'
+import { PicSheet, RowPic, WayPic, shownPic } from '../ui/FoodPic'
 import { AmountField, Dock, GoButton, IconCamera, SourceLine, SwitchLine, UnitSwitch, cleanNum, glide, k, leftAfter, lessMotion, macroWords, saveNew, short, type Day } from '../ui/addParts'
 import { AddedPlate, FoodPlate, flyTo, type Added, type Dish } from '../ui/FoodPlate'
 import { foodReady, hotText, thud } from '../ui/foodEngine'
 import { afterBubble } from '../ui/tabBubble'
+import { plateWorks, reduced } from '../ui/plateGL'
 import { haptic } from '../ui/haptic'
 import { onListTap } from '../ui/tap'
 import { Stage } from '../ui/Stage'
@@ -118,6 +119,8 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   // the rest once the bubble has landed (or as soon as you scroll).
   const ready = !!stored && !!logged && !!week
   const [whole, setWhole] = useState(false)
+  // When the page opened with the plate on its way: that brings the rows in (ui/travel.ts), they don't rise by themselves.
+  const [opened] = useState(() => (plateWorks() && !reduced() ? performance.now() : -1e4))
   useEffect(() => {
     if (!ready || whole) return
     const s = scroller()
@@ -126,7 +129,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
     s?.addEventListener('scroll', scrolled, { passive: true })
     return () => { cancel(); s?.removeEventListener('scroll', scrolled) }
   }, [ready, whole])
-  const drawn = useMemo(() => (whole ? groups : topOf(groups, screenful())), [groups, whole])
+  const drawn = useMemo(() => (whole ? groups : topOf(groups, firstRows())), [groups, whole])
   const q = query.trim()
   const found = useMemo(() => (q ? findFoods(foods, q) : []), [foods, q])
   const picked = picks.map((p) => ({ ...p, food: byId.get(p.id) })).filter((p): p is { id: number; amount: number; food: Food } => !!p.food)
@@ -225,7 +228,7 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
   }
 
   const row = (f: Food, n: number) => (
-    <Row key={f.id} food={f} index={n} amount={amountOf.get(f.id!)} macros={only}
+    <Row key={f.id} food={f} index={n} opened={opened} amount={amountOf.get(f.id!)} macros={only}
       onPick={(el) => pick(f, el)} onAmount={(a) => setAmount(f.id!, a)} onOpen={() => open(f)} onPicture={() => setSheet(f.id!)} />
   )
   const sheetFood = sheet === null ? undefined : byId.get(sheet)
@@ -277,13 +280,13 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
           {listed && (
             <div className="fa-ways">
               <button className="fa-way" onClick={() => describe()}>
-                <span className="fa-pic"><img className="fp fp-dish" src={wayUrl('describe')} alt="" /></span>
+                <span className="fa-pic"><WayPic of="describe" /></span>
                 <span className="fa-tx"><b>Describe a meal</b><small>Words, a photo, or both</small></span>
                 <IconCamera />
               </button>
               {left && (
                 <button className="fa-way" onClick={openFit}>
-                  <span className="fa-pic"><img className="fp fp-dish" src={wayUrl('macros')} alt="" /></span>
+                  <span className="fa-pic"><WayPic of="macros" /></span>
                   <span className="fa-tx"><b>Find by macros</b><small>{left.protein} protein, {left.carbs} carbs, {left.fat} fat left</small></span>
                   {Chevron}
                 </button>
@@ -335,15 +338,15 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
         />
       )}
 
-      {/* Your picks: the plate comes up from the bottom with the foods on it; the button stays where it is when you check them. */}
-      {view.kind === 'home' && picked.length > 0 && createPortal(
-        <div className={`ap-layer${done ? ' fin' : ''}`}>
+      {/* Your picks: the plate looks over the tab bar until you pick a food, then it comes up with the foods on it; the button stays where it is when you check them. */}
+      {view.kind === 'home' && createPortal(
+        <div className={`ap-layer${done ? ' fin' : ''}${picked.length ? '' : ' peek'}`}>
           {!only && (
-            <FoodPlate key={round} at="tray" face={{ kind: 'tray', macros: { ...none, kcal: leftNow }, share }} before={picked.length === 1 ? { ...none, kcal: leftNow + total.kcal } : undefined} dishes={pickDishes} spread="row" label="Your picks">
-              <button type="button" className="ap-hit" onClick={() => { haptic(); setQuery(''); setOnly(true); listAt.current = scroller()?.scrollTop ?? 0; scrollToTop() }} aria-label={`${picked.length} picked, ${k(total.kcal)} calories. Check them`} />
+            <FoodPlate key={round} at="tray" low={!picked.length} face={{ kind: 'tray', macros: { ...none, kcal: leftNow }, share }} before={picked.length === 1 ? { ...none, kcal: leftNow + total.kcal } : undefined} dishes={pickDishes} spread="row" label={picked.length ? 'Your picks' : 'No foods picked yet'}>
+              {picked.length > 0 && <button type="button" className="ap-hit" onClick={() => { haptic(); setQuery(''); setOnly(true); listAt.current = scroller()?.scrollTop ?? 0; scrollToTop() }} aria-label={`${picked.length} picked, ${k(total.kcal)} calories. Check them`} />}
             </FoodPlate>
           )}
-          <div className="ap-go"><GoButton onTap={() => void logPicks()} small={`${k(total.kcal)} kcal`}>Add {picked.length} {picked.length === 1 ? 'food' : 'foods'}</GoButton></div>
+          {picked.length > 0 && <div className="ap-go"><GoButton onTap={() => void logPicks()} small={`${k(total.kcal)} kcal`}>Add {picked.length} {picked.length === 1 ? 'food' : 'foods'}</GoButton></div>}
         </div>, document.body)}
 
       {sheetFood && (
@@ -366,13 +369,14 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
 }
 
 /** One food: picture, name, calories. Tap it to pick it; then it has less / amount / more, and its name opens its page. */
-function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPicture }: {
-  food: Food; index: number; amount?: number; macros?: boolean
+function Row({ food: f, index, opened, amount, macros, onPick, onAmount, onOpen, onPicture }: {
+  food: Food; index: number; opened: number; amount?: number; macros?: boolean
   onPick: (from: Element) => void; onAmount: (a: number) => void; onOpen: () => void; onPicture: () => void
 }) {
   const li = useRef<HTMLLIElement>(null)
   // The top rows come up one after another, each made ready at its own turn: all at once they held up the tab bar's bubble.
-  const [up, setUp] = useState(index >= RISE)
+  const [rises] = useState(() => index < RISE && performance.now() - opened > 400)
+  const [up, setUp] = useState(!rises)
   useEffect(() => {
     if (up) return
     const t = window.setTimeout(() => setUp(true), index * 28)
@@ -388,7 +392,7 @@ function Row({ food: f, index, amount, macros, onPick, onAmount, onOpen, onPictu
   const start = () => { const pic = li.current?.querySelector('.fp'); if (pic) { at.current = performance.now(); onPick(pic) } }
   const step = (by: number) => { haptic('tick'); thud(by); onAmount(r2(amount! + by * one.step)) }
   return (
-    <li ref={li} className={`fa-row${on ? ' on' : ''}${index < RISE ? (up ? ' rise' : ' wait') : ''}`}>
+    <li ref={li} className={`fa-row${on ? ' on' : ''}${rises ? (up ? ' rise' : ' wait') : ''}`}>
       <button type="button" className="fa-pic" onClick={onPicture} aria-label={`Picture of ${f.name}: change it, set an exact amount or edit`}><RowPic food={f} /></button>
       <button type="button" className="fa-hit" {...(on ? { onClick: () => { if (performance.now() - at.current > 450) onOpen() } } : onListTap(start))} aria-label={on ? `${f.name}: exact amount` : `Add ${f.name}, ${k(m.kcal)} calories`}>
         <span className="fa-tx">

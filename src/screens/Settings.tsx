@@ -224,7 +224,7 @@ export function Settings({ today, onOpenFoods }: { today: string; onOpenFoods: (
   )
 }
 
-/** The big word. Another page: the old letters fall away and the new ones drop in, as on Home. */
+/** The big word: its letters drop in when the page opens. Another page: the old letters fall away and the new ones drop in, as on Home. */
 export function Word({ word, outline }: { word: string; outline: boolean }) {
   const [shown, setShown] = useState<{ word: string; outline: boolean; old?: { word: string; outline: boolean }; n: number }>({ word, outline, n: 0 })
   if (shown.word !== word || shown.outline !== outline) setShown({ word, outline, old: { word: shown.word, outline: shown.outline }, n: shown.n + 1 })
@@ -234,7 +234,7 @@ export function Word({ word, outline }: { word: string; outline: boolean }) {
     <span className="hm-word" aria-hidden="true" style={{ '--hm-fit': fit } as CSSProperties}>
       <b>
         {shown.old && <span key={`o${shown.n}`} className={`old${shown.old.outline ? ' rest' : ''}`}>{letters(shown.old.word)}</span>}
-        <span key={shown.n} className={`${shown.n ? 'in cold' : ''}${outline ? ' rest' : ''}`}>{letters(word)}</span>
+        <span key={shown.n} className={`in cold${outline ? ' rest' : ''}`}>{letters(word)}</span>
       </b>
     </span>
   )

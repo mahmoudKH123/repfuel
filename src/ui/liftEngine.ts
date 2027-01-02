@@ -1,8 +1,9 @@
 import {
   PI, SMALL, UNIT, bigLine, canvas, clamp, disc, engrave, font, gl, inOut, lay, letters, motion, mul, pageWidth, paints, reach, rimText, sheet, turnX, turnY,
-  turnZ, wipe, type Sheet, type Spring,
+  turnZ, wipe, type Disc, type Sheet, type Spring,
 } from './plateGL'
 import { haptic, seats } from './haptic'
+import { arrive, leaving, underway } from './travel'
 
 /* Train's hero: Home's plate (ui/plateGL.ts) holding one lift. The weight is bent over the hub and the reps under it, the
    rim is cut into one piece per set that climbs in green to the reps that move you up, and the rest drains out of the green centre. A
@@ -101,20 +102,31 @@ let home = { x: 0, y: 0, R: 0 }
 const watch = new ResizeObserver(() => place())
 
 function place() {
-  // Tall enough for the small plates, which rest under the big one.
-  const spot = lay(host, 770)
+  // Tall enough for the small plates, which rest under the big one, and for the plate on its way up from Add food.
+  const spot = lay(host, Math.max(770, Math.min(980, innerHeight + 60)))
   if (!spot) return
   home = spot
   render()
 }
 
+/** The plate as it was last drawn on the page. */
+let lately: Disc | null = null
 function render() {
   if (!host || !cur || !wipe()) return
   const x = home.x + S.slide * home.R
-  disc({
+  const plate: Disc = lately = {
     x, y: home.y, R: home.R, turn: mul(mul(turnX(S.tiltX), turnY(S.tiltY + S.flip)), turnZ(-S.slide)), faces, reach: [reach(S.core), reach(S.core)],
     pieces: [cur.sides[0].labels.length, cur.sides[1]?.labels.length ?? 0], sets: S.sets, text: S.text, sheen: S.sheen,
-  })
+  }
+  const way = underway(plate, 1)
+  if (way) {
+    // On its way here from another page (ui/travel.ts).
+    if (way.old) way.old(way.pose, way.lean)
+    else disc({ ...plate, ...way.pose, turn: mul(way.lean, plate.turn) })
+    if (pool) pool.style.opacity = way.glow.toFixed(3)
+    return
+  }
+  disc(plate)
   for (const m of smalls) {
     const both = { faces: [small[m.i], small[m.i]] as [Sheet, Sheet], reach: [0.789, 0.789] as [number, number], text: 1 }
     if (m.face === null) disc({ ...both, x: m.x, y: m.y, R: m.R * m.scale, turn: mul(turnX(m.tilt), turnZ(m.rot)), sheen: -3 })
@@ -151,7 +163,7 @@ const edge = () => (pageWidth() / 2 + home.R * 1.1) / home.R
 /** Everything as it stands for this lift, with nothing left moving from the last one. */
 function settle(l: Lift) {
   cur = l
-  clear('roll', 'sheen')
+  clear('roll', 'sheen', 'travel')
   S.flip = spring.flip[0] = l.on * PI
   spring.flip[1] = 0
   S.sets = rims(l)
@@ -333,10 +345,15 @@ export function attachLift(el: HTMLElement, step: (d: 1 | -1) => void) {
   if (!gl) return
   pool = document.querySelector<HTMLElement>('.stage-pool')
   el.prepend(canvas)
+  // Small plates wait until it has landed.
+  if (arrive(el, play, stop, landed)) rolling = true
   watch.observe(el.closest('.td') ?? el)
   place()
 }
 export function detachLift() {
+  const plate = lately
+  if (host && plate) leaving(plate, (p, lean) => disc({ ...plate, ...p, turn: mul(lean, plate.turn) }))
+  lately = null
   watch.disconnect()
   window.clearTimeout(waiting)
   clear()
