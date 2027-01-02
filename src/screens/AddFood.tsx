@@ -18,8 +18,8 @@ import { Describe, newMeal, type Meal } from './Describe'
 import { NewFood, newFood, type NewFoodState } from './NewFood'
 import { screenful, useFoodList } from '../ui/foodList'
 import { GlyphMinus, GlyphPlus, GlyphX } from '../ui/icons'
-import { PicSheet, RowPic, picUrl, shownPic } from '../ui/FoodPic'
-import { AmountField, Dock, GoButton, IconCamera, PlateIcon, SourceLine, SwitchLine, UnitSwitch, cleanNum, glide, k, leftAfter, lessMotion, macroWords, saveNew, short, type Day } from '../ui/addParts'
+import { PicSheet, RowPic, shownPic, wayUrl } from '../ui/FoodPic'
+import { AmountField, Dock, GoButton, IconCamera, SourceLine, SwitchLine, UnitSwitch, cleanNum, glide, k, leftAfter, lessMotion, macroWords, saveNew, short, type Day } from '../ui/addParts'
 import { AddedPlate, FoodPlate, flyTo, type Added, type Dish } from '../ui/FoodPlate'
 import { foodReady, hotText, thud } from '../ui/foodEngine'
 import { afterBubble } from '../ui/tabBubble'
@@ -277,13 +277,13 @@ export function AddFood({ date, today, onClose, onTabs }: Props) {
           {listed && (
             <div className="fa-ways">
               <button className="fa-way" onClick={() => describe()}>
-                <span className="fa-pic"><img className="fp fp-dish" src={picUrl('eggs')} alt="" /></span>
+                <span className="fa-pic"><img className="fp fp-dish" src={wayUrl('describe')} alt="" /></span>
                 <span className="fa-tx"><b>Describe a meal</b><small>Words, a photo, or both</small></span>
                 <IconCamera />
               </button>
               {left && (
                 <button className="fa-way" onClick={openFit}>
-                  <span className="fa-pic"><PlateIcon /></span>
+                  <span className="fa-pic"><img className="fp fp-dish" src={wayUrl('macros')} alt="" /></span>
                   <span className="fa-tx"><b>Find by macros</b><small>{left.protein} protein, {left.carbs} carbs, {left.fat} fat left</small></span>
                   {Chevron}
                 </button>

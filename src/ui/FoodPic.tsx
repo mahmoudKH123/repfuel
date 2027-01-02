@@ -7,6 +7,8 @@ import { GlyphX } from './icons'
 import { smallPic } from './smallPics'
 
 export const picUrl = (key: string) => `${import.meta.env.BASE_URL}food/${key}.webp`
+/** The pictures of the two ways to add a meal: the clipboard and the macro plate. Not foods, so they live apart. */
+export const wayUrl = (key: 'describe' | 'macros') => `${import.meta.env.BASE_URL}ways/${key}.webp`
 
 /** What a picture needs to know about a food (a saved one, or one being made). */
 export interface Look extends Macros {

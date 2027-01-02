@@ -59,17 +59,6 @@ export function GoButton({ children, small, form, disabled, onTap }: { children:
   )
 }
 
-/** The black plate, small: the picture of Find by macros. */
-export const PlateIcon = () => (
-  <svg className="fa-plate" width="50" height="50" viewBox="0 0 50 50" aria-hidden="true">
-    <defs>
-      <linearGradient id="pi-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#474c49" /><stop offset="0.5" stopColor="#262a28" /><stop offset="1" stopColor="#141716" /></linearGradient>
-      <linearGradient id="pi-wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0b0d0c" /><stop offset="0.6" stopColor="#242826" /><stop offset="1" stopColor="#5a605d" /></linearGradient>
-    </defs>
-    <circle cx="25" cy="25" r="24" fill="url(#pi-rim)" /><circle cx="25" cy="25" r="18.9" fill="url(#pi-wall)" /><circle cx="25" cy="25" r="16.4" fill="#1b1e1d" /><path d="M39.6 28.2a15 15 0 0 1-11.4 11.4" fill="none" stroke="#8d9691" strokeWidth="1.1" strokeLinecap="round" /><path d="M4.6 17.2A22 22 0 0 1 17.2 4.6" fill="none" stroke="#7c8580" strokeWidth="0.9" strokeLinecap="round" />
-  </svg>
-)
-
 /** An amount you can type; the − and + for it are on the plate. */
 export function AmountField({ amount, label, onChange }: { amount: number; label: string; onChange: (v: number) => void }) {
   const [text, setText] = useState(String(amount || ''))
